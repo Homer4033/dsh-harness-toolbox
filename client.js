@@ -29,7 +29,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const BACKUP_API = '/compression-tiers/api/backup'
     const TRASH_API = '/compression-tiers/api/session-purge'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.3.3'
+    const PLUGIN_VERSION = '3.4.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -395,7 +395,6 @@ const CONTROL_API = '/compression-tiers/api/control'
       { id: 'github', navLabel: 'navGithub', icon: 'M8 2.5a5.5 5.5 0 0 0-1.7 10.7c.3.1.4-.1.4-.3v-1c-1.5.3-1.9-.7-1.9-.7-.2-.6-.6-.8-.6-.8-.5-.3 0-.3 0-.3.5 0 .8.5.8.5.5.9 1.3.6 1.6.5 0-.4.2-.6.3-.7-1.2-.1-2.5-.6-2.5-2.7 0-.6.2-1.1.5-1.5-.1-.1-.2-.7 0-1.4 0 0 .5-.2 1.5.5a5 5 0 0 1 2.8 0c1-.7 1.5-.5 1.5-.5.3.7.1 1.3.1 1.4.3.4.5.9.5 1.5 0 2.1-1.3 2.6-2.5 2.7.2.2.4.5.4 1v1.5c0 .2.1.4.4.3A5.5 5.5 0 0 0 8 2.5z' },
       { id: 'computer', navLabel: 'navComputer', icon: 'M2.5 4.5h11v6.5h-11zM6 13.5h4M8 11v2.5' },
       { id: 'backup', navLabel: 'navBackup', icon: 'M3 2.5h10v2.5H3zM2.5 6.5h11v7h-11zM8 8v3.5M6.5 10.5L8 12l1.5-1.5' },
-      { id: 'trash', navLabel: 'navTrash', icon: 'M3.5 5h9M6.5 5V3.5h3V5M5 5l.5 8h5l.5-8M7 7.5v3.5M9 7.5v3.5' },
     ]
 
     const DICTIONARIES = {
@@ -610,7 +609,10 @@ const CONTROL_API = '/compression-tiers/api/control'
         repoSaveFailed: '保存失败：',
         navComputer: '电脑',
         navBackup: '备份',
-        navTrash: '回收站',
+        trashEntry: '回收站',
+        trashEntryAria: '打开会话回收站',
+        trashDialogTitle: '放入回收站',
+        trashClose: '关闭回收站',
         trashTitle: '会话回收站',
         trashSessions: '可删除的会话',
         trashBin: '待删除',
@@ -919,7 +921,10 @@ const CONTROL_API = '/compression-tiers/api/control'
         repoSaveFailed: 'Could not save: ',
         navComputer: 'Computer',
         navBackup: 'Backups',
-        navTrash: 'Trash',
+        trashEntry: 'Recycle bin',
+        trashEntryAria: 'Open the session recycle bin',
+        trashDialogTitle: 'Move to recycle bin',
+        trashClose: 'Close the recycle bin',
         trashTitle: 'Session recycle bin',
         trashSessions: 'Sessions you can delete',
         trashBin: 'Waiting to be deleted',
@@ -2964,6 +2969,125 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   margin-left: auto;
   color: var(--dsw-alias-label-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+/* Session recycle bin: menu row, footer entry and the two overlays. */
+.ct-trash-menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--dsw-alias-border-l1);
+  opacity: 0.7;
+}
+.ct-trash-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.ct-trash-menu-item:hover {
+  background: var(--dsw-alias-bg-layer-2);
+}
+.ct-bin-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ct-bin-entry:hover {
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+}
+.ct-bin-icon {
+  display: inline-flex;
+}
+.ct-bin-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--dsw-alias-state-business-primary);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.ct-trash-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--dsw-alias-bg-overlay, rgba(8, 8, 11, 0.72));
+}
+.ct-trash-modal {
+  position: relative;
+  width: min(520px, 100%);
+  max-height: min(80vh, 720px);
+  overflow: auto;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.38);
+}
+.ct-trash-modal-wide {
+  width: min(880px, 100%);
+}
+.ct-trash-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ct-trash-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.ct-trash-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ct-trash-body .ct-panel {
+  margin: 0;
+  box-shadow: none;
+}
+.ct-trash-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ct-trash-close:hover {
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary);
 }
 `
 
@@ -5692,6 +5816,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           .then(function () {
             if (!mounted.current) return null
             setMessage(t(success))
+            if (typeof props.onChanged === 'function') props.onChanged()
             setPlan(null)
             setIncludeSubagents(false)
             setConfirmPurge('')
@@ -5887,6 +6012,281 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           }),
         ]),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, message))
+    }
+
+    /* ── Session recycle bin: menu row, footer entry, two overlays ────────
+     * DSH archives sessions but cannot delete them, so this plugin owns the
+     * two-step delete. That is a session action, not a plugin setting: it lives
+     * in the session "…" menu (move to bin), in a sidebar footer entry (open the
+     * bin, with a pending count), and in two overlays (the move confirmation and
+     * the bin panel). The settings panel keeps only plugin configuration.
+     */
+    const trashUi = { open: false, request: null, version: 0 }
+    const trashListeners = new Set()
+
+    function trashPublish() {
+      for (const listener of Array.from(trashListeners)) listener(trashUi)
+    }
+
+    function trashSet(patch) {
+      Object.assign(trashUi, patch)
+      trashPublish()
+    }
+
+    function trashBump() {
+      trashUi.version += 1
+      trashPublish()
+    }
+
+    function useTrashUi() {
+      const [state, setState] = React.useState(trashUi)
+      React.useEffect(function () {
+        const listener = function (next) {
+          setState({ open: next.open, request: next.request, version: next.version })
+        }
+        trashListeners.add(listener)
+        return function () { trashListeners.delete(listener) }
+      }, [])
+      return state
+    }
+
+    function TrashIcon() {
+      return h('svg', {
+        viewBox: '0 0 16 16',
+        width: 14,
+        height: 14,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.4,
+        strokeLinecap: 'round',
+        'aria-hidden': true,
+      },
+      h('path', { d: 'M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 9h5.8l.6-9M6.5 7v4M9.5 7v4' }))
+    }
+
+    /** One call to the host route, folded into `{ ok, value, message }`. */
+    function trashCall(action, payload) {
+      return fetch(TRASH_API, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(Object.assign({ action: action }, payload || {})),
+      })
+        .then(readJson)
+        .then(function (body) {
+          if (body && body.ok !== false) return { ok: true, value: body }
+          const message = body && typeof body.error === 'string' ? body.error : ''
+          return { ok: false, message: message }
+        })
+        .catch(function (error) {
+          return { ok: false, message: messageOf(error) }
+        })
+    }
+
+    /** Session "…" menu row: close the menu, then raise the confirmation. */
+    function SessionPurgeMenuItem(props) {
+      const t = props.t
+      const menu = typeof props.useMenuOpenState === 'function' ? props.useMenuOpenState() : [false, function () {}]
+      const setMenuOpen = typeof menu[1] === 'function' ? menu[1] : function () {}
+      return h(React.Fragment, null,
+        h('div', { className: 'ct-trash-menu-sep', 'aria-hidden': true }),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          className: 'ct-trash-menu-item',
+          onClick: function () {
+            setMenuOpen(false)
+            props.requestPurge(props.sessionId, typeof props.displayTitle === 'string' ? props.displayTitle : '')
+          },
+        },
+        h(TrashIcon, null),
+        h('span', null, t('trashMove'))))
+    }
+
+    /**
+     * The confirmation surface. It asks the host for a plan first, so the
+     * dialog lists what actually moves (directories, live, subagents) before
+     * anything is renamed.
+     */
+    function SessionPurgeDialog(props) {
+      const t = props.t
+      const request = props.request
+      const [include, setInclude] = React.useState(true)
+      const [plan, setPlan] = React.useState(null)
+      const [failure, setFailure] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+
+      React.useEffect(function () {
+        let cancelled = false
+        setPlan(null)
+        setFailure('')
+        trashCall('plan', { sessionId: request.sessionId, includeSubagents: include }).then(function (result) {
+          if (cancelled) return
+          if (result.ok) setPlan(result.value.plan)
+          else setFailure(result.message || t('trashActionFailed'))
+        })
+        return function () { cancelled = true }
+      }, [request.sessionId, include])
+
+      React.useEffect(function () {
+        function onKey(event) {
+          if (event.key === 'Escape' && !busy) trashSet({ request: null })
+        }
+        window.addEventListener('keydown', onKey)
+        return function () { window.removeEventListener('keydown', onKey) }
+      }, [busy])
+
+      function confirm() {
+        if (busy || plan === null) return
+        setBusy(true)
+        trashCall('move', { sessionId: request.sessionId, includeSubagents: include }).then(function (result) {
+          setBusy(false)
+          if (!result.ok) {
+            setFailure(result.message || t('trashActionFailed'))
+            return
+          }
+          trashSet({ request: null })
+          trashBump()
+        })
+      }
+
+      const name = request.displayTitle === '' ? request.sessionId : request.displayTitle
+      const targets = plan && Array.isArray(plan.targets) ? plan.targets : []
+      return h('div', {
+        className: 'ct-trash-backdrop',
+        role: 'presentation',
+        onClick: function (event) {
+          if (event.target === event.currentTarget && !busy) trashSet({ request: null })
+        },
+      },
+      h('section', {
+        className: 'ct-trash-modal ct-skin',
+        'data-palette': APPEARANCE.palette,
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-label': t('trashDialogTitle'),
+      },
+      h('div', { className: 'ct-trash-head' },
+        h('div', null,
+          h('h3', null, t('trashDialogTitle')),
+          h('p', { className: 'ct-note' }, name))),
+      plan === null
+        ? h('p', { className: 'ct-note' }, failure || t('loading'))
+        : h('div', { className: 'ct-trash-body' },
+          h('p', { className: 'ct-note' },
+            t('trashPlanned') + targets.length + t('trashDirs')
+            + (plan.forkCount > 0 ? ' · ' + t('trashForks') + ' ' + plan.forkCount : '')
+            + (targets.some(function (target) { return target.live }) ? ' · ' + t('trashLive') : '')),
+          plan.subagentCount > 0
+            ? h('label', { className: 'ct-field' },
+              h('input', {
+                type: 'checkbox',
+                checked: include,
+                disabled: busy,
+                onChange: function (event) { setInclude(event.target.checked) },
+              }),
+              h('span', null, t('trashIncludeSubagents') + ' (' + plan.subagentCount + ')'))
+            : null,
+          failure ? h('p', { className: 'ct-status', role: 'alert' }, failure) : null),
+      actionRow([
+        actionButton('trash-dialog-cancel', t('trashCancel'), {
+          disabled: busy,
+          onClick: function () { trashSet({ request: null }) },
+        }),
+        actionButton('trash-dialog-move', busy ? t('trashWorking') : t('trashConfirmMove'), {
+          primary: true,
+          disabled: busy || plan === null,
+          onClick: confirm,
+        }),
+      ])))
+    }
+
+    /** The overlay entry that renders the confirmation when raised. */
+    function SessionPurgeOverlay(props) {
+      const ui = useTrashUi()
+      if (ui.request === null) return null
+      return h(SessionPurgeDialog, {
+        key: ui.request.sessionId,
+        request: ui.request,
+        t: props.t,
+      })
+    }
+
+    /** Sidebar footer entry: opens the bin and carries the pending count. */
+    function RecycleBinAction(props) {
+      const t = props.t
+      const ui = useTrashUi()
+      const [count, setCount] = React.useState(0)
+
+      React.useEffect(function () {
+        let cancelled = false
+        fetch(TRASH_API, { credentials: 'same-origin' })
+          .then(readJson)
+          .then(function (body) {
+            if (cancelled || !body || body.ok === false) return
+            const pending = Array.isArray(body.pending) ? body.pending.length : 0
+            const orphans = Array.isArray(body.orphans) ? body.orphans.length : 0
+            setCount(pending + orphans)
+          })
+          .catch(function () {})
+        return function () { cancelled = true }
+      }, [ui.version])
+
+      return h('button', {
+        type: 'button',
+        className: 'ct-bin-entry',
+        'aria-label': t('trashEntryAria'),
+        title: t('trashEntryAria'),
+        onClick: function () { trashSet({ open: true }) },
+      },
+      h('span', { className: 'ct-bin-icon', 'aria-hidden': true }, h(TrashIcon, null)),
+      h('span', { className: 'ct-bin-label' }, t('trashEntry')),
+      count > 0 ? h('span', { className: 'ct-bin-badge' }, String(count)) : null)
+    }
+
+    /** The overlay that holds the bin panel, with the panel's own close button. */
+    function RecycleBinOverlay(props) {
+      const t = props.t
+      const ui = useTrashUi()
+
+      React.useEffect(function () {
+        if (!ui.open) return undefined
+        function onKey(event) {
+          if (event.key === 'Escape') trashSet({ open: false })
+        }
+        window.addEventListener('keydown', onKey)
+        return function () { window.removeEventListener('keydown', onKey) }
+      }, [ui.open])
+
+      if (!ui.open) return null
+      return h('div', {
+        className: 'ct-trash-backdrop',
+        role: 'presentation',
+        onClick: function (event) {
+          if (event.target === event.currentTarget) trashSet({ open: false })
+        },
+      },
+      h('section', {
+        className: 'ct-trash-modal ct-trash-modal-wide ct-skin',
+        'data-palette': APPEARANCE.palette,
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-label': t('trashTitle'),
+      },
+      h('button', {
+        type: 'button',
+        className: 'ct-trash-close',
+        'aria-label': t('trashClose'),
+        title: t('trashClose'),
+        onClick: function () { trashSet({ open: false }) },
+      }, '\u00d7'),
+      h('div', { className: 'ct-trash-body' },
+        h(TrashPage, {
+          t: t,
+          embedded: true,
+          onClose: function () { trashSet({ open: false }) },
+          onChanged: trashBump,
+        }))))
     }
 
     function Page(props) {
@@ -7174,7 +7574,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         github: [ghAuthPanel],
         computer: [h(ComputerPage, { key: 'computer-page', t: t })],
         backup: [h(BackupPage, { key: 'backup-page', t: t })],
-        trash: [h(TrashPage, { key: 'trash-page', t: t })],
       }
 
       return h('section', {
@@ -7257,10 +7656,15 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         backup: {
           page: BackupPage,
         },
-        // The session recycle bin: two-step delete, page reachable directly.
+        // The session recycle bin: menu row, footer entry and two overlays.
         trash: {
           page: TrashPage,
           api: TRASH_API,
+          menu: SessionPurgeMenuItem,
+          action: RecycleBinAction,
+          bin: RecycleBinOverlay,
+          dialog: SessionPurgeOverlay,
+          state: trashUi,
         },
         // The shared settings snapshot: the panel writes it, the dock subscribes.
         settings: {
@@ -7364,6 +7768,50 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             order: DOCK_ORDER_FIRST,
             locale: NS,
           }, RepoBinding)
+        })
+        // Session recycle bin: deletion is a session action, so it lives on the
+        // session row ("…" menu after the host's own rows) and in a sidebar
+        // footer entry with the pending count. The bin itself is an overlay,
+        // never a settings page — plugin settings handle plugin settings.
+        ctx.slots.inject('sidebar.workspaces.session.menu.item', function () {
+          return ctx.slots.register({
+            name: 'sidebar.workspaces.session.menu.item',
+            id: 'compression-tiers.trash.menu',
+            order: 500,
+            locale: NS,
+            inject: function () {
+              return {
+                requestPurge: function (sessionId, displayTitle) {
+                  trashSet({ request: { sessionId: sessionId, displayTitle: displayTitle } })
+                },
+              }
+            },
+          }, SessionPurgeMenuItem)
+        })
+        ctx.slots.inject('sidebar.footer.action', function () {
+          return ctx.slots.register({
+            name: 'sidebar.footer.action',
+            id: 'compression-tiers.trash.bin',
+            order: 600,
+            locale: NS,
+            inject: function () { return {} },
+          }, RecycleBinAction)
+        })
+        ctx.slots.inject('shell.overlay', function () {
+          return ctx.slots.register({
+            name: 'shell.overlay',
+            id: 'compression-tiers.trash.panel',
+            locale: NS,
+            inject: function () { return {} },
+          }, RecycleBinOverlay)
+        })
+        ctx.slots.inject('shell.overlay', function () {
+          return ctx.slots.register({
+            name: 'shell.overlay',
+            id: 'compression-tiers.trash.dialog',
+            locale: NS,
+            inject: function () { return {} },
+          }, SessionPurgeOverlay)
         })
       },
     }

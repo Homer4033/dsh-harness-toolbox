@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.4.0 — 2026-11-29
+
+- **回收站改成会话级入口，不再占设置面板**（用户：「回收站怎么做到设置里？参考不是这么做的吧。」）。对照上游 `OliYogSothoth/dsh-plugin-session-purge`：它的入口是**会话「…」菜单一行**（`sidebar.workspaces.session.menu.item`，order 500，排在归档之后）+ **侧栏页脚的「回收站」入口**（`sidebar.footer.action`，带待删数量）+ **两个 `shell.overlay` 浮层**（移动确认框、回收站面板）。3.3.x 把回收站做成插件设置面板的第 8 个分页，等于把会话管理混进插件配置；该分页已删除，面板回到 7 页。
+- 新增四个 slot 注册：菜单行 `compression-tiers.trash.menu`、页脚入口 `compression-tiers.trash.bin`、回收站浮层 `compression-tiers.trash.panel`、确认浮层 `compression-tiers.trash.dialog`。浮层复用原来的三段列表（恢复 / 立刻删除 / 清空 / 刷新）与 `plan → move` 两段确认；页脚数量 = 回收站条目数 + 孤儿会话数，任何一次 move/restore/empty 后自动刷新。
+- 新增样式：`.ct-trash-menu-sep` / `.ct-trash-menu-item`、`.ct-bin-entry` / `.ct-bin-icon` / `.ct-bin-badge`、`.ct-trash-backdrop` / `.ct-trash-modal` / `.ct-trash-head` / `.ct-trash-body` / `.ct-trash-close`。浮层支持 Esc 与点遮罩关闭；菜单行沿用宿主菜单的键盘管理，点击时先 `useMenuOpenState()` 收起菜单。
+- 测试 381 条不变：导航断言 8 → 7，字典键 `navTrash` 换成 `trashEntry` / `trashEntryAria` / `trashDialogTitle` / `trashClose`；slot 注册集合断言补三项；新增「回收站是会话动作、不是设置页」用例（四个 slot id、菜单行只渲染一个 `menuitem`、页脚入口 `aria-label`、浮层初始关闭）。
+- 文档：README 中英、DETAIL 中英、[UI.md](UI.md)（「会话回收站」一节按菜单行 / 页脚 / 浮层重写）、[SESSION-PURGE.md](SESSION-PURGE.md)（入口清单）、AGENTS.md 第 22 / 28 条、[CONSTRAINTS.md](CONSTRAINTS.md#第-28-条)、[VERIFY.md](VERIFY.md) 同步；版本 3.4.0。
+
 ## 3.3.3 — 2026-11-29
 
 - **修电脑控制不拒绝 DSH 自己的窗口**（全线上测试发现）。契约与工具说明都写着「DSH 自己的窗口不可操作」，但 3.2.0 起只靠 `DenyPid` = 本进程 pid；插件实际跑在 Electron 的 utility process 里，DSH 窗口属于主进程，pid 对不上——实测 `computer_use snapshot` 直接读到了宿主窗口（pid 3100）。现在 `src/computer.js` 额外传 `-DenyExe process.execPath`，worker 新增 `Get-ProcessExe` / `Test-DeniedExe`，`Test-DeniedTarget` 与 `Get-OwnDeniedReason` 都按**可执行文件路径**拒绝整个 DSH 应用（大小写不敏感），status 里回报 `denyExe`。

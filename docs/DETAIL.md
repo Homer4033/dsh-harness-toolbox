@@ -55,7 +55,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
 | **GitHub** | account and token scopes, the `gh` device-code login, the network probe; the plugin never reads or stores credentials |
 | **Computer** | desktop-worker and web-test state, the control lease, the stop key and the recent audit tail |
 | **Backups** | local snapshots of the workspace registry and session logs: directory, interval, keep, last result, with four constant actions |
-| **Trash** | two-step session deletion: move to the bin, restore, delete now, empty; orphans listed on their own; no agent tool |
+
 
 Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65,536))`, retained tail `(W − O) × retainRatio`):
 
@@ -92,7 +92,7 @@ The newest seven snapshots are kept by default (1–30 configurable); rotation o
 
 ## Session trash
 
-DSH can archive a session but never delete it. The Trash page adds deletion in two steps: **move to the bin** only renames the session directory into `<DSH home>/compression-tiers/session-trash/` (work stopped, store entry evicted, workspace membership dropped — no byte deleted, fully restorable); **real deletion** happens on the next DSH start or through "Empty the bin" / "Delete now" in the panel, and removes the session directory, projection cache, spill output and the archive / pin flags while leaving attachment bytes and the search index alone. A live session is stopped before its files move; hidden sub-sessions and forks whose parent is gone get their own list. There is **no agent tool**: a model cannot delete a session. Restart DSH after a restore before chatting in it again. See [SESSION-PURGE.md](SESSION-PURGE.md).
+DSH can archive a session but never delete it. Deletion is a **session action**: the session “…” menu gets a “Move to recycle bin” row and the sidebar footer gets a “Recycle bin” entry with the pending count, which opens the bin overlay. It works in two steps: **move to the bin** only renames the session directory into `<DSH home>/compression-tiers/session-trash/` (work stopped, store entry evicted, workspace membership dropped — no byte deleted, fully restorable); **real deletion** happens on the next DSH start or through "Empty the bin" / "Delete now" in the panel, and removes the session directory, projection cache, spill output and the archive / pin flags while leaving attachment bytes and the search index alone. A live session is stopped before its files move; hidden sub-sessions and forks whose parent is gone get their own list. There is **no agent tool**: a model cannot delete a session. Restart DSH after a restore before chatting in it again. See [SESSION-PURGE.md](SESSION-PURGE.md).
 
 ## Install
 

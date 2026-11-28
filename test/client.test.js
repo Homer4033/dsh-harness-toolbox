@@ -357,7 +357,15 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
 
   assert.deepEqual(
     registrations.map((item) => item.options.name).sort(),
-    ['conversation.input.dock', 'main', 'sidebar.panellist'],
+    [
+      'conversation.input.dock',
+      'main',
+      'shell.overlay',
+      'shell.overlay',
+      'sidebar.footer.action',
+      'sidebar.panellist',
+      'sidebar.workspaces.session.menu.item',
+    ],
   )
   // The toolbox is a sidebar row plus its main panel; the Settings section it
   // used to register is gone on purpose.
@@ -503,7 +511,8 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'downloadRunning', 'downloadDone', 'downloadUnsupported',
       'stateMissing', 'statePartial', 'stateFailed', 'stateSystem',
       'repoSelectLabel', 'repoNone', 'repoTitle',
-      'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup', 'navTrash',
+      'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup',
+      'trashEntry', 'trashEntryAria', 'trashDialogTitle', 'trashClose',
       'trashTitle', 'trashSessions', 'trashBin', 'trashOrphans', 'trashEmpty', 'trashNoSessions', 'trashNoOrphans',
       'trashLive', 'trashSubagents', 'trashForks', 'trashMove', 'trashRestore', 'trashPurge', 'trashEmptyAll',
       'trashRefresh', 'trashConfirmMove', 'trashCancel', 'trashIncludeSubagents', 'trashPlanned', 'trashDirs',
@@ -1184,8 +1193,8 @@ test('a workspace with no rules file says so, and editing enables saving', () =>
 test('the workspace block stays on the rules page and says there is no workspace yet', () => {
   const nodes = renderSection('rules', { workspaceRules: workspaceRulesPayload([]) })
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  // Eight pages, always: an empty registry is a state, not a missing page.
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup', 'trash'])
+  // Seven pages, always: an empty registry is a state, not a missing page.
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
   const content = nodes.find((node) => String(node.props.className || '') === 'ct-content')
   assert.match(deepText(content), /workspaceRulesTitle/)
   assert.match(deepText(content), /workspaceNone/)
@@ -1217,8 +1226,8 @@ test('the panel is a shell: one navigation rail and one page at a time', () => {
   assert.equal(nav.type, 'nav')
   assert.equal(nav.props['aria-label'], 'navAria')
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup', 'trash'])
-  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup', 'navTrash'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
+  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1, 'exactly one page is current')
   assert.equal(current[0].props['data-section'], 'components')
@@ -1518,17 +1527,41 @@ test('the trash page lists sessions, the bin and orphans, with every action visi
   const loading = renderTrashPage([null, '', false, null, false, '', false])
   assert.ok(loading.some((node) => node.type === 'h3' && deepText(node) === 'trashTitle'))
   assert.match(deepText({ props: { children: loading } }), /loading/)
-  assert.match(source, /navTrash: '回收站'/)
-  assert.match(source, /navTrash: 'Trash'/)
+  assert.match(source, /trashEntry: '回收站'/)
+  assert.match(source, /trashEntry: 'Recycle bin'/)
 })
 
-test('the trash page is wired into the shell as its own section', () => {
-  const nodes = renderSection('trash', {})
-  const content = nodes.find((node) => String(node.props.className || '') === 'ct-content')
-  assert.ok(content, 'the shell renders a content box')
-  assert.equal(content.props.key, 'trash')
-  const page = nodes.find((node) => node && typeof node.type === 'function' && node.props && node.props.key === 'trash-page')
-  assert.ok(page, 'the trash section renders the TrashPage component')
+test('the recycle bin is a session action, not a settings page', () => {
+  const { module } = loadClient()
+  const plugin = module.factory(() => fakeReact([]))
+  // One row in the session "…" menu, one sidebar footer entry, two overlays.
+  // Deletion is a session action; the settings panel keeps plugin settings only.
+  assert.match(source, /name: 'sidebar\.workspaces\.session\.menu\.item'/)
+  assert.match(source, /name: 'sidebar\.footer\.action'/)
+  assert.match(source, /name: 'shell\.overlay'/)
+  assert.match(source, /id: 'compression-tiers\.trash\.menu'/)
+  assert.match(source, /id: 'compression-tiers\.trash\.bin'/)
+  assert.match(source, /id: 'compression-tiers\.trash\.panel'/)
+  assert.match(source, /id: 'compression-tiers\.trash\.dialog'/)
+  // The settings rail no longer carries a trash page.
+  assert.equal(/navTrash/.test(source), false)
+
+  const menu = collect(plugin.__test.trash.menu({
+    t: (key) => key,
+    sessionId: 's1',
+    displayTitle: 'T',
+    useMenuOpenState: () => [true, () => {}],
+    requestPurge: () => {},
+  }))
+  const items = menu.filter((node) => node.type === 'button' && node.props.role === 'menuitem')
+  assert.equal(items.length, 1, 'the session menu gets exactly one purge row')
+  assert.equal(deepText(items[0]), 'trashMove')
+
+  const action = collect(plugin.__test.trash.action({ t: (key) => key }))
+  const entry = action.find((node) => node.type === 'button' && node.props.className === 'ct-bin-entry')
+  assert.ok(entry, 'the sidebar footer gets a bin entry')
+  assert.equal(entry.props['aria-label'], 'trashEntryAria')
+  assert.equal(plugin.__test.trash.state.open, false)
 })
 
 test('the local model row keeps its buttons and reports bytes, progress and state', () => {
@@ -1588,7 +1621,7 @@ test('the appearance page is gone: no rail entry and no palette controls', () =>
   // An old bookmark to the page falls back to the first page instead of a blank.
   const nodes = renderSection('appearance')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup', 'trash'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-swatch')), false)
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-segment')), false)
   assert.equal(buttonOf(nodes, 'appearanceArt'), null, 'the art switch went with the page')
@@ -1735,7 +1768,7 @@ test('the composer stats line moves into the vial', () => {
 test('a four-page rail keeps every page in the navigation', () => {
   const nodes = renderSection('components')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup', 'trash'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1)
   assert.equal(current[0].props['data-section'], 'components')
