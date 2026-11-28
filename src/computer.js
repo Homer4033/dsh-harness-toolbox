@@ -247,7 +247,13 @@ export class ComputerController {
       }
     } catch (error) {
       this.controlOf().appendAudit({ scope: 'desktop', sessionId, action, target: '', ok: false, detail: error instanceof Error ? error.message : String(error) })
-      return { ok: false, action, text: `computer_use refused: ${error instanceof Error ? error.message : String(error)}` }
+      const stoppedBefore = Boolean(error && error.code === 'stopped')
+      return {
+        ok: false,
+        action,
+        stopped: stoppedBefore,
+        text: `computer_use refused: ${error instanceof Error ? error.message : String(error)}`,
+      }
     }
     try {
       const result = await this.settle(() => this.execute(action, args, sessionId))

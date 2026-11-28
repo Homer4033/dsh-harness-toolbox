@@ -227,6 +227,22 @@ test('a human stop or a busy lease refuses the action before the worker is calle
   rmSync(home, { recursive: true, force: true })
 })
 
+test('a stop already on record refuses the next action and marks it stopped', async () => {
+  const control = fakeControl()
+  control.acquire = () => {
+    const error = new Error('a human stopped control; resume it from the panel before acting again')
+    error.code = 'stopped'
+    throw error
+  }
+  const { controller, home } = fakeController({ control })
+  const refused = await controller.run({ action: 'click', elementId: 'e2' }, exec())
+  assert.equal(refused.ok, false)
+  assert.equal(refused.stopped, true)
+  assert.match(refused.text, /refused/)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
 test('screenshot returns the PNG as an attachment and a path', async () => {
   const { controller, home, saved } = fakeController()
   const path = join(home, 'shot.png')

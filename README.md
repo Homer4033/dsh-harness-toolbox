@@ -165,7 +165,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
   - 光晕与热键都是**独立进程**，不再挂在 UIA worker 上；desktop 租约建立时启动，stop / 面板停止 / worker 崩溃 / 插件卸载都会结束。窗口自己盯 stop 文件、心跳文件里的租约到期时间与父进程 pid，任一成立即关闭，所以不会留下孤儿光晕（三种关闭路径都已实机验证）。
   - 热键去掉「worker 必须先活着」的前置条件；`RegisterHotKey` 失败（组合键被别的软件占用）时自动退回 **`WH_KEYBOARD_LL` 低级键盘钩子**，`status` 回报 `register` / `hook` / 错误。两条路径都已用真实按键注入验证会在按下 `Ctrl+Shift+E` 后写出 stop 文件。
   - `control.status()` 现在会消费热键写的 stop 文件：面板轮询就能翻成「AI 控制已停止」；`computer_use` 把被热键杀掉的 worker 报成 `stopped: true` 而不是崩溃。
-  - 页面里的 `.ct-control-edge` 只留给 `web_test` 租约；desktop 租约由原生光晕负责（原生窗口没起来时仍退回页面边缘）。测试 414 → **421**。
+  - 页面里的 `.ct-control-edge` 只留给 `web_test` 租约；desktop 租约由原生光晕负责（原生窗口没起来时仍退回页面边缘）。测试 414 → **424**。
 - **3.7.2**：`app_test` 新增 **`align`**：传 2–20 个面板内选择器（或 `.ct-page`）与容差，按八个轴（左右上下、中心、宽高）取众数并列出超差元素与像素值，纯几何读取、不点击不移动；工具 schema 增加 `selectors` / `tolerance`，至少两个选择器、钳位 0–8px。测试 413 → 414（3.7.1 计入）后本条只加断言。
 - **3.7.1**：接管提示对齐 Trae——接管浮层铺满视口，接管中画一圈 **全屏边缘**（business accent 边框 + 内发光，停止后不画），胶囊里显示「按 <热键> 中止」；**默认停止热键从 `Esc` 改成 `Ctrl+Shift+E`**，旧的 `Esc` 读库时自动迁移，自定义键保留。按钮、审计与租约逻辑不动。测试 413 → 414。
 - **3.7.0**：新增**应用内渲染自检 `app_test`**（「参考 Trae 是怎么进行 WEB 渲染测试的……引入像 browserTab 那样驱动应用自己的 webContents」）。Trae 的做法是驱动应用自己的 BrowserView/webContents，所以不用另开浏览器、也不动鼠标；本插件把同一思路落到自己的面板上：浏览器半区常驻一条到 `/compression-tiers/api/app-test` 的长轮询，`app_test` 在宿主侧排队一条命令（open / snapshot / read / styles / click / fill / wait / console），页面在 `.ct-page` 内执行并存回结果。`open` 只走官方 `ctx.layout.selectPanel('compression-tiers')`，选择器必须落在面板根内，`click` 派发页面内 DOM 事件、`fill` 只写 input/textarea；不截图、不读宿主其它 DOM、不碰宿主窗口、不移动真实鼠标。客户端断开按 0.8s→15s 退避重连，插件卸载时拒绝所有等待中的调用。测试 401 → 413。
