@@ -6,16 +6,16 @@
 
 **为 DeepSeek Harness 打造的五档上下文压缩与综合工作台**
 
-五档压缩 · 会流动的上下文试管 · 空会话的本机用量热力图 · 本地模型与六套托管组件 · 深色深空黑曜 / 浅色白昼冷晶（跟随 DSH 深浅） · 全局与工作区规则 · 会话仓库发布 · 项目记忆（四个记忆工具 + 索引预算 + 做梦整理）
+五档压缩 · 会流动的上下文试管 · 空会话的本机用量热力图 · 本地模型与六套托管组件 · 深色深空黑曜 / 浅色白昼冷晶（跟随 DSH 深浅） · 全局与工作区规则 · 会话仓库发布 · 项目记忆（四个记忆工具 + 索引预算 + 提案制整理）
 
 [**简体中文**](README.md) | [**English**](docs/README.en.md) · [**更新日志 (CHANGELOG)**](./docs/CHANGELOG.md) · [**问题反馈 (Issues)**](https://github.com/Homer4033/dsh-harness-toolbox/issues) · [**npm 包**](https://www.npmjs.com/package/dsh-harness-toolbox) · [**插件详情**](./docs/DETAIL.zh.md)
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.5.0-0f172a?style=flat-square" alt="Version 3.3.0" />
+  <img src="https://img.shields.io/badge/Version-3.6.0-0f172a?style=flat-square" alt="Version 3.6.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-399%20passing-16a34a?style=flat-square" alt="399 tests passing" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.6.0**：**做梦改成提案制**（「做梦改成『提案制』和矛盾处理一起由 AI 来筛选吧。遗忘策略、重复识别加强。知识提炼先不做」）。做梦不再改条目：每轮只往 `<项目>/memory/proposals.jsonl` 追加 `merge` / `retire` / `conflict` 三类提案，同一组目标只提一次；`decideProposals()` 是唯一会把提案变成 tombstone 的函数，会话里的 AI 用 `memory_dream` 的 `review` → `decide` 筛选，人在面板「记忆」页的提案段接受 / 驳回，旧参数 `apply: true` 被明确拒绝。重复识别升级为 CJK 二元组 / ASCII 词 / 包含度三通道混合，数字不一致时不会误判重复；遗忘分按类型权重 + 访问 + 新鲜度 − 年龄惩罚计算，`rule` / `decision` 与未决承诺永不进退役提案。访问记录写 `touches.jsonl`。不做知识提炼。
 - **3.5.0**：备份页新增**导出可导入包**：把会话写成 chat.deepseek.com 导出格式 v3 的 ZIP（`manifest.json` + `chat_session_index.json` + `chat_sessions/<id>.json`），落在备份根 `import/`，供实验性「DeepSeek 会话导入」插件直接导入。映射 `REQUEST` / `RESPONSE` / `THINK`，失败轮次标 `FAILED`；上限 1000 会话 / 512 MiB 包 / 256 MiB 条目 / 80 字节标题。它只是可移植副本、不是恢复路径，无损恢复仍走目录级快照；按需触发，不参与定时备份。
 - **3.4.0**：回收站改成**会话级入口**，不再占设置面板（「回收站怎么做到设置里？参考不是这么做的吧。」）。对照上游 `dsh-plugin-session-purge`：入口是会话「…」菜单里的一行「放入回收站」（`sidebar.workspaces.session.menu.item`，order 500，排在归档之后）+ 侧栏页脚的「回收站」入口（`sidebar.footer.action`，带待删数量）+ 两个 `shell.overlay` 浮层（移动确认框、回收站面板）。面板第 8 个分页删除，导航回到 7 页；`trash` 的取数、两段确认与三段列表都保留，只是搬进浮层。详见 [docs/UI.md](docs/UI.md)。
 - **3.3.3**：修电脑控制**没有拒绝 DSH 自己的窗口**——契约写着「宿主窗口不可操作」，但只靠 `DenyPid`（本进程 pid），插件跑在 Electron 的 utility process 里，pid 对不上主进程，实测 `computer_use snapshot` 直接读到了宿主窗口。现在额外传 `-DenyExe process.execPath`，worker 按**可执行文件路径**拒绝整个 DSH 应用（`Test-DeniedExe`，大小写不敏感），status 回报 `denyExe`。真实 worker 复验：宿主 hwnd → `denied`，Chrome hwnd → `ok`（4 个节点）。测试条数不变（断言挂在原用例里）。
@@ -189,7 +190,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 | 分页 | 做什么 | 唯一事实来源 |
 | :--- | :--- | :--- |
 | **档位** | 五个按钮，点一下写入所有已挂载的预设压缩引擎 | `src/levels.js` 的 `COMPRESSION` |
-| **记忆** | 所选工作区记忆库的状态、索引预算、承诺与漂移，以及三个维护动作 | 该工作区的 `<项目>/memory/`（`entries.jsonl` + 生成的 `MEMORY.md`） |
+| **记忆** | 所选工作区记忆库的状态、索引预算、承诺与漂移，以及三个维护动作（含提案审批） | 该工作区的 `<项目>/memory/`（`entries.jsonl` / `quarantine.jsonl` / `proposals.jsonl` / `touches.jsonl` + 生成的 `MEMORY.md`） |
 | **规则** | 全局规则整份编辑；下半张卡编辑所选工作区的补充规则（插到它 `AGENTS.md` 开头） | `<DSH home>/AGENTS.md`、`<DSH home>/storages/workspace.json` + 各工作区 `AGENTS.md` |
 | **模型和组件** | 六套组件的状态、下载、重新检测与下载根目录，以及一行本地模型 | `src/components.js` 的 `COMPONENTS`、`src/models.js` 的 `MODELS` |
 | **GitHub** | 账号、token scope、设备码登录、网络体检 | `gh` 自己的存储（插件不读凭据） |
@@ -206,13 +207,15 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 
 ### 记忆
 
-「记忆」页管的是**跨会话保留结论**，和压缩（改写本次会话历史）是两件事。记忆放在项目里，而不是藏进插件目录：所选工作区的 `<项目>/memory/` 下是两份只会追加的 JSONL（`entries.jsonl`、`quarantine.jsonl`）和一份**由插件生成**的 `MEMORY.md` 索引。索引就是会话开头注入的那一份，硬上限 **200 行 / 25KB**，超了页面直接写「超限」而不是静默截断；没有插件标记的 `MEMORY.md` 会被当成手写文件移开一次并在页面报告，绝不静默覆盖。
+「记忆」页管的是**跨会话保留结论**，和压缩（改写本次会话历史）是两件事。记忆放在项目里，而不是藏进插件目录：所选工作区的 `<项目>/memory/` 下是四份只会追加的 JSONL（`entries.jsonl`、`quarantine.jsonl`、`proposals.jsonl`、`touches.jsonl`）和一份**由插件生成**的 `MEMORY.md` 索引。索引就是会话开头注入的那一份，硬上限 **200 行 / 25KB**，超了页面直接写「超限」而不是静默截断；没有插件标记的 `MEMORY.md` 会被当成手写文件移开一次并在页面报告，绝不静默覆盖。
 
-四个工具读写这份记忆，`memory_write` 只存「以后会重新推导一遍」的东西：决策与理由、被否方案、验证过的规则、失败根因、承诺、待决问题。写之前过三道闸——完全重复直接返回原条目（不写第二份）；近似重复（词/字符二元组重叠 ≥ 0.8）要么 `supersedes` 旧条目、要么显式 `force`；与既有规则矛盾的必须取代旧条目，否则拒绝。`source: "external"`（网页、素材站、第三方 PR）只能进隔离区，**永远不能成为 rule / decision**，也不进索引。`memory_search` 按词与字符二元组重叠打分，`memory_reconcile` 报逾期承诺、证据路径消失、过期条目、近重复、矛盾与隔离区，`memory_dream` 离线归并近重复、按 `expiresAt` 退役、重建索引——默认只预览，`apply: true` 才写。
+四个工具读写这份记忆，`memory_write` 只存「以后会重新推导一遍」的东西：决策与理由、被否方案、验证过的规则、失败根因、承诺、待决问题。写之前过三道闸——完全重复直接返回原条目（不写第二份）；近似重复要么 `supersedes` 旧条目、要么显式 `force`，判定是**三通道混合**：CJK 二元组 Jaccard、ASCII 词 Jaccard、短句包含度（两边各 ≥ 5 个 token），综合分 ≥ 0.8 或包含度 ≥ 0.9 都算；两侧都带数字且没有共同数字时（「上限 5000」对「上限 8000」）不会被当成重复；与既有规则矛盾的必须取代旧条目，否则拒绝。`source: "external"`（网页、素材站、第三方 PR）只能进隔离区，**永远不能成为 rule / decision**，也不进索引。`memory_search` 按词与字符二元组重叠打分，命中会记一次访问（`touches.jsonl`，只用于遗忘分）；`memory_reconcile` 报逾期承诺、证据路径消失、过期条目、近重复、矛盾、待处理提案、遗忘候选与隔离区。
 
-面板只做三件事：切工作区、看状态（条目数、承诺、索引行数/字节、漂移、隔离区）、触发「重新检测 / 重建索引 / 做梦整理」。条目本身只由工具写，面板不会替人编一条记忆。接口是 `GET/POST /compression-tiers/api/memory`。
+**整理是提案制（3.6.0）**：`memory_dream` 不再自动合并。默认动作 `propose` 只往 `proposals.jsonl` 写 `merge` / `retire` / `conflict` 三类提案，一条也不改；同一组目标只会有一份提案，被驳回后也不再提。会话里的 AI 先 `review` 看 open 提案（含两条 claim、相似度、重要度与建议保留方），再 `decide` 传 `approve` / `reject` / `keep` / `reason`——只有批准才会落下 tombstone（`merged` / `retired` / `conflict`）。旧的 `apply: true` 会被明确拒绝并指路，插件没有任何「自动应用」开关。退役候选按**遗忘分**排序：类型权重（rule 3 / decision 3 / fact 2 / promise 1.5 / skill 1.2 / episode 1 / question 0.8）+ 访问 + 180 天半衰期的新鲜度 − 每满 90 天 0.3 的年龄惩罚；只有「年龄 ≥ 90 天且分 < 0.6」或已过 `expiresAt` 的条目会被提议，`rule` / `decision` 与未决承诺永不入选。这条链路完全是确定性的，不调模型；换词的同义改写仍可能漏掉——语义版要等有模型端点之后再做。
 
-卡片最后一节是**夜间做梦计划**（2.10.0）：启用 / 停用、间隔 1–168 小时（默认 24）、上次与下次运行、最近一轮的总量，动作行四个按钮常显（启用·停用 / 保存计划 / 立即做梦 / 取消剩余）。计划存在 `settings.json` 的 `memory.dream`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑，避开引擎重建），每轮对**所有已注册工作区**逐个 `dream(apply) + reconcile`，一个坏项目只失败它自己。整批在项目之间**让出事件循环**（2.10.1），所以「取消剩余」按得动：它只停还没轮到的工作区，正在整理的那个会做完，请求发出后按钮置灰直到本轮结束。每轮把 `lastRunAt` 与一份有界报告（≤50 个工作区、≤8 KB：归并 / 退役 / 矛盾 / 索引超限 / 外部写入 / 证据漂移 / 逾期承诺）写回设置。接口 `GET/POST /compression-tiers/api/memory/dream`（`save` / `run` / `cancel`），工具侧对应 `memory_dream` 的 `all: true`。
+面板只做这几件事：切工作区、看状态（条目数、承诺、索引行数/字节、漂移、隔离区）、触发「重新检测 / 重建索引 / 生成提案」，以及在提案段逐条「接受 / 驳回」。条目本身只由工具写，面板不会替人编一条记忆，也不提供绕过提案的直接删除。接口是 `GET/POST /compression-tiers/api/memory`（`index` / `propose` / `decide` / `reconcile`）。
+
+卡片最后一节是**夜间做梦计划**（2.10.0，3.6.0 起只产提案）：启用 / 停用、间隔 1–168 小时（默认 24）、上次与下次运行、最近一轮的工作区 / 新增提案 / 待处理数，动作行四个按钮常显（启用·停用 / 保存计划 / 立即提案 / 取消剩余）。计划存在 `settings.json` 的 `memory.dream`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑，避开引擎重建），每轮对**所有已注册工作区**逐个 `dream(propose) + reconcile`，一个坏项目只失败它自己。整批在项目之间**让出事件循环**（2.10.1），所以「取消剩余」按得动：它只停还没轮到的工作区，正在扫描的那个会做完，请求发出后按钮置灰直到本轮结束。每轮把 `lastRunAt` 与一份有界报告（≤50 个工作区、≤8 KB：新增提案 / 合并 / 退役 / 矛盾 / 待处理 / 索引超限 / 外部写入 / 证据漂移 / 逾期承诺）写回设置。接口 `GET/POST /compression-tiers/api/memory/dream`（`save` / `run` / `cancel`），工具侧对应 `memory_dream` 的 `propose` + `all: true`。
 
 ### 本地备份
 
@@ -349,7 +352,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 | `memory_write` | 写一条项目记忆：去重、近似重复、规则矛盾三道闸；外部来源进隔离区 |
 | `memory_search` | 按词与字符二元组检索记忆，可按 kind / scope 过滤，默认排除隔离区 |
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
-| `memory_dream` | 离线归并近重复、退役过期条目、重建索引；默认只预览 |
+| `memory_dream` | 提案制整理：`propose` 只写合并 / 退役 / 矛盾提案（不改条目），`review` 看 open 提案，`decide` 传 `approve` / `reject` / `keep` 才落 tombstone；`all: true` 跨工作区批量提案 |
 | `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 命中测试后点击、悬停、拖拽 / 填表、选下拉 / 滚动、前进后退刷新 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标，按会话分页 |
 | `computer_use` | Windows UIA 电脑控制：列窗口（带进程名）/ snapshot / 按元素点击、悬停、拖拽、赋值、按键 / 滚动 / 窗口最小化、最大化、还原、关闭 / 截图 / 等待；受保护应用直接拒绝，停止键随时中断 |
 
@@ -398,10 +401,10 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.5.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.6.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.3.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.6.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。
@@ -497,8 +500,8 @@ dsh-harness-toolbox/
 │   ├── store.js                  # 状态读写（原子；2.8.2 起不再有 appearance）
 │   ├── rules.js                  # 全局规则：路径、校验、原子写入、摘要
 │   ├── workspace-rules.js        # 工作区规则：注册表读取、受管块注入、原子写入
-│   ├── memory.js                  # 项目记忆：append-only 存储、写入闸门、检索、对账、做梦、索引重建
-│   ├── memory-dream.js            # 夜间做梦：到期计算、批量整理、有界报告
+│   ├── memory.js                  # 项目记忆：append-only 存储、写入闸门、检索、对账、提案制做梦、遗忘分、索引重建
+│   ├── memory-dream.js            # 夜间做梦：到期计算、批量提案、有界报告
 │   ├── gh.js                     # GitHub CLI：托管下载、PATH、设备码登录、仓库列表
 │   ├── ffmpeg.js                 # ffmpeg / ffprobe 托管下载与 PATH
 │   ├── components.js             # 托管组件：git / Python 可执行文件 + ComfyUI / MCP 源码树

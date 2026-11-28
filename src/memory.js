@@ -4,9 +4,15 @@
  * The store lives inside the project so it is versioned, reviewable and
  * diffable: `<root>/memory/*.jsonl` are append-only records, `MEMORY.md` is an
  * index the plugin regenerates and never a hand-edited document. Nothing here
- * talks to a model: retrieval is deterministic term overlap, consolidation is
- * deterministic merging, so the whole module is unit-testable and a tool call
- * costs no tokens beyond its own arguments.
+ * talks to a model: retrieval is deterministic term overlap, similarity is a
+ * lexical blend, so the whole module is unit-testable and a tool call costs no
+ * tokens beyond its own arguments.
+ *
+ * Consolidation is proposal-first. A dreaming pass only appends proposals
+ * (`merge` / `retire` / `conflict`) to `proposals.jsonl`; `decideProposals()`
+ * is the single function that turns an approved proposal into a tombstone, and
+ * it is only reachable from an agent tool or a human click. There is no
+ * automatic apply anywhere.
  *
  * The write path is gated, because every memory entry is a prediction that a
  * later session will rely on it (see the plugin contract): exact duplicates are
@@ -22,6 +28,8 @@ import { randomBytes } from 'node:crypto'
 export const MEMORY_DIR = 'memory'
 export const ENTRIES_FILE = 'entries.jsonl'
 export const QUARANTINE_FILE = 'quarantine.jsonl'
+export const PROPOSALS_FILE = 'proposals.jsonl'
+export const TOUCHES_FILE = 'touches.jsonl'
 export const INDEX_FILE = 'MEMORY.md'
 
 /** The index is injected at session start; going over it silently truncates. */
@@ -34,6 +42,17 @@ export const MEMORY_SOURCES = ['self', 'human', 'external']
 export const MEMORY_CONFIDENCE = ['low', 'medium', 'high']
 export const PROMISE_STATUS = ['open', 'done', 'dropped']
 
+/** Consolidation is proposal-first: these are the only things dreaming produces. */
+export const PROPOSAL_KINDS = ['merge', 'retire', 'conflict']
+export const PROPOSAL_STATUS = ['open', 'accepted', 'rejected']
+export const PROPOSAL_DECIDERS = ['dream', 'agent', 'human']
+/** The proposals file is append-only; this caps how many distinct ones we keep. */
+export const MAX_PROPOSALS = 2_000
+/** New proposals per project per pass, so one bad store cannot flood the queue. */
+export const MAX_PROPOSALS_PER_PASS = 40
+/** A merge proposal keeps the surviving claim plus a few peers, not the whole cluster. */
+const MAX_PROPOSAL_CLAIMS = 5
+
 /** A rule or decision may only be written by the agent or by a human. */
 const TRUSTED_KINDS = new Set(['rule', 'decision'])
 
@@ -45,11 +64,36 @@ const MAX_RECORD_BYTES = 8_000
 const MAX_ENTRIES = 5_000
 /** Token-set Jaccard at or above this counts as the same memory. */
 export const NEAR_DUPLICATE = 0.8
+/** A short claim almost fully contained in a longer one is the same memory too. */
+export const NEAR_DUPLICATE_CONTAINMENT = 0.9
+/** Dreaming clusters below the write gate: a proposal may be softer than a block. */
+export const DREAM_MERGE_THRESHOLD = 0.72
+/** Importance below this plus age above the minimum becomes a retire proposal. */
+export const RETIRE_IMPORTANCE = 0.6
+export const RETIRE_MIN_AGE_DAYS = 90
+/** Type weight of the forgetting score; rules and decisions lead on purpose. */
+export const IMPORTANCE_BY_KIND = {
+  rule: 3,
+  decision: 3,
+  promise: 1.5,
+  fact: 2,
+  skill: 1.2,
+  episode: 1,
+  question: 0.8,
+}
 /** Claims shorter than this are never merged: "ok" is not a memory. */
 const MIN_MERGE_CHARS = 12
+/** A containment ratio is only meaningful once both sides carry this many tokens. */
+const MIN_CONTAINMENT_TOKENS = 5
+/** One shared ASCII word is not a duplicate; two are worth comparing. */
+const MIN_WORD_TOKENS = 2
+const DAY_MS = 86_400_000
+const MAX_TOUCHES_PER_CALL = 50
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-const INTERNAL_TYPES = new Set(['entry', 'tombstone'])
+const ENTRY_TYPES = new Set(['entry', 'tombstone'])
+const PROPOSAL_TYPES = new Set(['proposal', 'proposal-status'])
+const TOUCH_TYPES = new Set(['touch'])
 
 function memoryError(status, message) {
   const error = new Error(message)
@@ -82,7 +126,8 @@ function readText(file) {
 }
 
 /** Records are JSON lines; a corrupt line is counted, never thrown away whole. */
-function parseLines(text) {
+function parseLines(text, types) {
+  const allowed = types || ENTRY_TYPES
   const records = []
   let bad = 0
   for (const line of text.split('\n')) {
@@ -90,7 +135,7 @@ function parseLines(text) {
     if (!trimmed) continue
     try {
       const record = JSON.parse(trimmed)
-      if (!record || typeof record !== 'object' || !INTERNAL_TYPES.has(record.type)) {
+      if (!record || typeof record !== 'object' || !allowed.has(record.type)) {
         bad += 1
         continue
       }
@@ -102,8 +147,8 @@ function parseLines(text) {
   return { records, bad }
 }
 
-function readRecords(root, name) {
-  return parseLines(readText(fileOf(root, name)))
+function readRecords(root, name, types) {
+  return parseLines(readText(fileOf(root, name)), types)
 }
 
 function appendRecord(root, name, record) {
@@ -206,14 +251,94 @@ export function tokensOf(value) {
   return out
 }
 
-/** Jaccard overlap of the two token sets, in [0, 1]. */
-export function similarity(a, b) {
-  const left = tokensOf(a)
-  const right = tokensOf(b)
+/** Only the CJK bigrams: word order inside one script is not a difference. */
+function cjkBigramsOf(value) {
+  const normalized = String(value === undefined || value === null ? '' : value)
+    .normalize('NFKC')
+    .toLowerCase()
+  const out = new Set()
+  for (const run of normalized.match(/[\u3400-\u9fff]+/g) || []) {
+    const chars = Array.from(run)
+    if (chars.length === 1) out.add(chars[0])
+    for (let i = 0; i < chars.length - 1; i += 1) out.add(chars[i] + chars[i + 1])
+  }
+  return out
+}
+
+/** Only the ASCII words: "battleframe" and "BattleFrame" are the same token. */
+function wordSetOf(value) {
+  const normalized = String(value === undefined || value === null ? '' : value)
+    .normalize('NFKC')
+    .toLowerCase()
+  return new Set(asciiTokens(normalized))
+}
+
+function jaccardOf(left, right) {
   if (left.size === 0 || right.size === 0) return 0
   let shared = 0
   for (const token of left) if (right.has(token)) shared += 1
   return shared / (left.size + right.size - shared)
+}
+
+/** A single ASCII word in both claims is shared vocabulary, not a duplicate. */
+function wordJaccard(left, right) {
+  if (Math.min(left.size, right.size) < MIN_WORD_TOKENS) return 0
+  return jaccardOf(left, right)
+}
+
+function numbersOf(value) {
+  return new Set((String(value === undefined || value === null ? '' : value).match(/\d+(?:\.\d+)?/g) || []))
+}
+
+/**
+ * Two claims that both name numbers and share none of them describe different
+ * things ("上限 5000" vs "上限 8000"); lexical similarity alone would miss it.
+ */
+function numericConflict(left, right) {
+  if (!left.size || !right.size) return false
+  for (const number of left) if (right.has(number)) return false
+  return true
+}
+
+function round(value, digits = 4) {
+  return Number(Number(value).toFixed(digits))
+}
+
+/** The one blend the write gate and the proposal queue share. */
+function blendedScore(chars, tokens, containment) {
+  return Math.max(chars, tokens, containment * 0.95)
+}
+
+/** Jaccard overlap of the two token sets, in [0, 1]. */
+export function similarity(a, b) {
+  return jaccardOf(tokensOf(a), tokensOf(b))
+}
+
+/**
+ * Similarity v2, the one the write gate and dreaming share: the same text says
+ * the same thing when it shares character bigrams, shares words, or when one
+ * side is almost entirely contained in the other. Numbers must agree: two
+ * claims that both name numbers and share none are different claims, so both
+ * the score and the containment are suppressed ("上限 5000" vs "上限 8000").
+ *
+ * Paraphrases that swap every word still score low — no model runs here, and
+ * this is lexical only on purpose.
+ */
+export function similarityV2(a, b) {
+  const left = tokensOf(a)
+  const right = tokensOf(b)
+  const chars = jaccardOf(cjkBigramsOf(a), cjkBigramsOf(b))
+  const tokens = wordJaccard(wordSetOf(a), wordSetOf(b))
+  const conflict = numericConflict(numbersOf(a), numbersOf(b))
+  const containment = conflict ? 0 : containmentOf(left, right)
+  const score = conflict ? Math.min(blendedScore(chars, tokens, containment), 0.5) : blendedScore(chars, tokens, containment)
+  return {
+    score: round(score),
+    chars: round(chars),
+    tokens: round(tokens),
+    containment: round(containment),
+    numericConflict: conflict,
+  }
 }
 
 const NEGATIONS = ['不要', '不得', '禁止', '别', '不能', '不可', '避免', 'never', 'not', 'avoid', "don't", 'dont', 'no']
@@ -230,11 +355,14 @@ function stripWords(body) {
   return rest
 }
 
-/** Overlap relative to the smaller side: a containment test, not Jaccard. */
-function containment(a, b) {
-  const left = tokensOf(a)
-  const right = tokensOf(b)
+/**
+ * Overlap relative to the smaller side: a containment test, not Jaccard. Tiny
+ * sets are excluded, otherwise every short claim would be "contained" in every
+ * long one that happens to repeat two of its characters.
+ */
+function containmentOf(left, right) {
   if (left.size === 0 || right.size === 0) return 0
+  if (Math.min(left.size, right.size) < MIN_CONTAINMENT_TOKENS) return 0
   let shared = 0
   for (const token of left) if (right.has(token)) shared += 1
   return shared / Math.min(left.size, right.size)
@@ -256,7 +384,7 @@ export function contradicting(a, b) {
   const leftBody = stripWords(left)
   const rightBody = stripWords(right)
   if (!leftBody || !rightBody) return false
-  return leftBody === rightBody || containment(leftBody, rightBody) >= 0.85
+  return leftBody === rightBody || containmentOf(tokensOf(leftBody), tokensOf(rightBody)) >= 0.85
 }
 
 function entryId(kind, taken) {
@@ -339,16 +467,21 @@ function duplicateOf(active, claim) {
   if (!normalized) return null
   let best = null
   let bestScore = 0
+  let bestContainment = 0
   for (const entry of active) {
-    if (normalizeText(entry.claim) === normalized) return { entry, exact: true, score: 1 }
+    if (normalizeText(entry.claim) === normalized) return { entry, exact: true, score: 1, containment: 1 }
     if (String(entry.claim).length < MIN_MERGE_CHARS) continue
-    const score = similarity(entry.claim, claim)
-    if (score > bestScore) {
-      bestScore = score
+    const ratio = similarityV2(entry.claim, claim)
+    if (ratio.score > bestScore || (ratio.score === bestScore && ratio.containment > bestContainment)) {
+      bestScore = ratio.score
+      bestContainment = ratio.containment
       best = entry
     }
   }
-  return bestScore >= NEAR_DUPLICATE ? { entry: best, exact: false, score: Number(bestScore.toFixed(3)) } : null
+  if (bestScore >= NEAR_DUPLICATE || bestContainment >= NEAR_DUPLICATE_CONTAINMENT) {
+    return { entry: best, exact: false, score: round(bestScore, 3), containment: round(bestContainment, 3) }
+  }
+  return null
 }
 
 function contradictionOf(active, input) {
@@ -390,7 +523,8 @@ export function writeMemory(root, input, options = {}) {
       status: 'near-duplicate',
       entry: duplicate.entry,
       score: duplicate.score,
-      text: `near-duplicate of ${duplicate.entry.id} (overlap ${duplicate.score}); pass supersedes to replace it, or force to keep both`,
+      containment: duplicate.containment,
+      text: `near-duplicate of ${duplicate.entry.id} (overlap ${duplicate.score}, containment ${duplicate.containment}); pass supersedes to replace it, or force to keep both`,
     }
   }
   if (TRUSTED_KINDS.has(normalized.kind) && supersedes.length === 0) {
@@ -572,7 +706,7 @@ export function rebuildIndex(root, options = {}) {
     }
     lines.push('')
   }
-  if (omitted > 0) lines.push(`… 另有 ${omitted} 条未列出（索引超限，运行 dreaming 归并）`)
+  if (omitted > 0) lines.push(`… 另有 ${omitted} 条未列出（索引超限：运行 memory_dream 提案并决定退役）`)
   lines.push('<!-- 本文件由插件生成；手改会被下一次重建覆盖。条目在 memory/entries.jsonl。 -->')
   let text = `${lines.join('\n')}\n`
   let over = lines.length > MAX_INDEX_LINES || Buffer.byteLength(text) > MAX_INDEX_BYTES
@@ -586,7 +720,7 @@ export function rebuildIndex(root, options = {}) {
       kept.push(line)
       size += cost
     }
-    kept.push(`… 索引超出 ${MAX_INDEX_BYTES} 字节上限，已截断；运行 dreaming 归并。`)
+    kept.push(`… 索引超出 ${MAX_INDEX_BYTES} 字节上限，已截断；运行 memory_dream 提案并决定退役。`)
     text = `${kept.join('\n')}\n`
     over = true
   }
@@ -653,19 +787,48 @@ function expiredEntries(active, now) {
   return active.filter((entry) => entry.expiresAt && entry.expiresAt < current)
 }
 
-function duplicateClusters(active) {
+/** Pre-computed token sets, so an O(n^2) pass does not rebuild them per pair. */
+function preparedEntry(entry) {
+  const claim = String(entry.claim || '')
+  return {
+    entry,
+    tokens: tokensOf(claim),
+    chars: cjkBigramsOf(claim),
+    words: wordSetOf(claim),
+    numbers: numbersOf(claim),
+  }
+}
+
+function preparedScore(left, right) {
+  const conflict = numericConflict(left.numbers, right.numbers)
+  const score = blendedScore(
+    jaccardOf(left.chars, right.chars),
+    wordJaccard(left.words, right.words),
+    conflict ? 0 : containmentOf(left.tokens, right.tokens),
+  )
+  return conflict ? Math.min(score, 0.5) : score
+}
+
+/**
+ * Duplicate clusters for the proposal queue. The threshold is softer than the
+ * write gate on purpose: a proposal only asks, it never blocks or merges.
+ */
+function duplicateClusters(active, threshold = DREAM_MERGE_THRESHOLD) {
+  const rows = active
+    .filter((entry) => String(entry.claim || '').length >= MIN_MERGE_CHARS)
+    .map(preparedEntry)
   const clusters = []
   const seen = new Set()
-  for (const entry of active) {
-    if (seen.has(entry.id)) continue
-    const cluster = [entry]
-    for (const other of active) {
-      if (other.id === entry.id || seen.has(other.id)) continue
-      if (similarity(entry.claim, other.claim) >= NEAR_DUPLICATE) cluster.push(other)
+  for (let i = 0; i < rows.length; i += 1) {
+    if (seen.has(rows[i].entry.id)) continue
+    const members = [rows[i]]
+    for (let j = i + 1; j < rows.length; j += 1) {
+      if (seen.has(rows[j].entry.id)) continue
+      if (preparedScore(rows[i], rows[j]) >= threshold) members.push(rows[j])
     }
-    if (cluster.length > 1) {
-      cluster.forEach((item) => seen.add(item.id))
-      clusters.push(cluster)
+    if (members.length > 1) {
+      for (const member of members) seen.add(member.entry.id)
+      clusters.push(members.map((member) => member.entry))
     }
   }
   return clusters
@@ -682,7 +845,337 @@ function conflictPairs(active) {
   return pairs
 }
 
-/** Read-only health report: promises, budget, drift, duplicates. */
+function dateOf(value, fallback) {
+  const time = Date.parse(String(value || ''))
+  return Number.isNaN(time) ? fallback : new Date(time)
+}
+
+function daysBetween(from, to) {
+  return Math.max(0, (to.getTime() - from.getTime()) / DAY_MS)
+}
+
+/**
+ * Forgetting score: how much a memory is still worth keeping.
+ *
+ * `type` (rule 3 / decision 3 / fact 2 / promise 1.5 / skill 1.2 / episode 1 /
+ * question 0.8) is the base; `access` adds up to 2 for repeated search hits;
+ * `recency` adds up to 1.2 with a 180-day half-life; `agePenalty` subtracts 0.3
+ * per started 90 days since the write, capped at 1.2. Nothing is deleted here:
+ * the score only decides which entries become a retire *proposal*.
+ */
+export function importanceOf(entry, stats, now = new Date()) {
+  const at = now instanceof Date ? now : new Date()
+  const type = IMPORTANCE_BY_KIND[entry.kind] === undefined ? 1 : IMPORTANCE_BY_KIND[entry.kind]
+  const accessCount = stats && Number.isFinite(stats.count) ? Math.max(0, stats.count) : 0
+  const createdAt = dateOf(entry.at, at)
+  const lastUsed = dateOf((stats && stats.lastAt) || entry.updatedAt || entry.at, createdAt)
+  const ageDays = daysBetween(createdAt, at)
+  const idleDays = daysBetween(lastUsed, at)
+  const access = Math.min(2, Math.log1p(accessCount) * 0.6)
+  const recency = Math.exp(-idleDays / 180) * 1.2
+  const agePenalty = Math.min(1.2, Math.floor(ageDays / 90) * 0.3)
+  const score = type + access + recency - agePenalty
+  return {
+    score: round(score, 3),
+    type,
+    access: round(access, 3),
+    recency: round(recency, 3),
+    agePenalty: round(agePenalty, 3),
+    ageDays: Math.round(ageDays),
+    idleDays: Math.round(idleDays),
+    accessCount,
+    protect: TRUSTED_KINDS.has(entry.kind),
+  }
+}
+
+/**
+ * Entries a pass would propose for retirement, with the protected ones kept
+ * apart so the report can say why nothing happened to them: rules, decisions
+ * and open promises are never proposed, whatever their score.
+ */
+export function retireCandidates(entries, stats, now = new Date()) {
+  const at = now instanceof Date ? now : new Date()
+  const buckets = promiseBuckets(entries, at)
+  const protectedIds = new Set(buckets.open.concat(buckets.overdue).map((entry) => entry.id))
+  const current = today(at)
+  const candidates = []
+  const protectedRows = []
+  for (const entry of entries) {
+    const importance = importanceOf(entry, stats ? stats.get(entry.id) : null, at)
+    const row = {
+      id: entry.id,
+      kind: entry.kind,
+      claim: entry.claim,
+      importance: importance.score,
+      ageDays: importance.ageDays,
+      accessCount: importance.accessCount,
+      reason: '',
+    }
+    if (importance.protect || protectedIds.has(entry.id)) {
+      row.reason = importance.protect ? 'protected-kind' : 'open-promise'
+      protectedRows.push(row)
+      continue
+    }
+    if (entry.expiresAt && entry.expiresAt < current) {
+      row.reason = 'expired'
+      candidates.push(row)
+      continue
+    }
+    if (importance.ageDays >= RETIRE_MIN_AGE_DAYS && importance.score < RETIRE_IMPORTANCE) {
+      row.reason = 'low-importance'
+      candidates.push(row)
+    }
+  }
+  candidates.sort((a, b) => (a.importance - b.importance) || (b.ageDays - a.ageDays))
+  return { candidates, protected: protectedRows }
+}
+
+/** Access statistics for the forgetting score, aggregated from the touch log. */
+export function touchStats(root) {
+  const file = readRecords(root, TOUCHES_FILE, TOUCH_TYPES)
+  const stats = new Map()
+  for (const record of file.records) {
+    if (typeof record.id !== 'string' || !record.id) continue
+    const current = stats.get(record.id) || { count: 0, lastAt: '' }
+    current.count += 1
+    if (typeof record.at === 'string' && record.at > current.lastAt) current.lastAt = record.at
+    stats.set(record.id, current)
+  }
+  return { stats, badLines: file.bad, total: file.records.length }
+}
+
+/**
+ * Record that some entries were just used. One line per entry keeps the log
+ * append-only and replayable; the timestamp is the same for the whole call.
+ */
+export function recordTouches(root, ids, options = {}) {
+  const list = Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && id) : []
+  const unique = Array.from(new Set(list)).slice(0, MAX_TOUCHES_PER_CALL)
+  if (unique.length === 0) return 0
+  const projectRoot = memoryRoot(root)
+  const now = options.now instanceof Date ? options.now : new Date()
+  const source = typeof options.source === 'string' && options.source ? options.source : 'read'
+  for (const id of unique) {
+    appendRecord(projectRoot, TOUCHES_FILE, { type: 'touch', id, at: now.toISOString(), source })
+  }
+  return unique.length
+}
+
+function proposalKey(kind, ids) {
+  return `${kind}:${ids.slice().sort().join(',')}`
+}
+
+/**
+ * The proposal queue: append-only proposals plus append-only decisions. A
+ * proposal is `open` until a status record says otherwise; the last status
+ * wins, exactly like a tombstone over an entry.
+ */
+export function readProposals(root) {
+  const projectRoot = memoryRoot(root)
+  const file = readRecords(projectRoot, PROPOSALS_FILE, PROPOSAL_TYPES)
+  const byId = new Map()
+  const order = []
+  for (const record of file.records) {
+    if (record.type === 'proposal') {
+      if (typeof record.id !== 'string' || !record.id || byId.has(record.id)) continue
+      byId.set(record.id, {
+        ...record,
+        status: 'open',
+        decidedAt: '',
+        decidedBy: '',
+        reason: '',
+        keep: '',
+      })
+      order.push(record.id)
+      continue
+    }
+    const target = byId.get(record.id)
+    if (!target) continue
+    if (!PROPOSAL_STATUS.includes(record.status) || record.status === 'open') continue
+    target.status = record.status
+    target.decidedAt = typeof record.at === 'string' ? record.at : ''
+    target.decidedBy = typeof record.by === 'string' ? record.by : ''
+    target.reason = typeof record.reason === 'string' ? record.reason : ''
+    target.keep = typeof record.keep === 'string' ? record.keep : ''
+  }
+  const proposals = order.map((id) => byId.get(id))
+  return {
+    proposals,
+    open: proposals.filter((proposal) => proposal.status === 'open'),
+    accepted: proposals.filter((proposal) => proposal.status === 'accepted'),
+    rejected: proposals.filter((proposal) => proposal.status === 'rejected'),
+    badLines: file.bad,
+  }
+}
+
+function claimRow(entry) {
+  return { id: entry.id, kind: entry.kind, claim: entry.claim }
+}
+
+function proposalTextOf(proposal) {
+  const payload = proposal.payload || {}
+  const claims = Array.isArray(payload.claims) ? payload.claims : []
+  if (proposal.kind === 'merge') {
+    const keep = claims.find((row) => row.id === payload.keep) || claims[0] || { claim: '', id: '' }
+    const drop = claims.filter((row) => row.id !== payload.keep).map((row) => row.claim)
+    return `合并：保留 ${keep.id}「${keep.claim}」· 退役 ${(payload.drop || []).join(', ')}${drop.length ? `（${drop.join(' / ')}）` : ''}${payload.similarity && payload.similarity.score !== undefined ? ` · 相似度 ${payload.similarity.score}` : ''}`
+  }
+  if (proposal.kind === 'retire') {
+    const claim = claims[0] || { id: '', claim: '' }
+    return `退役：${claim.id}「${claim.claim}」· ${payload.reason || 'stale'} · 重要度 ${payload.importance} · ${payload.ageDays} 天`
+  }
+  const keep = claims.find((row) => row.id === payload.suggestKeep) || claims[0] || { claim: '', id: '' }
+  return `矛盾：建议保留 ${keep.id}「${keep.claim}」· ${claims.map((row) => `${row.id}「${row.claim}」`).join(' ⟷ ')}`
+}
+
+/** Review text for a list of open proposals, shared by the tool and the route. */
+export function proposalsText(proposals) {
+  const list = Array.isArray(proposals) ? proposals : []
+  if (list.length === 0) return '没有待处理的记忆提案。'
+  const counts = { merge: 0, retire: 0, conflict: 0 }
+  for (const proposal of list) if (counts[proposal.kind] !== undefined) counts[proposal.kind] += 1
+  const lines = [`待处理提案 ${list.length} 条（合并 ${counts.merge} / 退役 ${counts.retire} / 矛盾 ${counts.conflict}）`]
+  for (const proposal of list.slice(0, 40)) lines.push(`- ${proposal.id} · ${proposalTextOf(proposal)}`)
+  if (list.length > 40) lines.push(`… 另有 ${list.length - 40} 条未列出`)
+  lines.push('批准（approve）才会落 tombstone；驳回（reject）只记录状态。插件不会自行合并。')
+  return lines.join('\n')
+}
+
+function tombstoneEntry(projectRoot, id, options) {
+  appendRecord(projectRoot, ENTRIES_FILE, {
+    type: 'tombstone',
+    id,
+    by: options.by || '',
+    at: options.at,
+    reason: options.reason,
+  })
+}
+
+/**
+ * Approve or reject proposals. This is the only path that turns a merge, a
+ * retirement or a conflict resolution into a tombstone; there is no automatic
+ * apply anywhere, on any schedule.
+ *
+ * A proposal whose targets are already gone is skipped as `stale` instead of
+ * failing the whole batch. A conflict proposal needs a `keep` entry id; the
+ * proposal's own suggestion is used when none is given, and the decision record
+ * keeps which side won.
+ */
+export function decideProposals(root, input, options = {}) {
+  const projectRoot = memoryRoot(root)
+  const source = input && typeof input === 'object' ? input : {}
+  const now = options.now instanceof Date ? options.now : new Date()
+  const at = now.toISOString()
+  const by = PROPOSAL_DECIDERS.includes(options.by) ? options.by : 'agent'
+  const approve = asStringList(source.approve)
+  const reject = asStringList(source.reject)
+  const keepHint = typeof source.keep === 'string' ? source.keep.trim() : ''
+  const reason = typeof source.reason === 'string' ? source.reason.trim().slice(0, 300) : ''
+  if (approve.length === 0 && reject.length === 0) {
+    throw memoryError(400, 'decide needs at least one proposal id in approve or reject')
+  }
+  const store = readMemory(projectRoot)
+  const activeIds = new Set(store.active.map((entry) => entry.id))
+  const queue = readProposals(projectRoot)
+  const byId = new Map(queue.proposals.map((proposal) => [proposal.id, proposal]))
+  const accepted = []
+  const rejected = []
+  const skipped = []
+  const superseded = []
+  const decide = (proposal, status, note, keep) => {
+    appendRecord(projectRoot, PROPOSALS_FILE, {
+      type: 'proposal-status',
+      id: proposal.id,
+      status,
+      at,
+      by,
+      reason: reason || note,
+      keep: keep || '',
+    })
+  }
+  for (const id of reject) {
+    const proposal = byId.get(id)
+    if (!proposal) {
+      skipped.push({ id, reason: 'unknown' })
+      continue
+    }
+    if (proposal.status !== 'open') {
+      skipped.push({ id, reason: `already-${proposal.status}` })
+      continue
+    }
+    decide(proposal, 'rejected', 'rejected')
+    rejected.push(id)
+  }
+  for (const id of approve) {
+    const proposal = byId.get(id)
+    if (!proposal) {
+      skipped.push({ id, reason: 'unknown' })
+      continue
+    }
+    if (proposal.status !== 'open') {
+      skipped.push({ id, reason: `already-${proposal.status}` })
+      continue
+    }
+    const payload = proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {}
+    const ids = Array.isArray(payload.ids) ? payload.ids.filter((item) => typeof item === 'string') : []
+    const alive = ids.filter((entryId) => activeIds.has(entryId))
+    if (alive.length === 0) {
+      skipped.push({ id, reason: 'stale' })
+      continue
+    }
+    if (proposal.kind === 'conflict') {
+      const pair = ids
+      const keep = [keepHint, payload.suggestKeep]
+        .find((candidate) => candidate && pair.includes(candidate) && activeIds.has(candidate)) || ''
+      if (!keep) {
+        skipped.push({ id, reason: 'needs-keep' })
+        continue
+      }
+      const drop = alive.filter((entryId) => entryId !== keep)
+      if (drop.length === 0) {
+        skipped.push({ id, reason: 'stale' })
+        continue
+      }
+      for (const entryId of drop) tombstoneEntry(projectRoot, entryId, { by: keep, at, reason: 'conflict' })
+      decide(proposal, 'accepted', 'conflict-resolved', keep)
+      accepted.push(id)
+      superseded.push(...drop)
+      continue
+    }
+    if (proposal.kind === 'merge') {
+      const keep = alive.includes(payload.keep) ? payload.keep : alive[0]
+      const drop = alive.filter((entryId) => entryId !== keep)
+      if (drop.length === 0) {
+        skipped.push({ id, reason: 'stale' })
+        continue
+      }
+      for (const entryId of drop) tombstoneEntry(projectRoot, entryId, { by: keep, at, reason: 'merged' })
+      decide(proposal, 'accepted', 'merged', keep)
+      accepted.push(id)
+      superseded.push(...drop)
+      continue
+    }
+    if (proposal.kind === 'retire') {
+      for (const entryId of alive) tombstoneEntry(projectRoot, entryId, { at, reason: 'retired' })
+      decide(proposal, 'accepted', 'retired', '')
+      accepted.push(id)
+      superseded.push(...alive)
+      continue
+    }
+    skipped.push({ id, reason: 'unknown-kind' })
+  }
+  const changed = superseded.length > 0
+  const index = changed ? rebuildIndex(projectRoot, { now }) : indexStatus(projectRoot)
+  const open = readProposals(projectRoot).open
+  const text = [
+    `提案处理：接受 ${accepted.length} / 驳回 ${rejected.length}${skipped.length ? ` / 跳过 ${skipped.length}` : ''}`,
+    changed ? `已退役（tombstone）${superseded.length} 条：${superseded.join(', ')}` : '没有条目被改写',
+    `剩余待处理提案 ${open.length} 条`,
+  ].join('\n')
+  return { accepted, rejected, skipped, superseded, applied: changed, open: open.length, index, text }
+}
+
+/** Read-only health report: promises, budget, drift, duplicates and proposals. */
 export function reconcile(root, options = {}) {
   const projectRoot = memoryRoot(root)
   const now = options.now instanceof Date ? options.now : new Date()
@@ -694,8 +1187,13 @@ export function reconcile(root, options = {}) {
   const expired = expiredEntries(trusted, now)
   const clusters = duplicateClusters(trusted)
   const conflicts = conflictPairs(trusted)
+  const touches = touchStats(projectRoot)
+  const retirement = retireCandidates(trusted, touches.stats, now)
+  const queue = readProposals(projectRoot)
   const byKind = {}
   for (const entry of trusted) byKind[entry.kind] = (byKind[entry.kind] || 0) + 1
+  const proposalsByKind = { merge: 0, retire: 0, conflict: 0 }
+  for (const proposal of queue.open) if (proposalsByKind[proposal.kind] !== undefined) proposalsByKind[proposal.kind] += 1
   return {
     root: projectRoot,
     dir: memoryDir(projectRoot),
@@ -714,10 +1212,25 @@ export function reconcile(root, options = {}) {
     },
     duplicates: clusters.map((cluster) => cluster.map((entry) => ({ id: entry.id, claim: entry.claim }))),
     conflicts: conflicts.map((pair) => pair.map((entry) => ({ id: entry.id, claim: entry.claim }))),
+    proposals: {
+      open: queue.open.length,
+      accepted: queue.accepted.length,
+      rejected: queue.rejected.length,
+      byKind: proposalsByKind,
+    },
+    retireCandidates: retirement.candidates.map((row) => ({ ...row })),
+    protectedCandidates: retirement.protected.length,
+    touches: { total: touches.total, badLines: touches.badLines },
     quarantine: store.quarantine.length,
     invalid: store.entries.length - store.active.length,
-    badLines: store.badLines,
-    limits: { maxEntries: MAX_ENTRIES, maxIndexLines: MAX_INDEX_LINES, maxIndexBytes: MAX_INDEX_BYTES },
+    badLines: store.badLines + queue.badLines + touches.badLines,
+    limits: {
+      maxEntries: MAX_ENTRIES,
+      maxIndexLines: MAX_INDEX_LINES,
+      maxIndexBytes: MAX_INDEX_BYTES,
+      maxProposals: MAX_PROPOSALS,
+      maxProposalsPerPass: MAX_PROPOSALS_PER_PASS,
+    },
   }
 }
 
@@ -746,70 +1259,137 @@ export function reconcileText(report) {
     lines.push('矛盾：')
     for (const pair of report.conflicts) lines.push(`- ${pair[0].id} ⟷ ${pair[1].id}：${pair[0].claim} / ${pair[1].claim}`)
   }
-  if (report.duplicates.length) lines.push(`近重复簇 ${report.duplicates.length} 组（运行 memory_dream 归并）`)
+  if (report.duplicates.length) lines.push(`近重复簇 ${report.duplicates.length} 组（运行 memory_dream 生成提案）`)
+  if (report.proposals.open) {
+    const detail = report.proposals.byKind
+    lines.push(`待处理提案 ${report.proposals.open} 条（合并 ${detail.merge} / 退役 ${detail.retire} / 矛盾 ${detail.conflict}）：memory_dream action:'review' 查看，action:'decide' 批准或驳回`)
+  }
+  if (report.retireCandidates.length) {
+    lines.push(`遗忘候选 ${report.retireCandidates.length} 条（只是候选，做梦会为它们生成退役提案）：`)
+    for (const row of report.retireCandidates.slice(0, 10)) lines.push(`- ${row.id} · 重要度 ${row.importance} · ${row.ageDays} 天 · ${row.claim}`)
+  }
+  if (report.protectedCandidates) lines.push(`受保护不提案 ${report.protectedCandidates} 条（rule / decision / 未决承诺）`)
   if (report.quarantine) lines.push(`隔离区 ${report.quarantine} 条（外部来源，不进入索引）`)
   if (report.badLines) lines.push(`损坏行 ${report.badLines} 条（已跳过）`)
-  if (!report.promises.open.length && !report.promises.overdue.length && !report.drift.missingEvidence.length && !report.drift.expired.length && !report.conflicts.length && !report.duplicates.length) {
+  if (!report.promises.open.length && !report.promises.overdue.length && !report.drift.missingEvidence.length && !report.drift.expired.length && !report.conflicts.length && !report.duplicates.length && !report.proposals.open && !report.retireCandidates.length) {
     lines.push('没有发现需要处理的项。')
   }
   return lines.filter(Boolean).join('\n')
 }
 
 /**
- * Consolidation. Without `apply` it only reports what it would do; with it,
- * duplicate clusters keep the newest claim, expired entries are superseded and
- * the index is rebuilt. No model is called, so the result is reproducible.
+ * Dreaming is proposal-first. One pass writes `proposals.jsonl` records for
+ * merge clusters, retire candidates and contradicting pairs, and changes no
+ * entry at all: only `decideProposals` (an agent or a human) turns a proposal
+ * into a tombstone. A proposal is never offered twice for the same targets,
+ * including after it was rejected, so a decision is durable.
  */
 export function dream(root, options = {}) {
   const projectRoot = memoryRoot(root)
   const now = options.now instanceof Date ? options.now : new Date()
-  const apply = options.apply === true
+  const at = now.toISOString()
+  const by = PROPOSAL_DECIDERS.includes(options.by) ? options.by : 'dream'
+  const requested = Number(options.limit)
+  const limit = Number.isFinite(requested) ? Math.min(Math.max(Math.round(requested), 1), 100) : MAX_PROPOSALS_PER_PASS
   const store = readMemory(projectRoot)
   const trusted = store.active.filter((entry) => entry.trust !== 'untrusted')
   const clusters = duplicateClusters(trusted)
-  const expired = expiredEntries(trusted, now)
   const conflicts = conflictPairs(trusted)
-  const superseded = []
-  if (apply) {
-    for (const cluster of clusters) {
-      const ordered = sortForIndex(cluster)
-      const keep = ordered[0]
-      for (const entry of ordered.slice(1)) {
-        appendRecord(projectRoot, ENTRIES_FILE, {
-          type: 'tombstone',
-          id: entry.id,
-          by: keep.id,
-          at: now.toISOString(),
-          reason: 'duplicate',
-        })
-        superseded.push(entry.id)
+  const touches = touchStats(projectRoot)
+  const retirement = retireCandidates(trusted, touches.stats, now)
+  const queue = readProposals(projectRoot)
+  const known = new Set(queue.proposals.map((proposal) => proposal.key).filter(Boolean))
+  const taken = new Set(queue.proposals.map((proposal) => proposal.id))
+  const budget = Math.max(0, Math.min(limit, MAX_PROPOSALS - queue.proposals.length))
+  const created = []
+  let skipped = 0
+  function propose(kind, ids, payload) {
+    const key = proposalKey(kind, ids)
+    if (known.has(key) || created.length >= budget) {
+      skipped += 1
+      return false
+    }
+    known.add(key)
+    const record = {
+      type: 'proposal',
+      v: 1,
+      id: entryId(kind, taken),
+      kind,
+      key,
+      at,
+      by,
+      payload,
+    }
+    taken.add(record.id)
+    appendRecord(projectRoot, PROPOSALS_FILE, record)
+    created.push(record)
+    return true
+  }
+  for (const pair of conflicts) {
+    const [left, right] = pair
+    const keep = sortForIndex(pair)[0]
+    propose('conflict', [left.id, right.id], {
+      ids: [left.id, right.id],
+      claims: pair.map(claimRow),
+      suggestKeep: keep.id,
+      similarity: similarityV2(left.claim, right.claim),
+    })
+  }
+  for (const cluster of clusters) {
+    const keep = sortForIndex(cluster)[0]
+    let best = { score: 0, chars: 0, tokens: 0, containment: 0 }
+    for (let i = 0; i < cluster.length; i += 1) {
+      for (let j = i + 1; j < cluster.length; j += 1) {
+        const ratio = similarityV2(cluster[i].claim, cluster[j].claim)
+        if (ratio.score > best.score) best = ratio
       }
     }
-    for (const entry of expired) {
-      appendRecord(projectRoot, ENTRIES_FILE, {
-        type: 'tombstone',
-        id: entry.id,
-        at: now.toISOString(),
-        reason: 'expired',
-      })
-      superseded.push(entry.id)
-    }
+    // The surviving claim always comes first so a reader (and proposalsText)
+    // can show what is kept even when the cluster is trimmed for size.
+    const cited = [keep].concat(cluster.filter((entry) => entry.id !== keep.id).slice(0, MAX_PROPOSAL_CLAIMS - 1))
+    propose('merge', cluster.map((entry) => entry.id), {
+      keep: keep.id,
+      ids: cluster.map((entry) => entry.id),
+      drop: cluster.filter((entry) => entry.id !== keep.id).map((entry) => entry.id),
+      claims: cited.map(claimRow),
+      similarity: best,
+    })
   }
-  const index = apply ? rebuildIndex(projectRoot, { now }) : indexStatus(projectRoot)
+  for (const row of retirement.candidates) {
+    propose('retire', [row.id], {
+      ids: [row.id],
+      claims: [{ id: row.id, kind: row.kind, claim: row.claim }],
+      reason: row.reason,
+      importance: row.importance,
+      ageDays: row.ageDays,
+      accessCount: row.accessCount,
+    })
+  }
+  const open = readProposals(projectRoot).open
+  const counts = { merge: 0, retire: 0, conflict: 0 }
+  for (const record of created) counts[record.kind] += 1
+  const index = indexStatus(projectRoot)
+  const text = [
+    created.length
+      ? `新增提案 ${created.length} 条（合并 ${counts.merge} / 退役 ${counts.retire} / 矛盾 ${counts.conflict}）`
+      : '没有新的提案',
+    `未写入任何条目：批准后才落 tombstone（memory_dream action:'decide'，或面板「记忆」页的提案区）`,
+    `待处理提案 ${open.length} 条${retirement.protected.length ? ` · 受保护跳过 ${retirement.protected.length} 条` : ''}${skipped ? ` · 已有提案或超出上限跳过 ${skipped} 条` : ''}`,
+    `索引 ${index.exists === false ? '尚未生成' : `${index.lines} 行 / ${index.bytes} 字节`}${index.over ? '（超限）' : ''}`,
+  ].join('\n')
   return {
-    applied: apply,
-    merged: clusters.reduce((total, cluster) => total + cluster.length - 1, 0),
-    expired: expired.length,
+    applied: false,
+    proposed: created.length,
+    skipped,
+    byKind: counts,
+    created: created.map((record) => ({ id: record.id, kind: record.kind, key: record.key })),
+    open: open.length,
+    merge: clusters.length,
+    retire: retirement.candidates.length,
     conflicts: conflicts.length,
-    superseded,
+    protectedCandidates: retirement.protected.length,
     index,
-    text: [
-      apply ? '整理完成' : '整理预览（未写入；传 apply: true 执行）',
-      `近重复 ${clusters.length} 组 → 归并 ${clusters.reduce((total, cluster) => total + cluster.length - 1, 0)} 条`,
-      `过期 ${expired.length} 条`,
-      `矛盾 ${conflicts.length} 组${conflicts.length ? '（需要人来裁决，做梦不会自动改写规则）' : ''}`,
-      `索引 ${index.exists === false ? '尚未生成' : `${index.lines} 行 / ${index.bytes} 字节`}${index.over ? '（超限）' : ''}`,
-    ].join('\n'),
+    text,
   }
 }
 
@@ -862,7 +1442,17 @@ export function searchMemory(root, query, options = {}) {
     rows.push({ entry, score: scored })
   }
   rows.sort((a, b) => (b.score - a.score) || String(b.entry.at || '').localeCompare(String(a.entry.at || '')))
-  return rows.slice(0, limit)
+  const hits = rows.slice(0, limit)
+  // A search is a use: the touch log feeds the forgetting score. It is a log,
+  // not a memory write, and a locked file must never fail the search itself.
+  if (hits.length && options.touch !== false) {
+    try {
+      recordTouches(projectRoot, hits.map((row) => row.entry.id), { source: 'search', now })
+    } catch {
+      // Ignore: a missing touch only makes an entry look slightly less used.
+    }
+  }
+  return hits
 }
 
 export function searchText(rows, query) {
@@ -890,11 +1480,21 @@ export function memoryStatus(root, options = {}) {
     claim: entry.claim,
     at: entry.at,
   }))
+  const queue = readProposals(projectRoot)
+  const list = queue.open.slice(0, 30).map((proposal) => ({
+    id: proposal.id,
+    kind: proposal.kind,
+    at: proposal.at || '',
+    key: proposal.key || '',
+    payload: proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {},
+  }))
   return {
     ...report,
+    proposals: { ...report.proposals, list },
     exists: existsSync(memoryDir(projectRoot)),
     entriesFile: fileOf(projectRoot, ENTRIES_FILE),
     quarantineFile: fileOf(projectRoot, QUARANTINE_FILE),
+    proposalsFile: fileOf(projectRoot, PROPOSALS_FILE),
     recent,
     questions: trusted.filter((entry) => entry.kind === 'question').map((entry) => ({ id: entry.id, claim: entry.claim })),
     generatedAt: new Date().toISOString(),

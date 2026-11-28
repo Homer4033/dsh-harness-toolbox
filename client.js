@@ -29,7 +29,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const BACKUP_API = '/compression-tiers/api/backup'
     const TRASH_API = '/compression-tiers/api/session-purge'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.5.0'
+    const PLUGIN_VERSION = '3.6.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -504,11 +504,29 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryForeign: '外部写入',
         memoryReload: '重新检测',
         memoryRebuild: '重建索引',
-        memoryDream: '做梦整理',
+        memoryDream: '生成提案',
         memoryBusy: '处理中…',
         memoryDone: '已更新',
         memoryFailed: '操作失败：',
         memoryLoadFailed: '读取记忆失败：',
+        memoryProposalsTitle: '提案',
+        memoryProposals: '待处理提案',
+        memoryProposalEmpty: '没有待处理提案',
+        memoryProposalAccepted: '已接受',
+        memoryProposalRejected: '已驳回',
+        memoryProposalSkipped: '跳过',
+        memoryProposalMerge: '合并',
+        memoryProposalRetire: '退役',
+        memoryProposalConflict: '矛盾',
+        memoryProposalSimilarity: '相似度',
+        memoryProposalImportance: '重要度',
+        memoryProposalDays: '天',
+        memoryProposalKeep: '保留',
+        memoryProposalDrop: '退役',
+        memoryProposalAccept: '接受',
+        memoryProposalReject: '驳回',
+        memoryProposalRefresh: '刷新提案',
+        memoryProposalCounts: '已接受 / 已驳回',
         memoryDreamTitle: '夜间做梦',
         memoryDreamEnabled: '已启用',
         memoryDreamDisabled: '已停用',
@@ -520,15 +538,15 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryDreamNever: '还没运行过',
         memoryDreamRunning: '运行中…',
         memoryDreamSave: '保存计划',
-        memoryDreamRun: '立即做梦',
+        memoryDreamRun: '立即提案',
         memoryDreamCancel: '取消剩余',
         memoryDreamCancelSent: '已请求取消，当前工作区做完就停',
         memoryDreamSaved: '计划已保存',
         memoryDreamClean: '计划没有改动',
         memoryDreamFailed: '夜间做梦失败：',
         memoryDreamRoots: '工作区',
-        memoryDreamMerged: '归并',
-        memoryDreamExpired: '退役',
+        memoryDreamProposed: '新增提案',
+        memoryDreamOpen: '待处理',
         memoryDreamCompute: '下次自动运行',
         workspaceRulesLabel: '补充规则（置于 AGENTS.md 开头）',
         workspaceRulesPlaceholder: '例如：本工作区只改 src/；提交前跑测试。',
@@ -821,11 +839,29 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryForeign: 'foreign content',
         memoryReload: 'Re-check',
         memoryRebuild: 'Rebuild index',
-        memoryDream: 'Consolidate',
+        memoryDream: 'Propose',
         memoryBusy: 'Working…',
         memoryDone: 'Updated',
         memoryFailed: 'Action failed: ',
         memoryLoadFailed: 'Could not read memory: ',
+        memoryProposalsTitle: 'Proposals',
+        memoryProposals: 'open proposals',
+        memoryProposalEmpty: 'No open proposals',
+        memoryProposalAccepted: 'Accepted',
+        memoryProposalRejected: 'Rejected',
+        memoryProposalSkipped: 'skipped',
+        memoryProposalMerge: 'merge',
+        memoryProposalRetire: 'retire',
+        memoryProposalConflict: 'conflict',
+        memoryProposalSimilarity: 'similarity',
+        memoryProposalImportance: 'importance',
+        memoryProposalDays: 'days',
+        memoryProposalKeep: 'keep',
+        memoryProposalDrop: 'retire',
+        memoryProposalAccept: 'Accept',
+        memoryProposalReject: 'Reject',
+        memoryProposalRefresh: 'Refresh proposals',
+        memoryProposalCounts: 'accepted / rejected',
         memoryDreamTitle: 'Nightly dreaming',
         memoryDreamEnabled: 'On',
         memoryDreamDisabled: 'Off',
@@ -837,15 +873,15 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryDreamNever: 'never',
         memoryDreamRunning: 'Running…',
         memoryDreamSave: 'Save schedule',
-        memoryDreamRun: 'Run now',
+        memoryDreamRun: 'Propose now',
         memoryDreamCancel: 'Cancel rest',
         memoryDreamCancelSent: 'Cancel requested: stops after the current workspace',
         memoryDreamSaved: 'Schedule saved',
         memoryDreamClean: 'No schedule change',
         memoryDreamFailed: 'Nightly dreaming failed: ',
         memoryDreamRoots: 'roots',
-        memoryDreamMerged: 'merged',
-        memoryDreamExpired: 'retired',
+        memoryDreamProposed: 'proposed',
+        memoryDreamOpen: 'open',
         memoryDreamCompute: 'next automatic run',
         workspaceRulesLabel: 'Supplemental rules (placed at the top of AGENTS.md)',
         workspaceRulesPlaceholder: 'For example: this workspace only touches src/; run the tests before committing.',
@@ -6380,6 +6416,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       // A cancel only stops the projects that have not started yet; until the
       // running pass ends the button stays disabled instead of re-arming.
       const [dreamCancelSent, setDreamCancelSent] = React.useState(false)
+      // The proposal queue: accepting or rejecting one proposal at a time is
+      // the only panel action that can tombstone an entry.
+      const [proposalMessage, setProposalMessage] = React.useState('')
+      const [proposalBusy, setProposalBusy] = React.useState(false)
       // Which page of the shell is open. Declared last so the hook order above
       // stays stable for the test harness.
       const [section, setSection] = React.useState('levels')
@@ -6536,7 +6576,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           .then(function (body) {
             if (!mounted.current) return
             applyMemory(body)
-            setMemoryMessage(t('memoryDone'))
+            const result = body && body.result ? body.result : null
+            const extra = result && typeof result.proposed === 'number'
+              ? ' · ' + t('memoryDreamProposed') + ' ' + result.proposed
+              : ''
+            setMemoryMessage(t('memoryDone') + extra)
           })
           .catch(function (error) {
             if (!mounted.current) return
@@ -6544,6 +6588,46 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           })
           .then(function () {
             if (mounted.current) setMemoryBusy(false)
+          })
+      }
+
+      /**
+       * Accept or reject one proposal. A conflict proposal is accepted with the
+       * suggestion the queue stored (`suggestKeep`), which the row shows, so the
+       * human sees which side survives before clicking.
+       */
+      function decideProposal(proposal, approve) {
+        if (!proposal || !memoryWorkspace) return
+        const payload = proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {}
+        setProposalBusy(true)
+        setProposalMessage(t('memoryBusy'))
+        fetch(MEMORY_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workspaceId: memoryWorkspace,
+            action: 'decide',
+            approve: approve ? [proposal.id] : [],
+            reject: approve ? [] : [proposal.id],
+            keep: approve && proposal.kind === 'conflict' && payload.suggestKeep ? payload.suggestKeep : '',
+          }),
+        })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            applyMemory(body)
+            const result = body && body.result ? body.result : {}
+            const skipped = result && Array.isArray(result.skipped) ? result.skipped.length : 0
+            setProposalMessage((approve ? t('memoryProposalAccepted') : t('memoryProposalRejected'))
+              + (skipped ? ' · ' + t('memoryProposalSkipped') + ' ' + skipped : ''))
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setProposalMessage(t('memoryFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setProposalBusy(false)
           })
       }
 
@@ -7472,8 +7556,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         : ''
       const dreamTotals = dreamInfo && dreamInfo.lastReport && dreamInfo.lastReport.totals
         ? t('memoryDreamRoots') + t('sep') + (dreamInfo.lastReport.totals.roots || 0)
-          + ' · ' + t('memoryDreamMerged') + ' ' + (dreamInfo.lastReport.totals.merged || 0)
-          + ' · ' + t('memoryDreamExpired') + ' ' + (dreamInfo.lastReport.totals.expired || 0)
+          + ' · ' + t('memoryDreamProposed') + ' ' + (dreamInfo.lastReport.totals.proposed || 0)
+          + ' · ' + t('memoryDreamOpen') + ' ' + (dreamInfo.lastReport.totals.open || 0)
         : ''
       const dreamSection = h('div', { className: 'ct-section', 'data-dream': true, key: 'dream' },
         h('h4', { className: 'ct-list-head' }, t('memoryDreamTitle')),
@@ -7514,6 +7598,72 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           }),
         ]),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, dreamMessage))
+      // Memory proposals: the queue dreaming leaves behind. Every row is one
+      // explicit decision; accepting is the only way an entry is tombstoned from
+      // the panel, and a conflict row names the side that will survive.
+      const proposalStore = memoryStore && memoryStore.proposals ? memoryStore.proposals : null
+      const openProposals = proposalStore && Array.isArray(proposalStore.list) ? proposalStore.list : []
+      const proposalCountText = proposalStore
+        ? t('memoryProposals') + t('sep') + (proposalStore.open || 0)
+          + ' · ' + t('memoryProposalCounts') + t('sep') + (proposalStore.accepted || 0) + ' / ' + (proposalStore.rejected || 0)
+        : ''
+      const proposalKindLabel = function (kind) {
+        if (kind === 'merge') return t('memoryProposalMerge')
+        if (kind === 'retire') return t('memoryProposalRetire')
+        return t('memoryProposalConflict')
+      }
+      const proposalDetail = function (proposal) {
+        const payload = proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {}
+        if (proposal.kind === 'merge') {
+          const score = payload.similarity && payload.similarity.score !== undefined ? payload.similarity.score : '—'
+          return t('memoryProposalKeep') + t('sep') + (payload.keep || '—')
+            + ' · ' + t('memoryProposalDrop') + t('sep') + ((payload.drop || []).join(', ') || '—')
+            + ' · ' + t('memoryProposalSimilarity') + t('sep') + score
+        }
+        if (proposal.kind === 'retire') {
+          return t('memoryProposalImportance') + t('sep') + (payload.importance === undefined ? '—' : payload.importance)
+            + ' · ' + (payload.ageDays === undefined ? '—' : payload.ageDays) + ' ' + t('memoryProposalDays')
+            + (payload.reason ? ' · ' + payload.reason : '')
+        }
+        const pair = Array.isArray(payload.claims) ? payload.claims.map(function (row) { return row.id }) : []
+        return t('memoryProposalKeep') + t('sep') + (payload.suggestKeep || '—')
+          + ' · ' + pair.join(' ⟷ ')
+      }
+      const proposalRowNodes = openProposals.length
+        ? openProposals.map(function (proposal) {
+          const payload = proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {}
+          const claims = Array.isArray(payload.claims) ? payload.claims : []
+          return h('div', { className: 'ct-item', key: proposal.id, 'data-proposal': proposal.id },
+            h('div', { className: 'ct-item-main' },
+              h('strong', { className: 'ct-item-name' }, claims.map(function (row) { return row.claim }).join(' ⟷ ')),
+              h('span', { className: 'ct-item-pin' }, proposalKindLabel(proposal.kind)),
+              h('span', { className: 'ct-item-state' }, proposal.id)),
+            h('div', { className: 'ct-item-path' }, proposalDetail(proposal)),
+            actionRow([
+              actionButton('memoryProposalAccept:' + proposal.id, t('memoryProposalAccept'), {
+                disabled: proposalBusy || memoryBusy,
+                onClick: function () { decideProposal(proposal, true) },
+                primary: true,
+              }),
+              actionButton('memoryProposalReject:' + proposal.id, t('memoryProposalReject'), {
+                disabled: proposalBusy || memoryBusy,
+                onClick: function () { decideProposal(proposal, false) },
+              }),
+            ]))
+        })
+        : [h('p', { className: 'ct-note', key: 'proposal-empty' }, proposalStore ? t('memoryProposalEmpty') : '')]
+      const proposalSection = h('div', { className: 'ct-section', 'data-proposals': true, key: 'proposals' },
+        h('h4', { className: 'ct-list-head' }, t('memoryProposalsTitle')),
+        proposalCountText ? h('p', { className: 'ct-note' }, proposalCountText) : null,
+        h('div', { className: 'ct-list', 'data-proposal-list': true, key: 'proposal-list' }, proposalRowNodes),
+        actionRow([
+          actionButton('memoryProposalRefresh', t('memoryProposalRefresh'), {
+            disabled: memoryBusy || proposalBusy || !memoryWorkspace,
+            title: memoryWorkspace ? '' : t('memoryNone'),
+            onClick: function () { loadMemory(memoryWorkspace) },
+          }),
+        ]),
+        h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, proposalMessage))
       const memoryPanel = h('section', { className: 'ct-panel', key: 'memory' },
         h('div', { className: 'ct-rules-head' },
           h('h3', null, t('memoryTitle')),
@@ -7552,11 +7702,12 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           actionButton('memoryDream', t('memoryDream'), {
             disabled: memoryBusy || !memoryWorkspace,
             title: memoryWorkspace ? '' : t('memoryNone'),
-            onClick: function () { memoryAction('dream') },
+            onClick: function () { memoryAction('propose') },
             primary: true,
           }),
         ]),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, memoryMessage),
+        proposalSection,
         dreamSection)
 
       // Navigation rail: every page is always listed, so a page never disappears

@@ -1,11 +1,17 @@
 /**
  * Nightly memory maintenance across every registered workspace.
  *
- * Consolidation itself lives in `memory.js` (deterministic merge, retire and
- * index rebuild). This module adds the three things a scheduled pass needs and
- * a single project does not: a due-time calculation, a batch runner that keeps
- * going when one project is broken, and a bounded report that can be persisted
- * into `settings.json` and painted in the panel without growing forever.
+ * Consolidation itself lives in `memory.js` and is proposal-first: one pass
+ * writes merge / retire / conflict proposals into each project's own
+ * `memory/proposals.jsonl` and changes no entry. This module adds the three
+ * things a scheduled pass needs and a single project does not: a due-time
+ * calculation, a batch runner that keeps going when one project is broken, and
+ * a bounded report that can be persisted into `settings.json` and painted in
+ * the panel without growing forever.
+ *
+ * There is deliberately no `autoApply`: an agent decides proposals through the
+ * `memory_dream` tool and a human through the panel's proposal list. The batch
+ * only ever proposes.
  *
  * The batch is asynchronous even though every step of it is synchronous work:
  * one pass can touch fifty projects, and a single blocking loop would starve the
@@ -68,6 +74,14 @@ export function compactReport(report) {
       title: typeof root.title === 'string' ? root.title : '',
       path: typeof root.path === 'string' ? root.path : '',
       ok: root.ok === true,
+      proposed: Number(root.proposed) || 0,
+      open: Number(root.open) || 0,
+      merge: Number(root.merge) || 0,
+      retire: Number(root.retire) || 0,
+      conflict: Number(root.conflict) || 0,
+      protectedCandidates: Number(root.protectedCandidates) || 0,
+      // Legacy fields of a report written before 3.6.0; kept so an old stored
+      // report still renders instead of turning into undefined.
       merged: Number(root.merged) || 0,
       expired: Number(root.expired) || 0,
       conflicts: Number(root.conflicts) || 0,
@@ -123,9 +137,12 @@ function entryOf(project, outcome, error) {
     title: project && typeof project.title === 'string' ? project.title : '',
     path: project && typeof project.path === 'string' ? project.path : '',
     ok: !error,
-    merged: 0,
-    expired: 0,
-    conflicts: 0,
+    proposed: 0,
+    open: 0,
+    merge: 0,
+    retire: 0,
+    conflict: 0,
+    protectedCandidates: 0,
     indexLines: 0,
     over: false,
     foreign: false,
@@ -137,9 +154,12 @@ function entryOf(project, outcome, error) {
   if (!outcome) return base
   return {
     ...base,
-    merged: outcome.applied === true ? outcome.merged || 0 : 0,
-    expired: outcome.applied === true ? outcome.expired || 0 : 0,
-    conflicts: outcome.conflicts || 0,
+    proposed: outcome.proposed || 0,
+    open: outcome.open || 0,
+    merge: outcome.merge || 0,
+    retire: outcome.retire || 0,
+    conflict: outcome.conflicts || 0,
+    protectedCandidates: outcome.protectedCandidates || 0,
     indexLines: outcome.index && Number.isFinite(outcome.index.lines) ? outcome.index.lines : 0,
     over: Boolean(outcome.index && outcome.index.over),
     foreign: Boolean(outcome.index && outcome.index.foreign),
@@ -155,10 +175,11 @@ export function yieldToHost() {
 }
 
 /**
- * One maintenance pass over many projects. A missing directory or a corrupt
- * store fails that project alone; the rest still run. `shouldStop` is checked
- * between projects so a manual cancel stops the remaining work without
- * interrupting the project currently being consolidated.
+ * One proposal pass over many projects. A missing directory or a corrupt store
+ * fails that project alone; the rest still run. `shouldStop` is checked between
+ * projects so a manual cancel stops the remaining work without interrupting the
+ * project currently being scanned. No entry is ever changed here: the pass only
+ * appends proposals.
  *
  * Resolves to the bounded report. `options.pause` replaces the default
  * `yieldToHost` between projects (tests use it to land a cancel inside the gap).
@@ -179,7 +200,7 @@ export async function dreamProjects(projects, options = {}) {
     const project = queue[index]
     try {
       memoryRoot(project.path)
-      const outcome = dream(project.path, { apply: true, now })
+      const outcome = dream(project.path, { now, limit: options.limit })
       const report = reconcile(project.path, { now })
       entries.push(entryOf(project, { ...outcome, report }))
     } catch (error) {
@@ -193,9 +214,12 @@ export async function dreamProjects(projects, options = {}) {
     acc.roots += 1
     if (entry.ok) acc.ok += 1
     else acc.failed += 1
-    acc.merged += entry.merged
-    acc.expired += entry.expired
-    acc.conflicts += entry.conflicts
+    acc.proposed += entry.proposed
+    acc.open += entry.open
+    acc.merge += entry.merge
+    acc.retire += entry.retire
+    acc.conflict += entry.conflict
+    acc.protectedCandidates += entry.protectedCandidates
     acc.missing += entry.missing
     acc.expiredEntries += entry.expiredEntries
     acc.overduePromises += entry.overduePromises
@@ -206,9 +230,12 @@ export async function dreamProjects(projects, options = {}) {
     roots: 0,
     ok: 0,
     failed: 0,
-    merged: 0,
-    expired: 0,
-    conflicts: 0,
+    proposed: 0,
+    open: 0,
+    merge: 0,
+    retire: 0,
+    conflict: 0,
+    protectedCandidates: 0,
     missing: 0,
     expiredEntries: 0,
     overduePromises: 0,
@@ -230,7 +257,8 @@ export function dreamReportText(report) {
   const lines = []
   lines.push(`夜间做梦 · ${report.ranAt || ''}（${report.trigger || 'manual'}）`)
   lines.push(`工作区 ${totals.roots || 0} · 成功 ${totals.ok || 0} / 失败 ${totals.failed || 0}`)
-  lines.push(`归并 ${totals.merged || 0} 条 · 退役 ${totals.expired || 0} 条 · 矛盾 ${totals.conflicts || 0} 组`)
+  lines.push(`新增提案 ${totals.proposed || 0} 条（合并 ${totals.merge || 0} / 退役 ${totals.retire || 0} / 矛盾 ${totals.conflict || 0}）· 待处理 ${totals.open || 0}${totals.protectedCandidates ? ` · 受保护 ${totals.protectedCandidates}` : ''}`)
+  lines.push(`提案不写入条目：批准后才落 tombstone（memory_dream action:'decide' 或面板提案区）`)
   lines.push(`索引超限 ${totals.overIndex || 0} · 外部写入 ${totals.foreignIndex || 0} · 证据漂移 ${totals.missing || 0} · 过期条目 ${totals.expiredEntries || 0} · 逾期承诺 ${totals.overduePromises || 0}`)
   for (const root of report.roots || []) {
     const name = root.title || root.id || root.path
@@ -239,9 +267,7 @@ export function dreamReportText(report) {
       continue
     }
     const flags = []
-    if (root.merged) flags.push(`归并 ${root.merged}`)
-    if (root.expired) flags.push(`退役 ${root.expired}`)
-    if (root.conflicts) flags.push(`矛盾 ${root.conflicts}`)
+    if (root.proposed) flags.push(`提案 ${root.proposed}（合并 ${root.merge || 0} / 退役 ${root.retire || 0} / 矛盾 ${root.conflict || 0}）`)
     if (root.missing) flags.push(`漂移 ${root.missing}`)
     if (root.over) flags.push('索引超限')
     if (root.foreign) flags.push('外部写入')

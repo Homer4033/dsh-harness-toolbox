@@ -2,6 +2,17 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.6.0 — 2026-11-29
+
+- **做梦改成提案制**（用户：「做梦改成『提案制』和矛盾处理一起由 AI 来筛选吧。遗忘策略、重复识别加强。知识提炼先不做」）：`dream()` 不再写 tombstone。每轮只往 `<项目>/memory/proposals.jsonl` 追加 `merge` / `retire` / `conflict` 三类提案（`{ v:1, id, kind, key, at, by, payload }`），同一组目标只提一次（open / 已接受 / 已驳回都算提过，目标集合变化才会重新提）。新增 `readProposals()`（状态记录按最后一条折叠，与 tombstone 语义一致）、`decideProposals()`（**唯一**会把提案变成 tombstone 的函数，`by: 'agent' | 'human'`，冲突必须给 `keep`、默认用提案里的 `suggestKeep`；目标已被别的路径取代时按 `stale` 跳过而不是整批失败）、`proposalsText()`。没有 `autoApply` 开关：定时批次、`memory_dream` 的默认动作与面板「生成提案」都只写提案。
+- **AI 与人走同一个队列**：`memory_dream` 扩展为 `action: 'propose' | 'review' | 'decide'`——会话里的 AI 先 `review` 看 open 提案（含 claims、相似度、重要度、`suggestKeep`），再 `decide` 传 `approve` / `reject` / `keep` / `reason`；旧参数 `apply: true` 被显式拒绝并指路，绝不静默自动合并。人则在面板「记忆」页的提案段逐条「接受 / 驳回」。矛盾处理与合并共用同一个队列、同一份决策记录。
+- **重复识别加强**：写入门槛从单一 token 集 Jaccard 升级为 `similarityV2()` 的三通道混合——CJK 二元组 Jaccard、ASCII 词 Jaccard（少于 2 个词的通道记 0）、短句包含度（两边各 ≥ 5 token，× 0.95），取最大值；两侧都带数字且没有共同数字（`numericConflict`）时分数压到 0.5 以下且包含度归零，所以「上限 5000」与「上限 8000」不会被当成重复。近似重复门槛仍是 `score ≥ 0.8`（`NEAR_DUPLICATE`），另加 `containment ≥ 0.9`（`NEAR_DUPLICATE_CONTAINMENT`）；提案聚簇用更低的 0.72（`DREAM_MERGE_THRESHOLD`）。词面匹配的天花板照实写进文档：换了词的同义改写仍可能漏。
+- **遗忘策略加强**：新增 `importanceOf()`（类型权重 rule 3 / decision 3 / fact 2 / promise 1.5 / skill 1.2 / episode 1 / question 0.8 + 访问 `min(2, log1p(count) × 0.6)` + 180 天半衰期新鲜度 × 1.2 − 每满 90 天 0.3 的年龄惩罚，最多 1.2）与 `retireCandidates()`（年龄 ≥ 90 天且分 < 0.6，或已过 `expiresAt`；`rule` / `decision` 与未决承诺永不入选，只产候选不产 tombstone）。访问来自新的 `touches.jsonl`：`memory_search` 命中即记、`touchStats()` 聚合，不进索引、不算条目。
+- **面板**：记忆页在卡片与夜间计划区之间新增提案段（`.ct-section[data-proposals]` + `.ct-list[data-proposal-list]`）：每条一行，类型、提案 id、依据（合并的相似度与保留 / 退役 id、退役的重要度与天龄、矛盾的 `suggestKeep`）与「接受 / 驳回」两个常显按钮；空队列写「没有待处理提案」，决策中全部置灰。记忆卡片的「做梦整理」改名「生成提案」，计划区总量行改成工作区 / 新增提案 / 待处理。`POST /api/memory` 的 `dream` 语义改为只提案，新增 `decide` 动作（`approve` / `reject` / `keep` / `reason`）。
+- **不做知识提炼**：不合成新结论、不写摘要条目；embedding 版留待有模型端点之后再做。
+- 测试 387 → **399**：`test/memory.test.js` 14 → 23（相似度四通道与数字反例、包含度闸门、只提案不改条目、批准 / 驳回 / 重复决策 / stale、冲突建议与 `keep` 覆盖、重要度与保护、touches 聚合），`test/memory-dream.test.js` 报告字段与「批次只提案」，`test/client.test.js` 新增提案段 3 条（列表与按钮、矛盾显示建议、决策中置灰与空队列）。
+- 文档：AGENTS.md 第 24 条与事实来源、[FACTS.md](FACTS.md)、[CONSTRAINTS.md](CONSTRAINTS.md#第-24-条)、[VERIFY.md](VERIFY.md)、[UI.md](UI.md)、README 同步；版本 3.6.0。
+
 ## 3.5.0 — 2026-11-29
 
 - **备份页新增「导出可导入包」**（承接「能做成可预备导入的规范吗？DSH 有个实验性功能『DeepSeek 会话导入』」）：把会话写成 **chat.deepseek.com 导出格式 v3** 的 ZIP，落在 `<备份根>/import/deepseek_data-<时间>.zip`，供实验性插件 `@deepseek-ai/dsh-deepseek-chat-import` 直接导入。新增 `src/export.js`：`exportImportBundle`（扫描会话根、逐会话转换、限额预检、原子落盘）、`sessionToExport`（事件 → `REQUEST` / `RESPONSE` / `THINK`，失败轮次 `FAILED`）、`readSessionEvents`（多帧 zstd 逐帧解压）、零依赖的 `createZip`（stored ZIP + CRC32 + 中央目录）。

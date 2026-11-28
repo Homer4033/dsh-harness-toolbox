@@ -18,7 +18,7 @@ import {
   nextDreamAt,
   normalizeDreamSettings,
 } from '../src/memory-dream.js'
-import { writeMemory } from '../src/memory.js'
+import { readMemory, readProposals, writeMemory } from '../src/memory.js'
 
 const NOW = new Date('2026-11-28T12:00:00.000Z')
 
@@ -55,7 +55,7 @@ test('due and next-run arithmetic never runs more often than the interval', () =
   assert.equal(nextDreamAt('2020-01-01T00:00:00.000Z', 1, NOW), NOW.toISOString())
 })
 
-test('a batch consolidates every healthy project and isolates the broken one', async () => {
+test('a batch proposes for every healthy project and isolates the broken one', async () => {
   const good = tempProject()
   const bad = join(tmpdir(), 'compression-tiers-dream-missing-does-not-exist')
   try {
@@ -70,20 +70,28 @@ test('a batch consolidates every healthy project and isolates the broken one', a
     assert.equal(report.totals.roots, 2)
     assert.equal(report.totals.ok, 1)
     assert.equal(report.totals.failed, 1)
-    assert.equal(report.totals.merged, 1)
-    assert.equal(report.totals.expired, 1)
+    assert.equal(report.totals.proposed, 2)
+    assert.equal(report.totals.merge, 1)
+    assert.equal(report.totals.retire, 1)
+    assert.equal(report.totals.open, 2)
     const goodEntry = report.roots.find((root) => root.id === 'good')
     const badEntry = report.roots.find((root) => root.id === 'bad')
     assert.equal(goodEntry.ok, true)
-    assert.equal(goodEntry.merged, 1)
-    assert.equal(goodEntry.expired, 1)
+    assert.equal(goodEntry.proposed, 2)
+    assert.equal(goodEntry.merge, 1)
+    assert.equal(goodEntry.retire, 1)
+    assert.equal(goodEntry.open, 2)
     assert.ok(goodEntry.indexLines > 0)
     assert.equal(badEntry.ok, false)
     assert.match(badEntry.error, /does not exist/)
     const text = dreamReportText(report)
     assert.match(text, /工作区 2 · 成功 1 \/ 失败 1/)
-    assert.match(text, /归并 1 条 · 退役 1 条/)
+    assert.match(text, /新增提案 2 条（合并 1 \/ 退役 1 \/ 矛盾 0）/)
+    assert.match(text, /批准后才落 tombstone/)
     assert.match(text, /失败 Missing/)
+    // The batch only proposed: nothing in the project was tombstoned.
+    assert.equal(readMemory(good).active.length, 3)
+    assert.equal(readProposals(good).open.length, 2)
   } finally {
     rmSync(good, { recursive: true, force: true })
   }
@@ -170,9 +178,11 @@ test('a report is truncated to the root cap and the byte budget', () => {
     title: `Project ${index}`,
     path: `C:/projects/${index}`,
     ok: true,
-    merged: index,
-    expired: 0,
-    conflicts: 0,
+    proposed: index,
+    open: index,
+    merge: index,
+    retire: 0,
+    conflict: 0,
     indexLines: 10,
     over: false,
     foreign: false,

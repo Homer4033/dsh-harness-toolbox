@@ -179,6 +179,7 @@ const HOOK_ORDER = [
   'workspaceRules', 'workspaceId', 'workspaceText', 'workspaceMessage', 'workspaceBusy',
   'memory', 'memoryWorkspace', 'memoryMessage', 'memoryBusy',
   'memoryDream', 'dreamEnabled', 'dreamInterval', 'dreamMessage', 'dreamBusy', 'dreamCancelSent',
+  'proposalMessage', 'proposalBusy',
   'section',
 ]
 
@@ -218,6 +219,8 @@ const BASE_PAGE = {
   dreamMessage: '',
   dreamBusy: false,
   dreamCancelSent: false,
+  proposalMessage: '',
+  proposalBusy: false,
   section: 'levels',
 }
 
@@ -529,11 +532,16 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'memoryIndex', 'memoryPromises', 'memoryRecent', 'memoryNoEntries', 'memoryOver',
       'memoryReload', 'memoryRebuild', 'memoryDream', 'memoryFailed', 'memoryLoadFailed',
       'memoryForeign', 'memoryDrift', 'memoryQuarantine',
+      'memoryProposalsTitle', 'memoryProposals', 'memoryProposalEmpty', 'memoryProposalAccepted',
+      'memoryProposalRejected', 'memoryProposalSkipped', 'memoryProposalMerge', 'memoryProposalRetire',
+      'memoryProposalConflict', 'memoryProposalSimilarity', 'memoryProposalImportance',
+      'memoryProposalDays', 'memoryProposalKeep', 'memoryProposalDrop', 'memoryProposalAccept',
+      'memoryProposalReject', 'memoryProposalRefresh', 'memoryProposalCounts',
       'memoryDreamTitle', 'memoryDreamEnabled', 'memoryDreamDisabled', 'memoryDreamEnable',
       'memoryDreamDisable', 'memoryDreamInterval', 'memoryDreamNext', 'memoryDreamLast',
       'memoryDreamNever', 'memoryDreamRunning', 'memoryDreamSave', 'memoryDreamRun',
       'memoryDreamCancel', 'memoryDreamCancelSent', 'memoryDreamSaved', 'memoryDreamClean', 'memoryDreamFailed',
-      'memoryDreamRoots', 'memoryDreamMerged', 'memoryDreamExpired', 'memoryDreamCompute',
+      'memoryDreamRoots', 'memoryDreamProposed', 'memoryDreamOpen', 'memoryDreamCompute',
       'vialTitle', 'vialAria', 'vialUsed', 'vialWindow', 'vialThreshold', 'vialRetain',
       'vialUntil', 'vialLevel', 'vialSystem', 'vialTools', 'vialMessages', 'vialUnavailable',
       'vialLoading', 'vialClose',
@@ -2745,6 +2753,7 @@ function memoryState(overrides) {
       drift: { missingEvidence: [{ id: 'fact-1', path: 'docs/x.md' }], expired: [] },
       duplicates: [],
       conflicts: [],
+      proposals: { open: 0, accepted: 0, rejected: 0, byKind: { merge: 0, retire: 0, conflict: 0 }, list: [] },
       quarantine: 2,
       invalid: 0,
       badLines: 0,
@@ -2755,6 +2764,125 @@ function memoryState(overrides) {
     },
   }
 }
+
+/** A non-empty proposal queue, as the memory payload carries it. */
+function proposalState(overrides) {
+  return {
+    open: 2,
+    accepted: 1,
+    rejected: 0,
+    byKind: { merge: 1, retire: 1, conflict: 0 },
+    list: [
+      {
+        id: 'merg-1',
+        kind: 'merge',
+        at: '2026-11-28T10:00:00.000Z',
+        key: 'merge:fact-1,fact-2',
+        payload: {
+          keep: 'fact-1',
+          ids: ['fact-1', 'fact-2'],
+          drop: ['fact-2'],
+          claims: [
+            { id: 'fact-1', kind: 'fact', claim: '美术命名一律小写加下划线' },
+            { id: 'fact-2', kind: 'fact', claim: '美术命名一律小写加下划线（重复）' },
+          ],
+          similarity: { score: 0.95, containment: 1 },
+        },
+      },
+      {
+        id: 'reti-1',
+        kind: 'retire',
+        at: '2026-11-28T10:00:00.000Z',
+        key: 'retire:fact-4',
+        payload: {
+          ids: ['fact-4'],
+          claims: [{ id: 'fact-4', kind: 'episode', claim: '一次性的排查经验' }],
+          reason: 'low-importance',
+          importance: 0.12,
+          ageDays: 420,
+        },
+      },
+    ],
+    ...(overrides || {}),
+  }
+}
+
+test('the memory page lists every open proposal with its claims and decision buttons', () => {
+  const nodes = renderSection('memory', {
+    memory: memoryState({ proposals: proposalState() }),
+    memoryWorkspace: 'game',
+  })
+  const rows = nodes.filter((node) => node.props && typeof node.props['data-proposal'] === 'string')
+  assert.equal(rows.length, 2, 'one row per open proposal')
+  const rowText = rows.map((row) => deepText(row)).join('\n')
+  assert.match(rowText, /美术命名一律小写加下划线/, 'the merge names the claim')
+  assert.match(rowText, /0\.95/, 'the merge shows its similarity')
+  assert.match(rowText, /low-importance|420/)
+  assert.match(rowText, /420/, 'the retirement shows its age')
+  for (const id of ['merg-1', 'reti-1']) {
+    const accept = buttonOf(nodes, 'memoryProposalAccept:' + id)
+    const reject = buttonOf(nodes, 'memoryProposalReject:' + id)
+    assert.ok(accept, `${id} keeps an accept button`)
+    assert.ok(reject, `${id} keeps a reject button`)
+    assert.equal(accept.props.disabled, false)
+    assert.equal(reject.props.disabled, false)
+  }
+  const notes = nodes.filter((node) => hasClass(node, 'ct-note')).map((node) => deepText(node)).join('\n')
+  assert.match(notes, /memoryProposals.*2/)
+  assert.equal(buttonOf(nodes, 'memoryProposalRefresh').props.disabled, false)
+})
+
+test('a conflict proposal names both sides and the suggestion before any click', () => {
+  const nodes = renderSection('memory', {
+    memory: memoryState({
+      proposals: proposalState({
+        open: 1,
+        byKind: { merge: 0, retire: 0, conflict: 1 },
+        list: [{
+          id: 'conf-1',
+          kind: 'conflict',
+          at: '2026-11-28T10:00:00.000Z',
+          key: 'conflict:rule-a,rule-b',
+          payload: {
+            ids: ['rule-a', 'rule-b'],
+            claims: [
+              { id: 'rule-a', kind: 'rule', claim: '敌人 AI 每帧必须做一次感知' },
+              { id: 'rule-b', kind: 'rule', claim: '敌人 AI 每帧不要做一次感知' },
+            ],
+            suggestKeep: 'rule-b',
+            similarity: { score: 0.66 },
+          },
+        }],
+      }),
+    }),
+    memoryWorkspace: 'game',
+  })
+  const row = nodes.find((node) => node.props && node.props['data-proposal'] === 'conf-1')
+  assert.ok(row, 'the conflict row is rendered')
+  const text = deepText(row)
+  assert.match(text, /必须做一次感知/)
+  assert.match(text, /不要做一次感知/)
+  assert.match(text, /rule-b/, 'the suggestion is visible before the click')
+  assert.ok(buttonOf(nodes, 'memoryProposalAccept:conf-1'))
+  assert.ok(buttonOf(nodes, 'memoryProposalReject:conf-1'))
+})
+
+test('a decision in flight disables every proposal button, and an empty queue still renders', () => {
+  const busy = renderSection('memory', {
+    memory: memoryState({ proposals: proposalState() }),
+    memoryWorkspace: 'game',
+    proposalBusy: true,
+  })
+  assert.equal(buttonOf(busy, 'memoryProposalAccept:merg-1').props.disabled, true)
+  assert.equal(buttonOf(busy, 'memoryProposalReject:merg-1').props.disabled, true)
+  const empty = renderSection('memory', {
+    memory: memoryState(),
+    memoryWorkspace: 'game',
+  })
+  const text = empty.map((node) => deepText(node)).join('\n')
+  assert.match(text, /memoryProposalEmpty/)
+  assert.equal(buttonOf(empty, 'memoryProposalRefresh').props.disabled, false)
+})
 
 test('the memory page shows the store, its injected-index budget and three constant actions', () => {
   const nodes = renderSection('memory', { memory: memoryState(), memoryWorkspace: 'game' })
@@ -2822,7 +2950,7 @@ function dreamState(overrides) {
     lastRunAt: '2026-11-28T00:00:00.000Z',
     nextAt: '2026-11-29T00:00:00.000Z',
     running: false,
-    lastReport: { ranAt: '2026-11-28T00:00:00.000Z', totals: { roots: 2, merged: 3, expired: 1 } },
+    lastReport: { ranAt: '2026-11-28T00:00:00.000Z', totals: { roots: 2, proposed: 3, open: 2 } },
     reportText: '',
     limits: { minIntervalHours: 1, maxIntervalHours: 168, checkMs: 300000 },
     ...(overrides || {}),

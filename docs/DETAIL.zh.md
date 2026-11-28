@@ -49,7 +49,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 | 分页 | 做什么 |
 | :--- | :--- |
 | **档位** | 五个按钮：`gentle` / `light` / `standard` / `aggressive` / `max`，选一个即写入所有已挂载引擎 |
-| **记忆** | 所选工作区 <项目>/memory/ 的状态、索引预算、承诺与漂移；三个常显动作：重新检测 / 重建索引 / 做梦整理 |
+| **记忆** | 所选工作区 <项目>/memory/ 的状态、索引预算、承诺、漂移与提案；三个常显动作：重新检测 / 重建索引 / 生成提案；提案段逐条接受 / 驳回 |
 | **规则** | 上半张卡编辑全局 `AGENTS.md`（整份）；下半张卡编辑所选工作区 `AGENTS.md` 开头那个受管块，块下面的正文原样保留、面板不显示 |
 | **模型和组件** | GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP 六行，加一行本地模型 FLUX.2 [klein] 4B；下面一行是共用的下载根目录 |
 | **GitHub** | 账号与 token scope、`gh` 设备码登录、网络体检；插件不读、不存凭据 |
@@ -78,7 +78,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 | `memory_write` | 写一条项目记忆：去重、近似重复、规则矛盾三道闸；外部来源只进隔离区 |
 | `memory_search` | 按词与字符二元组检索，可按 kind / scope 过滤 |
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
-| `memory_dream` | 离线归并近重复、退役过期条目、重建 MEMORY.md，默认只预览 |
+| `memory_dream` | 提案制整理：`propose` 只写合并 / 退役 / 矛盾提案（不改条目），`review` 看 open 提案，`decide` 批准才落 tombstone |
 | `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 命中测试后点击、悬停、拖拽 / 填表、选下拉 / 滚动、前进后退刷新 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标，按会话分页 |
 | `computer_use` | Windows UIA 电脑控制：列窗口（带进程名）/ snapshot / 按元素点击、悬停、拖拽、赋值、按键 / 滚动 / 窗口最小化、最大化、还原、关闭 / 截图 / 等待；受保护应用直接拒绝，停止键随时中断 |
 

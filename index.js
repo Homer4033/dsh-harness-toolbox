@@ -14,7 +14,7 @@ import { COMPONENT_IDS, componentBinDirs, componentDownloadRunning, componentSta
 import { COMPONENT_ORDER, componentRows } from './src/component-rows.js'
 import { MODEL_IDS, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
-import { dream, memoryStatus, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
+import { decideProposals, dream, memoryStatus, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
 import { BACKUP_CHECK_MS, backupDue, backupStatus, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
@@ -703,6 +703,7 @@ export function apply(ctx) {
           status: result.status,
           id: result.entry ? result.entry.id : '',
           ...(result.score === undefined ? {} : { score: result.score }),
+          ...(result.containment === undefined ? {} : { containment: result.containment }),
           ...(result.index === undefined ? {} : { index: { lines: result.index.lines, bytes: result.index.bytes, over: result.index.over } }),
           text: result.text,
         }
@@ -742,7 +743,7 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'memory_reconcile',
-    description: 'Read-only health check of this project\'s memory: open and overdue promises, index line/byte budget, evidence paths that no longer exist, expired entries, duplicate clusters, contradicting rules, quarantine size and corrupt lines. Run it before finishing a long task; it writes nothing.',
+    description: 'Read-only health check of this project\'s memory: open and overdue promises, index line/byte budget, evidence paths that no longer exist, expired entries, duplicate clusters, contradicting rules, retirement candidates, open proposals, quarantine size and corrupt lines. Run it before finishing a long task; it writes nothing.',
     parameters: {},
     output: toolOutput(),
     async execute(_args, exec) {
@@ -758,6 +759,8 @@ export function apply(ctx) {
           drift: report.drift.missingEvidence.length,
           duplicates: report.duplicates.length,
           conflicts: report.conflicts.length,
+          proposals: report.proposals.open,
+          retireCandidates: report.retireCandidates.length,
           text: reconcileText(report),
         }
       } catch (error) {
@@ -768,21 +771,38 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'memory_dream',
-    description: 'Consolidate project memory offline, the way sleep consolidates: merge near-duplicates (newest/highest-confidence kept), retire entries past expiresAt, report contradicting rules for a human to settle, and rebuild the injected index. Without apply it previews. With all: true it runs one pass over every registered workspace and returns the batch report. It never invents text and never resolves a contradiction on its own.',
+    description: 'Screen project memory offline, proposal-first: a pass writes merge / retire / conflict proposals into <project>/memory/proposals.jsonl and changes no entry. Use action:"review" to read the open proposals with their claims, then action:"decide" with approve / reject to apply them: approving a merge tombstones the duplicates, a retirement tombstones the stale entry, a conflict keeps one side and tombstones the other. Use all: true to propose across every registered workspace. It never invents text and never merges on its own.',
     parameters: {
-      apply: { type: 'boolean', description: 'Write the merge, the tombstones and the rebuilt index. Omit for a dry run.' },
-      all: { type: 'boolean', description: 'Run one scheduled-style pass over every registered workspace instead of this session\'s project; always applies and returns the batch report.' },
+      action: { type: 'string', description: 'propose (default) writes new proposals; review lists the open ones; decide applies approve / reject.' },
+      approve: { type: 'array', items: { type: 'string' }, description: 'decide: proposal ids to accept. This is the only path that writes a tombstone.' },
+      reject: { type: 'array', items: { type: 'string' }, description: 'decide: proposal ids to reject; no entry changes, and the same targets are not proposed again.' },
+      keep: { type: 'string', description: 'decide: for conflict proposals, the entry id that wins; the proposal suggestion is used when omitted.' },
+      reason: { type: 'string', description: 'decide: short reason stored with the decision.' },
+      all: { type: 'boolean', description: 'propose across every registered workspace instead of this session\'s project.' },
+      limit: { type: 'number', description: 'Maximum new proposals per project (1-100, default 40).' },
+      apply: { type: 'boolean', description: 'Deprecated and refused: dreaming is proposal-first; review then decide.' },
     },
     output: toolOutput(),
     async execute(args, exec) {
-      if (args.all === true) {
+      const action = typeof args.action === 'string' && args.action.trim() ? args.action.trim() : 'propose'
+      if (args.apply === true) {
+        return {
+          ok: false,
+          text: 'apply is refused: dreaming is proposal-first now. It only writes proposals; call memory_dream with action:"review", then action:"decide" with the ids you approve.',
+        }
+      }
+      if (!['propose', 'review', 'decide'].includes(action)) {
+        return { ok: false, text: `unknown action: ${action} (propose, review or decide)` }
+      }
+      if (action === 'propose' && args.all === true) {
         try {
-          const report = await dreamProjects(listWorkspaces(homeDir()), { trigger: 'manual' })
+          const report = await dreamProjects(listWorkspaces(homeDir()), { trigger: 'manual', limit: args.limit })
           return {
             ok: true,
             all: true,
+            action,
             totals: report.totals,
-            roots: report.roots.map((root) => ({ id: root.id, ok: root.ok, merged: root.merged, expired: root.expired, error: root.error })),
+            roots: report.roots.map((root) => ({ id: root.id, ok: root.ok, proposed: root.proposed, open: root.open, error: root.error })),
             text: dreamReportText(report),
           }
         } catch (error) {
@@ -792,13 +812,54 @@ export function apply(ctx) {
       const root = memoryProject(exec)
       if (!root) return { ok: false, text: 'memory_dream needs a session working directory, or pass all: true.' }
       try {
-        const result = dream(root, { apply: args.apply === true })
+        if (action === 'review') {
+          const queue = readProposals(root)
+          return {
+            ok: true,
+            action,
+            open: queue.open.length,
+            accepted: queue.accepted.length,
+            rejected: queue.rejected.length,
+            proposals: queue.open.slice(0, 50).map((proposal) => {
+              const payload = proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {}
+              return {
+                id: proposal.id,
+                kind: proposal.kind,
+                at: proposal.at || '',
+                claims: Array.isArray(payload.claims) ? payload.claims : [],
+                keep: payload.keep || '',
+                suggestKeep: payload.suggestKeep || '',
+                importance: payload.importance,
+                ageDays: payload.ageDays,
+                similarity: payload.similarity,
+              }
+            }),
+            text: proposalsText(queue.open),
+          }
+        }
+        if (action === 'decide') {
+          const result = decideProposals(root, args, { by: 'agent' })
+          const total = result.accepted.length + result.rejected.length
+          return {
+            ok: total > 0,
+            action,
+            accepted: result.accepted,
+            rejected: result.rejected,
+            skipped: result.skipped,
+            superseded: result.superseded.length,
+            open: result.open,
+            index: { lines: result.index.lines, bytes: result.index.bytes, over: result.index.over },
+            text: result.text,
+          }
+        }
+        const result = dream(root, { limit: args.limit })
         return {
           ok: true,
-          applied: result.applied,
-          merged: result.merged,
-          expired: result.expired,
-          conflicts: result.conflicts,
+          action,
+          proposed: result.proposed,
+          open: result.open,
+          byKind: result.byKind,
+          created: result.created.map((record) => record.id),
           index: { lines: result.index.lines, bytes: result.index.bytes, over: result.index.over },
           text: result.text,
         }
@@ -1146,7 +1207,9 @@ export function apply(ctx) {
 
   // Memory: the panel never edits a memory file by hand. It reads the store
   // health of one registered workspace and triggers the maintenance actions
-  // (index rebuild, consolidation, reconcile) that the tools expose as well.
+  // (index rebuild, proposal pass, proposal decision, reconcile) that the tools
+  // expose as well. `decide` is the only panel action that changes an entry, and
+  // only because a human clicked a proposal's accept button.
   ctx.inject(['webServer', 'connection'], (child) => {
     child.effect(() => child.webServer.register({
       kind: 'exact',
@@ -1182,11 +1245,30 @@ export function apply(ctx) {
             const workspace = workspaces.find((item) => item.id === id)
             if (!workspace) throw httpError(404, 'unknown workspace: it is not in the workspace registry')
             const action = typeof body.action === 'string' ? body.action : ''
+            let result = null
             if (action === 'index') rebuildIndex(workspace.path)
-            else if (action === 'dream') dream(workspace.path, { apply: true })
-            else if (action === 'reconcile') reconcile(workspace.path)
-            else throw httpError(400, 'unknown action: index, dream or reconcile')
-            sendJson(res, 200, { ok: true, action, workspace: workspace.id, memory: memoryStatus(workspace.path) })
+            else if (action === 'propose' || action === 'dream') result = dream(workspace.path)
+            else if (action === 'decide') {
+              result = decideProposals(workspace.path, {
+                approve: body.approve,
+                reject: body.reject,
+                keep: body.keep,
+                reason: body.reason,
+              }, { by: 'human' })
+            } else if (action === 'reconcile') reconcile(workspace.path)
+            else throw httpError(400, 'unknown action: index, propose, decide or reconcile')
+            const summary = result === null
+              ? null
+              : action === 'decide'
+                ? {
+                  accepted: result.accepted,
+                  rejected: result.rejected,
+                  skipped: result.skipped,
+                  superseded: result.superseded.length,
+                  open: result.open,
+                }
+                : { proposed: result.proposed, byKind: result.byKind, open: result.open }
+            sendJson(res, 200, { ok: true, action, workspace: workspace.id, result: summary, memory: memoryStatus(workspace.path) })
             return
           }
           sendJson(res, 405, { error: 'GET or POST' })
@@ -1197,8 +1279,9 @@ export function apply(ctx) {
     }), 'compression-tiers: memory route')
   })
 
-  // Nightly dreaming: read the schedule, save it, run a pass now or cancel the
-  // remaining projects of a pass that is already running.
+  // Nightly dreaming: read the schedule, save it, run a proposal pass now or
+  // cancel the remaining projects of a pass that is already running. A pass
+  // only appends proposals; nothing is merged on any schedule.
   ctx.inject(['webServer', 'connection'], (child) => {
     child.effect(() => child.webServer.register({
       kind: 'exact',
