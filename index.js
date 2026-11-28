@@ -17,6 +17,7 @@ import { usageHeatmap } from './src/usage-heatmap.js'
 import { dream, memoryStatus, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
 import { BACKUP_CHECK_MS, backupDue, backupStatus, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
+import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
 import { migrateTools, parseToolsPath, resolveToolsPath, toolsStatus } from './src/tools-path.js'
 import { pushFlow, pushReportText, resolvePushCwd, sessionTarget } from './src/push-flow.js'
 import { createControl, normalizeHotkey, normalizeLeaseMinutes } from './src/control.js'
@@ -1312,7 +1313,24 @@ export function apply(ctx) {
             sendJson(res, 200, { ok: true })
             return
           }
-          throw httpError(400, 'unknown action: save, run or open')
+          // Import-ready export: a portable chat.deepseek.com archive (v3) the
+          // experimental "DeepSeek 会话导入" plugin accepts. It is an explicit,
+          // on-demand action — scheduled backups stay lossless directory copies.
+          if (action === 'export') {
+            const sessionRoot = purger.sessionsRoot()
+            if (!sessionRoot) throw httpError(404, 'the session root is unknown')
+            const current = readSettings(homeDir()).settings.backup
+            const root = resolveBackupRoot(current.backup, { home: homeDir() })
+            const report = await exportImportBundle({
+              sessionRoot,
+              outDir: join(root, EXPORT_SUBDIR),
+              sessionIds: Array.isArray(body.sessionIds) ? body.sessionIds : undefined,
+              now: new Date(),
+            })
+            sendJson(res, 200, { ok: true, export: report })
+            return
+          }
+          throw httpError(400, 'unknown action: save, run, open or export')
         } catch (error) {
           sendJson(res, errorStatus(error), { error: error instanceof Error ? error.message : String(error) })
         }

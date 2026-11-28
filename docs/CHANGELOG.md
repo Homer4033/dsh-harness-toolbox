@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.5.0 — 2026-11-29
+
+- **备份页新增「导出可导入包」**（承接「能做成可预备导入的规范吗？DSH 有个实验性功能『DeepSeek 会话导入』」）：把会话写成 **chat.deepseek.com 导出格式 v3** 的 ZIP，落在 `<备份根>/import/deepseek_data-<时间>.zip`，供实验性插件 `@deepseek-ai/dsh-deepseek-chat-import` 直接导入。新增 `src/export.js`：`exportImportBundle`（扫描会话根、逐会话转换、限额预检、原子落盘）、`sessionToExport`（事件 → `REQUEST` / `RESPONSE` / `THINK`，失败轮次 `FAILED`）、`readSessionEvents`（多帧 zstd 逐帧解压）、零依赖的 `createZip`（stored ZIP + CRC32 + 中央目录）。
+- **只做按需导出**：`POST /compression-tiers/api/backup` 新增 `export` 动作（可选 `sessionIds`），备份页动作行加第五个常显按钮 `backupExport`；定时快照与目录级恢复路径完全不动——导出包是可移植副本，不是恢复路径（工作区、cwd、模型选择、工具调用、压缩历史、附件都不带）。
+- **限额照导入器**：≤ 1000 会话、ZIP ≤ 512 MiB、单条目 ≤ 256 MiB、标题 80 字节；超限在写盘前抛错，不产出 `.partial`。
+- 测试 381 → **387**：新增 `test/export.test.js` 6 条（v3 文档结构、REQUEST+THINK+RESPONSE 映射、失败轮次 `FAILED`、多帧 zstd、空会话跳过、id 过滤与标题截断、剩余窗口/上限拒绝、ZIP CRC 与中央目录）；`test/client.test.js` 的备份页断言 4 → 5 个按钮并检查 `backupExport` 的 `title`。
+- 文档：AGENTS 事实来源与验证表、[FACTS.md](FACTS.md)、[VERIFY.md](VERIFY.md)、[UI.md](UI.md)（备份页第五节按钮）、[BACKUP.md](BACKUP.md)（新一节）、README 中英同步；版本 3.5.0。
+
 ## 3.4.0 — 2026-11-29
 
 - **回收站改成会话级入口，不再占设置面板**（用户：「回收站怎么做到设置里？参考不是这么做的吧。」）。对照上游 `OliYogSothoth/dsh-plugin-session-purge`：它的入口是**会话「…」菜单一行**（`sidebar.workspaces.session.menu.item`，order 500，排在归档之后）+ **侧栏页脚的「回收站」入口**（`sidebar.footer.action`，带待删数量）+ **两个 `shell.overlay` 浮层**（移动确认框、回收站面板）。3.3.x 把回收站做成插件设置面板的第 8 个分页，等于把会话管理混进插件配置；该分页已删除，面板回到 7 页。

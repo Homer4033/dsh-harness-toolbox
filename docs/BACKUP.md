@@ -118,6 +118,23 @@ DSH 的工作区清单 `<DSH home>/storages/workspace.json` 和每条会话的 `
 
 **运行中的会话**：DSH 正在写的 `session.v4.jsonl.zstd` 会在复制期间追加。`src/backup.js` 每复制一个文件都比较复制前后源文件的大小与 mtime，变了就重试，最多三次；最后一次仍在变则保留副本并标 `live: true`。这不会中断整轮备份，但**要拿一份完全一致的会话，最好在 DSH 关闭后再备份或恢复**。
 
+## 导出可导入包（3.5.0）
+
+备份页的「导出可导入包」把会话写成 **chat.deepseek.com 导出格式 v3**，也就是 DSH 实验性插件「DeepSeek 会话导入」（`@deepseek-ai/dsh-deepseek-chat-import`）唯一接受的格式：
+
+| 成员 | 内容 |
+| :--- | :--- |
+| `manifest.json` | `{ "export_format_version": 3 }` |
+| `chat_session_index.json` | 每个会话一行：`{ id, inserted_at, updated_at }`（RFC3339 UTC） |
+| `chat_sessions/<id>.json` | `{ id, title, current_message_id, inserted_at, messages }` |
+
+消息映射：`user/message`（`source.kind === "user"`）→ `USER` + `REQUEST`；同一轮的多个 `assistant/message` 合并成一条 `ASSISTANT`，正文 → `RESPONSE`、推理 → `THINK`；`turn/end` 的 `error` / `blocked`（以及没有正文的 `aborted` / `interrupted`）把该条标成 `FAILED`，其余 `FINISHED`。工具调用、附件、压缩事件不带。
+
+- 产物：`<备份根>/import/deepseek_data-<时间>.zip`，先写 `*.partial` 再改名。
+- 限制（照导入器）：≤ 1000 会话、ZIP ≤ 512 MiB、单条目 ≤ 256 MiB、标题按 80 字节截断（不劈开多字节字符）。超限直接抛错，不写任何文件。
+- 会话日志是多个独立 zstd 帧拼接的，读取时按帧魔数逐帧解压；读不出的半个尾巴忽略，不影响导出。
+- 按需触发（`POST /compression-tiers/api/backup` 的 `export`），**不参与定时快照**；它也不是恢复路径——工作区、cwd、模型选择、工具调用、压缩历史与附件都会丢，无损恢复请用目录级快照。
+
 ## 恢复步骤
 
 1. **先关闭 DSH**（包括托盘 / 后台进程）。运行中覆盖 `<DSH home>/sessions` 会丢掉当前会话在本轮追加的内容，DSH 也可能覆盖回去。

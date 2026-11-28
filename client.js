@@ -29,7 +29,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const BACKUP_API = '/compression-tiers/api/backup'
     const TRASH_API = '/compression-tiers/api/session-purge'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.4.0'
+    const PLUGIN_VERSION = '3.5.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -693,6 +693,11 @@ const CONTROL_API = '/compression-tiers/api/control'
         backupSave: '保存设置',
         backupRun: '立即备份',
         backupOpen: '打开备份目录',
+        backupExport: '导出可导入包',
+        backupExporting: '正在导出…',
+        backupExported: '已导出 ',
+        backupExportFailed: '导出失败：',
+        backupExportNote: '生成 chat.deepseek.com 导出格式（v3），供实验性「DeepSeek 会话导入」使用；不是恢复路径',
         backupSaved: '设置已保存',
         backupStarted: '已开始备份',
         backupOpened: '已打开备份目录',
@@ -1005,6 +1010,11 @@ const CONTROL_API = '/compression-tiers/api/control'
         backupSave: 'Save settings',
         backupRun: 'Back up now',
         backupOpen: 'Open backup directory',
+        backupExport: 'Export importable archive',
+        backupExporting: 'Exporting…',
+        backupExported: 'Exported ',
+        backupExportFailed: 'Export failed: ',
+        backupExportNote: 'Writes the chat.deepseek.com export format (v3) for the experimental "DeepSeek session import" plugin; it is not a restore path',
         backupSaved: 'Settings saved',
         backupStarted: 'Backup started',
         backupOpened: 'Opened the backup directory',
@@ -5609,6 +5619,33 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           })
       }
 
+      // Import-ready export: writes one chat.deepseek.com v3 archive under the
+      // backup root's `import/` folder. Explicit and on demand; it never runs as
+      // part of a scheduled snapshot.
+      function exportArchive() {
+        if (busy) return
+        setBusy(true)
+        setMessage(t('backupExporting'))
+        fetch(BACKUP_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'export' }),
+        })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            if (body && body.export) setMessage(t('backupExported') + body.export.sessions + ' · ' + body.export.path)
+            else setMessage(t('backupExportFailed') + (body && body.error ? body.error : ''))
+          })
+          .catch(function (error) {
+            if (mounted.current) setMessage(t('backupExportFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
       function save() {
         act({
           action: 'save',
@@ -5754,6 +5791,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             disabled: busy || !backup || backup.openable === false,
             title: backup && backup.openable === false ? t('backupOpenUnsupported') : '',
             onClick: openFolder,
+          }),
+          actionButton('backupExport', t('backupExport'), {
+            disabled: busy,
+            title: t('backupExportNote'),
+            onClick: exportArchive,
           }),
         ]),
         h('h4', { className: 'ct-list-head' }, t('backupSnapshots')),

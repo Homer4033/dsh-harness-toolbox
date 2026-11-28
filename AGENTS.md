@@ -15,7 +15,7 @@
 
 ## 范围
 
-- 负责：本插件的五档上下文压缩（档位参数、左侧栏「压缩分档」面板 `sidebar.panellist` + `main`、把档位同步进预设隔离域的 `compaction-basic` 引擎）；十个智能体工具（`compression_tiers` / `compression_context` / `compression_compact` / `github_push` / `memory_write` / `memory_search` / `memory_reconcile` / `memory_dream` / `web_test` / `computer_use`）；全局与已注册工作区 `AGENTS.md` 的读取与原子写入（工作区那份只拥有开头一个受管块）；六套托管组件（GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP）与共用的下载根目录迁移；`gh` 设备码登录与网络体检；`github_push` 发布流程与按会话绑定的在线仓库胶囊；面板七个分页（档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份），以及会话级的回收站入口（会话「…」菜单一行 / 侧栏页脚入口 / 两个 `shell.overlay` 浮层）；输入框上方的上下文试管与运行期皮肤；本机用量热力图；本地模型下载（FLUX.2 [klein] 4B 蒸馏 4 步）；项目记忆；Web 测试与 Windows 电脑控制及两者共用的租约 / 急停 / 审计；本机备份；会话回收站（两段式删除、回收站分页与 `src/session-purge.js`）。
+- 负责：本插件的五档上下文压缩（档位参数、左侧栏「压缩分档」面板 `sidebar.panellist` + `main`、把档位同步进预设隔离域的 `compaction-basic` 引擎）；十个智能体工具（`compression_tiers` / `compression_context` / `compression_compact` / `github_push` / `memory_write` / `memory_search` / `memory_reconcile` / `memory_dream` / `web_test` / `computer_use`）；全局与已注册工作区 `AGENTS.md` 的读取与原子写入（工作区那份只拥有开头一个受管块）；六套托管组件（GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP）与共用的下载根目录迁移；`gh` 设备码登录与网络体检；`github_push` 发布流程与按会话绑定的在线仓库胶囊；面板七个分页（档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份），以及会话级的回收站入口（会话「…」菜单一行 / 侧栏页脚入口 / 两个 `shell.overlay` 浮层）；输入框上方的上下文试管与运行期皮肤；本机用量热力图；本地模型下载（FLUX.2 [klein] 4B 蒸馏 4 步）；项目记忆；Web 测试与 Windows 电脑控制及两者共用的租约 / 急停 / 审计；本机备份；会话回收站（两段式删除、会话级入口与 `src/session-purge.js`），以及把会话导出成 chat.deepseek.com 导出格式 v3 的可导入包（`src/export.js`）。
 - 不负责：`dsh-compaction-basic` 的压缩算法、会话历史内容（只有「回收站」按用户点击删整条会话，不读不改不摘要）、摘要模型选择、官方 `/compact`；不解析或改写规则内容（只当文本原样保存）；不实现 PR / 检查 / 评审 / 工作树面板本身（官方 `dsh-experimental-forge-bundle` 负责），只保证它找得到已登录的 `gh`；不实现 macOS / Linux 桌面控制、虚拟机、远程桌面隔离、OCR / 视觉定位；不接管用户自己的浏览器 profile（Web 测试只用一次性临时 profile）；不提供改写全局或工作区规则的智能体工具（高优先级契约只能由人在面板保存）；不维护 `homerdsh-workbench` 的其它子系统；不提供跨项目共享记忆、向量库托管或摘要归并。
 - 不得加回（历史删除项）：仓库列表面板（1.5.0 删）、像素伙伴与左段（2.5.0 删）、地平线 canvas 渲染器（2.4.6 删）、输入卡光学层与外观/动效档位（2.8.2 删）、`dual-mascot-rig.js` / `horizon-glow.js` 两个 vendor 文件。理由与逐版本经过见 [docs/HISTORY.md](docs/HISTORY.md)，本文件不再复述。
 
@@ -43,6 +43,7 @@
 - 许可与署名：`LICENSE`（GPL-3.0）、`NOTICE`（衍生声明 + 上游 NOTICE）、`THIRD_PARTY_NOTICES.md`（上游吸收的 MIT 项目）；三份不得删改署名段。
 - 实时控制：`src/control.js` 是唯一租约/急停/审计状态；stop 文件 `<home>/compression-tiers/control/stop`，审计同目录 `audit.jsonl`（最多 500 条）；相关设置只来自 `settings.json`。
 - 本机备份：`src/backup.js` 的 `defaultBackupRoot()`、`BACKUP_*` 与 `listSources()`；快照只含注册表 / 会话日志 / 投影缓存 / 可选 `AGENTS.md` 与插件设置，**不得**含凭据、profiles、浏览器数据、工作区文件、托管组件；目录必须在 home 之外。
+- 可导入包导出唯一来源（3.5.0）：`src/export.js` 的 `exportImportBundle` / `createZip` / `readSessionEvents` 与 `EXPORT_LIMITS`（1000 会话 / 512 MiB 包 / 256 MiB 条目 / 80 字节标题）。产物只写 `<备份根>/import/deepseek_data-<ts>.zip`（`manifest.json` + `chat_session_index.json` + `chat_sessions/<id>.json`，`export_format_version: 3`），供实验性「DeepSeek 会话导入」插件读取；**它是可移植副本，不是恢复路径**——工作区、cwd、模型选择、工具调用、压缩历史与附件都不带，无损恢复只走目录级快照。只由面板的 `export` 动作按需触发，不参与定时快照。
 - Web 测试：`src/web-test.js` 的浏览器候选、URL 白名单、动作表、`HIT_TEST_FN` / `clickRefusal()` / `fillTargetProblem()` 与 `MAX_SESSION_PAGES`（4），CDP 在 `src/cdp.js`。
 - 桌面控制：`src/computer.js` 包装 `src/native/windows-uia.ps1` 与 `windows-hotkey.ps1`；受保护应用唯一来源 `SENSITIVE_APP_PATTERN`（`-DenyApps` → `Test-DeniedTarget`，无放行开关）；黑帧判定唯一来源 `screenLooksBlank()`。
 - 会话回收站：`src/session-purge.js` 的 `SessionPurger` 与 `SESSION_ID_PATTERN`；回收站根 `<home>/compression-tiers/session-trash/<项目目录>/<会话 id>/`；会话根只认 `sessionPersistence.root`，取不到才回落 `<home>/sessions`，都不成立就拒绝。
@@ -94,7 +95,7 @@
 | 组件 / 下载根 / 安装替换 | `test/components.test.js`、`test/component-rows.test.js`、`test/tools-path.test.js`、`test/swap.test.js`、`test/ffmpeg.test.js`、`test/gh.test.js`、`test/models.test.js` |
 | 发布流程 / 会话仓库 | `test/publish.test.js`、`test/push-flow.test.js`、`test/gh.test.js` |
 | 控制面（租约 / Web / 桌面） | `test/control.test.js`、`test/web-test.test.js`、`test/computer.test.js` |
-| 备份 | `test/backup.test.js`、`test/store.test.js` |
+| 备份 / 可导入包导出 | `test/backup.test.js`、`test/export.test.js`、`test/store.test.js` |
 | 会话回收站 | `test/session-purge.test.js`、`test/client.test.js` |
 | 面板布局 / 皮肤 / 试管 / 推理滑块 | `test/client.test.js`，并确认 [docs/UI.md](docs/UI.md) 与实现一致 |
 | manifest / locale / 图标 / vendor | `test/manifest.test.js`、`test/vendor.test.js` |

@@ -1373,10 +1373,13 @@ test('the backup page shows values, paths and the last result, with every action
   const payload = backupPayload(backupState())
   const nodes = renderBackupPage([payload, true, '', '24', '7', '', false])
   const buttons = nodes.filter((node) => node.type === 'button' && node.props['data-action'])
-  // All four actions stay rendered; nothing disappears just because it is disabled.
+  // All five actions stay rendered; nothing disappears just because it is disabled.
   assert.deepEqual(buttons.map((node) => node.props['data-action']), [
-    'backupToggle', 'backupSave', 'backupRun', 'backupOpen',
+    'backupToggle', 'backupSave', 'backupRun', 'backupOpen', 'backupExport',
   ])
+  // The import-ready export is explicit: it carries a title explaining that it
+  // writes the DeepSeek export format and is not a restore path.
+  assert.equal(buttonOf(nodes, 'backupExport').props.title, 'backupExportNote')
   // No draft change yet: saving is disabled and says so in the only way the
   // panel may explain itself (a title).
   assert.equal(buttonOf(nodes, 'backupSave').props.disabled, true)
@@ -1428,7 +1431,7 @@ test('the backup page shows values, paths and the last result, with every action
   assert.ok(loading.some((node) => node.type === 'h3' && deepText(node) === 'backupTitle'))
   assert.match(deepText({ props: { children: loading } }), /loading/)
   assert.deepEqual(loading.filter((node) => node.type === 'button' && node.props['data-action'])
-    .map((node) => node.props['data-action']), ['backupToggle', 'backupSave', 'backupRun', 'backupOpen'])
+    .map((node) => node.props['data-action']), ['backupToggle', 'backupSave', 'backupRun', 'backupOpen', 'backupExport'])
   assert.match(source, /navBackup: '备份'/)
   assert.match(source, /navBackup: 'Backups'/)
 })

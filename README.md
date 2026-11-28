@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.4.0-0f172a?style=flat-square" alt="Version 3.3.0" />
+  <img src="https://img.shields.io/badge/Version-3.5.0-0f172a?style=flat-square" alt="Version 3.3.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.5.0**：备份页新增**导出可导入包**：把会话写成 chat.deepseek.com 导出格式 v3 的 ZIP（`manifest.json` + `chat_session_index.json` + `chat_sessions/<id>.json`），落在备份根 `import/`，供实验性「DeepSeek 会话导入」插件直接导入。映射 `REQUEST` / `RESPONSE` / `THINK`，失败轮次标 `FAILED`；上限 1000 会话 / 512 MiB 包 / 256 MiB 条目 / 80 字节标题。它只是可移植副本、不是恢复路径，无损恢复仍走目录级快照；按需触发，不参与定时备份。
 - **3.4.0**：回收站改成**会话级入口**，不再占设置面板（「回收站怎么做到设置里？参考不是这么做的吧。」）。对照上游 `dsh-plugin-session-purge`：入口是会话「…」菜单里的一行「放入回收站」（`sidebar.workspaces.session.menu.item`，order 500，排在归档之后）+ 侧栏页脚的「回收站」入口（`sidebar.footer.action`，带待删数量）+ 两个 `shell.overlay` 浮层（移动确认框、回收站面板）。面板第 8 个分页删除，导航回到 7 页；`trash` 的取数、两段确认与三段列表都保留，只是搬进浮层。详见 [docs/UI.md](docs/UI.md)。
 - **3.3.3**：修电脑控制**没有拒绝 DSH 自己的窗口**——契约写着「宿主窗口不可操作」，但只靠 `DenyPid`（本进程 pid），插件跑在 Electron 的 utility process 里，pid 对不上主进程，实测 `computer_use snapshot` 直接读到了宿主窗口。现在额外传 `-DenyExe process.execPath`，worker 按**可执行文件路径**拒绝整个 DSH 应用（`Test-DeniedExe`，大小写不敏感），status 回报 `denyExe`。真实 worker 复验：宿主 hwnd → `denied`，Chrome hwnd → `ok`（4 个节点）。测试条数不变（断言挂在原用例里）。
 - **3.3.2**：修「回收站」页在真实宿主里读不出会话——3.3.1 直接读 `ctx.sessionPersistence`，而 Cordis 对未注入的服务会抛 `cannot get property "sessionPersistence" without inject`，页面因此只显示「读取失败」。两处改走 `ctx.get()`（与工作区注册表 / 会话服务一致），拿不到就按「没有会话根」拒绝。单测的假 ctx 换成 Cordis-strict Proxy（未注入属性一读就抛），并加一条严格 ctx 用例；测试 379 → 380。**8 个分页已在装好 3.3.1 的 DSH Web GUI 里逐页走查，回收站页的修复需要装 3.3.2 并重启 DSH 后再复验。**
@@ -230,6 +231,14 @@ DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什�
 面板上只有值、路径和结果：当前目录、上次 / 下次、上次结果（成功 / 失败、文件数、大小、清理数、错误数），快照列表，以及三个输入（目录 / 间隔 / 保留份数）与四个常显按钮（启用·停用 / 保存设置 / 立即备份 / 打开备份目录）。计划存在 `settings.json` 的 `backup`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑），手动「立即备份」与定时任务共用一把锁，同时只跑一个。`POST { action:'save'|'run'|'open' }` 之外，目录必须是 DSH home 之外的绝对路径，写在 home 里会被 400 拒绝并在读取时回落默认值。
 
 **不备份**：`.credentials.yaml`、`profiles/`、Chrome 或任何浏览器数据、工作区里的代码与文件。恢复步骤、manifest 格式与限制见 [docs/BACKUP.md](docs/BACKUP.md)。
+
+### 导出可导入包：给「DeepSeek 会话导入」用
+
+3.5.0 在备份页加了一个显式动作「导出可导入包」：把会话写成 **chat.deepseek.com 导出格式 v3** 的 ZIP（`manifest.json` + `chat_session_index.json` + `chat_sessions/<id>.json`），放在备份根下的 `import/`，文件名 `deepseek_data-<时间>.zip`。在插件页启用实验性「DeepSeek 会话导入」后，用「新会话」旁的上传箭头选这个包，就能把对话导进任意工作区继续聊。
+
+- 映射：用户消息 → `REQUEST`，助手正文 → `RESPONSE`，推理 → `THINK`；失败 / 被拦的轮次写 `status: "FAILED"`（导入器把它显示成错误行、不进模型上下文）；工具调用、附件、压缩历史不带。
+- 限制照导入器来：一次 ≤ 1000 个会话、ZIP ≤ 512 MiB、单条目 ≤ 256 MiB、标题截到 80 字节；超限直接报数字，不产出半个包。
+- **它不是恢复路径**：工作区绑定、cwd、模型选择、工具调用与附件都会丢；无损恢复仍用目录级快照（把 `backup-*/sessions/...` 复制回 `<DSH home>/sessions/`）。
 
 ### 回收站：两步删除会话
 
@@ -389,7 +398,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.4.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.5.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
 - **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.3.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
