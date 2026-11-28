@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.3.2 — 2026-11-29
+
+- **修「回收站」页在真实宿主里读不出会话**（全线上测试发现）。3.3.0 / 3.3.1 的 `src/session-purge.js` 直接读 `this.ctx.sessionPersistence`，可插件从没注入过这个服务；Cordis 的 Context 对未注入的服务不是返回 `undefined`，而是抛 `cannot get property "sessionPersistence" without inject`，于是面板第 8 页只显示「读取失败：…」，`GET /compression-tiers/api/session-purge` 直接 500。现在两处都改走既有的 `service()` → `ctx.get('sessionPersistence')`（与 `workspaceRegistry` / `sessions` / `agents` 一致），拿不到就按「没有会话根」拒绝，不猜路径。
+- **测试为什么没抓到**：单测的假 ctx 把 `sessionPersistence` 当普通属性给出，天然不会触发 Cordis 的注入检查。现在 `test/session-purge.test.js` 的共用 ctx 换成 **Cordis-strict Proxy**：未注入的属性一读就抛同样的错误，服务只经 `ctx.get()` 提供；另加一条专门用例，断言严格 ctx 下 `sessionsRoot()` 回落到 `<home>/sessions`、`list()` 正常返回空列表。
+- 真实宿主复验：在 DSH Web GUI（127.0.0.1:8326，已装 3.3.1）里逐页走完 8 个分页——档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份都正常，回收站页复现上述报错；修完需要重装 3.3.2 并重启 DSH 才能复验该页。
+- 契约补一句（[AGENTS.md](../AGENTS.md) 第 28 条与 [CONSTRAINTS.md](CONSTRAINTS.md#第-28-条)）：宿主服务一律用 `ctx.get()` 读，未注入的服务在 Cordis 里会抛错。
+- 测试 379 → **380**。
+
 ## 3.3.1 — 2026-11-29
 
 - **契约拆分**：`AGENTS.md` 从 86,341 字节降到 **23,998 字节**（-72%），行数 162 → 122。事实来源、工程约束第 1–28 条全文、验证要求、文档索引分别迁进 [FACTS.md](FACTS.md)、[CONSTRAINTS.md](CONSTRAINTS.md)、[VERIFY.md](VERIFY.md)、[INDEX.md](INDEX.md)（原文逐字迁移，链接按 `docs/` 相对路径重写）；顶层只留目录、范围、一条一句的事实来源与约束、验证入口、预算说明与分页索引。变更记录不再在 AGENTS.md 保留副本，统一看本文件。

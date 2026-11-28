@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   SessionPurger,
   SESSION_ID_PATTERN,
@@ -105,13 +105,13 @@ function makePurger(home, options = {}) {
       },
     ],
   ])
-  const ctx = {
-    sessionPersistence: {
-      root: options.root === undefined ? join(home, 'sessions') : options.root,
-      async list() {
-        return (options.headers || []).map((header) => ({ header }))
-      },
+  services.set('sessionPersistence', {
+    root: options.root === undefined ? join(home, 'sessions') : options.root,
+    async list() {
+      return (options.headers || []).map((header) => ({ header }))
     },
+  })
+  const base = {
     get(name) {
       return services.get(name)
     },
@@ -122,6 +122,19 @@ function makePurger(home, options = {}) {
       parallelCalls.push({ name, payload })
     },
   }
+  // Cordis throws when a service is read from a context that never injected it
+  // ("cannot get property … without inject"), so the fake mirrors that instead
+  // of handing back `undefined`: a direct `ctx.sessionPersistence` must fail here
+  // exactly like it did in the real host.
+  const ctx = new Proxy(base, {
+    get(target, prop, receiver) {
+      if (prop in target) return Reflect.get(target, prop, receiver)
+      if (typeof prop === 'string' && /^[a-z][A-Za-z0-9]*$/.test(prop)) {
+        throw new Error(`cannot get property "${prop}" without inject`)
+      }
+      return undefined
+    },
+  })
   const purger = new SessionPurger({ ctx, home, trace: () => {} })
   return {
     purger,
@@ -184,8 +197,12 @@ test('plan refuses an unknown, malformed, caller-owned or rootless target', asyn
     assert.equal((await purger.survey({ sessionId: 'alpha', callerSessionId: 'alpha' })).code, 'caller-session')
     const rootless = new SessionPurger({
       ctx: {
-        sessionPersistence: { root: '', list: async () => [{ header: { id: 'alpha' } }] },
-        get() { return undefined },
+        get(name) {
+          if (name === 'sessionPersistence') {
+            return { root: '', list: async () => [{ header: { id: 'alpha' } }] }
+          }
+          return undefined
+        },
         emit() {},
         parallel() {},
       },
@@ -399,6 +416,41 @@ test('a library-less context still lists the bin and never throws', async () => 
     assert.equal(rootless.trashRoot(), '')
     const surveyed = await rootless.survey({ sessionId: 'x' })
     assert.equal(surveyed.code, 'unknown-session')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('a Cordis-strict context still reads persistence through get() instead of throwing', async () => {
+  const home = makeHome()
+  try {
+    // 3.3.1 shipped `this.ctx.sessionPersistence`; the real host throws
+    // `cannot get property "sessionPersistence" without inject` because the
+    // plugin never injects that service. Reading through ctx.get() is the fix.
+    const strict = new Proxy(
+      {
+        get() {
+          return undefined
+        },
+        emit() {},
+        async parallel() {},
+      },
+      {
+        get(target, prop, receiver) {
+          if (prop in target) return Reflect.get(target, prop, receiver)
+          if (typeof prop === 'string' && /^[a-z][A-Za-z0-9]*$/.test(prop)) {
+            throw new Error(`cannot get property "${prop}" without inject`)
+          }
+          return undefined
+        },
+      },
+    )
+    const purger = new SessionPurger({ ctx: strict, home, trace: () => {} })
+    assert.equal(purger.sessionsRoot(), resolve(join(home, 'sessions')))
+    const payload = await purger.list()
+    assert.deepEqual(payload.sessions, [])
+    assert.deepEqual(payload.pending, [])
+    assert.deepEqual(payload.orphans, [])
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

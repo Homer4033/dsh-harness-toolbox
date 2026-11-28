@@ -226,7 +226,7 @@ export class SessionPurger {
    * caller refuses instead of guessing.
    */
   sessionsRoot() {
-    const persistence = this.ctx.sessionPersistence
+    const persistence = this.service('sessionPersistence')
     const configured = persistence && typeof persistence.root === 'string' ? persistence.root : ''
     if (configured.trim() !== '') return resolve(configured)
     if (this.home) return resolve(join(this.home, 'sessions'))
@@ -244,7 +244,7 @@ export class SessionPurger {
   /** Every session header the persistence layer can currently see, by id. */
   async sessionHeaders() {
     const headers = new Map()
-    const persistence = this.ctx.sessionPersistence
+    const persistence = this.service('sessionPersistence')
     if (!persistence || typeof persistence.list !== 'function') return headers
     for (const snapshot of await persistence.list()) {
       const header = snapshot && snapshot.header
