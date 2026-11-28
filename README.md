@@ -12,10 +12,10 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.0.0-0f172a?style=flat-square" alt="Version 3.0.0" />
+  <img src="https://img.shields.io/badge/Version-3.1.0-0f172a?style=flat-square" alt="Version 3.1.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-297%20passing-16a34a?style=flat-square" alt="297 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -38,16 +38,17 @@
 - [亮点](#亮点)
 - [界面预览](#界面预览)
   - [1. 对话：上下文试管与输入框上方那一行](#1-对话上下文试管与输入框上方那一行)
-  - [2. 面板：玻璃外壳 + 六个分页](#2-面板玻璃外壳-六个分页)
+  - [2. 面板：玻璃外壳 + 七个分页](#2-面板玻璃外壳-七个分页)
   - [3. 空白会话：本机用量看板](#3-空白会话本机用量看板)
 - [快速安装指南](#快速安装指南)
   - [方式一：从 npm 安装](#方式一从-npm-安装推荐)
   - [方式二：从本地目录安装](#方式二从本地目录安装推荐开发者)
   - [升级与回退](#升级与回退)
 - [使用](#使用)
-  - [面板的六个分页](#面板的六个分页)
+  - [面板的七个分页](#面板的七个分页)
   - [规则：全局与工作区](#规则全局与工作区)
   - [记忆](#记忆)
+  - [本地备份](#本地备份)
   - [主题美术与底光](#主题美术与底光)
   - [模型和组件页](#模型和组件页)
   - [输入框上方那一行](#输入框上方那一行)
@@ -78,6 +79,7 @@
 - **底光是一条不动的渐变**：2.4.6 起对话区底部只有一条 `linear-gradient`（accent 16% → 冰蓝 9% @26% → 透明 @54%），2.5.0 起底座上那截由同一层的 `::before` 伪元素按实测高度补上，接缝不再有台阶；没有 canvas、没有帧、没有动画。2.4.0–2.4.5 那套 canvas 地平线渲染器已删除。
 - **规则只有一份**：全局规则写 `<DSH home>/AGENTS.md`，工作区规则写各工作区根目录的 `AGENTS.md`（插件只占其中开头一个受管块，文件其余部分是工作区自己的）；插件不复制、不缓存，智能体没有改写它们的工具，只能由人在面板里保存。
 - **六套组件一个根目录**：GitHub CLI、git、ffmpeg / ffprobe、Python 都能检测系统 PATH 副本或下载托管版，断点续传、自检后原子替换、失败回滚；ComfyUI 与官方 ComfyUI MCP 是两棵源码树（GitHub 仓库归档，不做 PATH 检测），同样下载、自检、原子替换；整个根目录可在面板里迁移。
+- **快照放在 DSH 外面**：工作区注册表、会话日志与投影缓存是 DSH 唯一的副本，插件把它们复制成带 `manifest.json` 的本机快照（默认在 `Documents` 下、绝不放进 `.dsh`），按份数轮转，不上传、不调模型；恢复时关掉 DSH 把快照复制回去即可。
 - **发布只有一个入口**：`github_push` 依次做网络体检 → 密钥扫描 → 60 秒超时推送 → 失败分类；输入框上方的「仓库」胶囊决定当前会话推到哪里，胶囊在空会话里也在。
 - **轻、守规矩**：面板只用官方主题 token、不引入 Host 的 Client 包；托管副本只插本进程 PATH，不写系统环境变量；移植的那份 UMD 模块走同源脚本路由，按需加载。
 
@@ -97,13 +99,13 @@
 
 这一行还决定 `github_push` 推到哪里：胶囊里选中的仓库就是这个会话的发布目标。
 
-### 2. 面板：玻璃外壳 + 六个分页
+### 2. 面板：玻璃外壳 + 七个分页
 
 <p align="center">
   <img src="docs/screenshots/panel.png" width="100%" alt="压缩分档面板的「模型和组件」页：左侧分页导航，六套组件与本地模型在同一张卡片的列表里" />
 </p>
 
-面板挂在左侧栏的「压缩分档」上，一次只显示一页，顺序固定：**档位 / 规则 / 模型和组件 / GitHub**。四页的入口永远都在导航里——数据空着时页面照样渲染，只是把状态写在卡片里（例如没有注册工作区时，规则页那张卡照旧存在并写「目前无工作区」）。
+面板挂在左侧栏的「压缩分档」上，一次只显示一页，顺序固定：**档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份**。七页的入口永远都在导航里——数据空着时页面照样渲染，只是把状态写在卡片里（例如没有注册工作区时，规则页那张卡照旧存在并写「目前无工作区」）。
 
 ### 3. 空白会话：本机用量看板
 
@@ -121,7 +123,7 @@
 
 ### 方式一：从 npm 安装（推荐）
 
-1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.0.0`）；
+1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.1.0`）；
 2. 安装完成后打开新会话 → 左侧栏出现 **压缩分档** 面板；
 3. 面板第一页就是五个档位按钮，选一个即可。
 
@@ -157,6 +159,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.1.0**：新增「备份」分页与 `src/backup.js`——按计划把 `storages/workspace.json`、`sessions/**/session.v4.jsonl*`、会话投影缓存、全局 `AGENTS.md` 与插件 `settings.json` 复制到 **DSH home 之外**（默认 `%USERPROFILE%\Documents\dsh-harness-backups`），每份快照带 `manifest.json`、默认保留 7 份；目录、间隔（1–168 小时）与保留份数可在面板改，动作只有「立即备份 / 打开备份目录 / 保存设置」。不备份凭据、profile 与浏览器数据。详见 [docs/BACKUP.md](docs/BACKUP.md)。
 - **3.0.0**：新增 `web_test`（无头 CDP Web 测试，默认不移动真实鼠标）与 `computer_use`（Windows UIA 电脑控制，允许前台输入），两条面共用一套控制租约、急停与审计；面板新增第六个「电脑」分页与右下角接管浮层，停止键默认 `Esc`。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。**面板与浮层尚未在装好的窗口里复验。**
 - **2.10.2**：修 `memory_reconcile` 工具——它对账成功时调 `reconcileText`，但 2.9.0 起这个名字一直没被 import，所以工具一调就报 `reconcileText is not defined`（单测直接 import 函数，照不出来）。补上 import，并新增一条接线测试：`index.js` 里以 `name(` 形式调用的每个 `src/*.js` 导出名，都必须出现在 import 或本地声明里。
 - **2.10.1**：修掉「取消剩余」实际上按不动的问题——整批整理原来是一段同步循环，跑起来就把事件循环占住，取消请求要等整批跑完才读得到。现在每整理完一个工作区就让出一次事件循环，取消会停在「还没轮到的」那些工作区上（正在整理的那个照旧做完）；请求发出后按钮置灰、`title` 写明原因，接口 `cancel` 在没有批次在跑时回 200 + `applied: false`（不再回 409）。
@@ -172,7 +175,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 
 ## 使用
 
-### 面板的六个分页
+### 面板的七个分页
 
 | 分页 | 做什么 | 唯一事实来源 |
 | :--- | :--- | :--- |
@@ -181,6 +184,8 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 | **规则** | 全局规则整份编辑；下半张卡编辑所选工作区的补充规则（插到它 `AGENTS.md` 开头） | `<DSH home>/AGENTS.md`、`<DSH home>/storages/workspace.json` + 各工作区 `AGENTS.md` |
 | **模型和组件** | 六套组件的状态、下载、重新检测与下载根目录，以及一行本地模型 | `src/components.js` 的 `COMPONENTS`、`src/models.js` 的 `MODELS` |
 | **GitHub** | 账号、token scope、设备码登录、网络体检 | `gh` 自己的存储（插件不读凭据） |
+| **电脑** | 桌面 worker / Web 测试状态、控制租约、急停与最近审计 | `src/control.js` 的租约与 stop 文件 |
+| **备份** | 工作区注册表与会话日志的本机快照：目录、间隔、保留份数、上次结果 | `src/backup.js`、`settings.json` 的 `backup` |
 
 所有动作按钮都常显：条件不满足时渲染成置灰并用 `title` 写原因，不会整块消失。面板宽度 ≤ 720px 时导航条变横向并换行。
 
@@ -199,6 +204,24 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 面板只做三件事：切工作区、看状态（条目数、承诺、索引行数/字节、漂移、隔离区）、触发「重新检测 / 重建索引 / 做梦整理」。条目本身只由工具写，面板不会替人编一条记忆。接口是 `GET/POST /compression-tiers/api/memory`。
 
 卡片最后一节是**夜间做梦计划**（2.10.0）：启用 / 停用、间隔 1–168 小时（默认 24）、上次与下次运行、最近一轮的总量，动作行四个按钮常显（启用·停用 / 保存计划 / 立即做梦 / 取消剩余）。计划存在 `settings.json` 的 `memory.dream`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑，避开引擎重建），每轮对**所有已注册工作区**逐个 `dream(apply) + reconcile`，一个坏项目只失败它自己。整批在项目之间**让出事件循环**（2.10.1），所以「取消剩余」按得动：它只停还没轮到的工作区，正在整理的那个会做完，请求发出后按钮置灰直到本轮结束。每轮把 `lastRunAt` 与一份有界报告（≤50 个工作区、≤8 KB：归并 / 退役 / 矛盾 / 索引超限 / 外部写入 / 证据漂移 / 逾期承诺）写回设置。接口 `GET/POST /compression-tiers/api/memory/dream`（`save` / `run` / `cancel`），工具侧对应 `memory_dream` 的 `all: true`。
+
+### 本地备份
+
+DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什么都没有了。3.1.0 的「备份」页把**恢复会话真正需要的那几样**复制到 DSH home 之外，默认 `%USERPROFILE%\Documents\dsh-harness-backups`：
+
+| 内容 | 路径（相对 `<DSH home>`） | 缺省时 |
+| :--- | :--- | :--- |
+| 工作区注册表 | `storages/workspace.json` | 没有可备份的会话时跳过本轮 |
+| 会话日志 | `sessions/<工作区>/<会话>/session.v4.jsonl[.zstd]`（跳过符号链接） | — |
+| 会话投影缓存 | `storages/session_projcache/sessions/*.json` | — |
+| 全局规则 | `AGENTS.md` | 记一条「跳过」 |
+| 插件设置 | `compression-tiers/settings.json` | 记一条「跳过」 |
+
+每次运行写一个 `backup-YYYYMMDD-HHmmss/` 目录（先写 `.staging-*` 再整目录改名，读者不会看到半个快照），里面的 `manifest.json` 记录来源 home、插件版本、文件数、字节数与每个文件的 `sha256` / `mtime` / `live`。运行中的会话在复制时还在增长，会重试最多两次并标 `live: true`，不会让整轮备份失败。默认保留最近 **7** 份（1–30 可调），轮转只删「名字匹配且 manifest 合法」的目录，备份根里别的东西一概不碰；不压缩、不上传、不调模型。
+
+面板上只有值、路径和结果：当前目录、上次 / 下次、上次结果（成功 / 失败、文件数、大小、清理数、错误数），快照列表，以及三个输入（目录 / 间隔 / 保留份数）与四个常显按钮（启用·停用 / 保存设置 / 立即备份 / 打开备份目录）。计划存在 `settings.json` 的 `backup`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑），手动「立即备份」与定时任务共用一把锁，同时只跑一个。`POST { action:'save'|'run'|'open' }` 之外，目录必须是 DSH home 之外的绝对路径，写在 home 里会被 400 拒绝并在读取时回落默认值。
+
+**不备份**：`.credentials.yaml`、`profiles/`、Chrome 或任何浏览器数据、工作区里的代码与文件。恢复步骤、manifest 格式与限制见 [docs/BACKUP.md](docs/BACKUP.md)。
 
 ### 配色：深色深空黑曜，浅色白昼冷晶
 
@@ -344,10 +367,10 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.0.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.1.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.0.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.1.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。
@@ -360,7 +383,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **本机用量只读**：`<DSH home>/storages/session_projcache/sessions/*.json` 由宿主自己写，插件只读、不写、不复制。
 - **托管安装**：下载 → `.staging` → 自检 → `moveIntoPlace()` 原子替换 → 失败回滚；已下载完的归档在下一次重试时复用，不再白下第二遍——但**只有完整下载才落成归档**（body 比 `content-length` 短算可重试的断点续传），归档解压不出二进制或暂存自检失败时会先删掉它，下一次重新下载而不是反复解压同一个坏文件。
 - **发布边界**：会话绑定的仓库只改 `github_push` 的推送目标，不克隆、不切分支、不动会话工作区；绑定归一化为 `owner/name`，非法值丢弃，最多 200 条。
-- **测试**：`npm test` 270 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾两个按钮、不再有 `ct-component`）、本地模型（钉住的文件清单与总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、底光 `::before` 与 `--ct-glow-height`、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
+- **测试**：`npm test` 343 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾两个按钮、不再有 `ct-component`）、本地模型（钉住的文件清单与总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、底光 `::before` 与 `--ct-glow-height`、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
 
 </details>
 
@@ -378,6 +401,8 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **美术层常开**：2.8.2 起没有「光学外观」开关，底光 / 气泡 / 分隔线这些美术始终按当前 skin 的 token 画；皮肤只有一套配对（深色深空黑曜、浅色白昼冷晶），由 DSH 自己的深浅决定。
 - **截图与渲染**：README 与详情页里的三张图来自离线渲染舞台（同源静态预览 + 无头 Chrome，直接运行本仓库的 `client.js`），**真实 DSH 窗口里的最终观感仍需刷新页面后确认**；推理滑块没有单独出图，它的挂载、拖动写入、官方行同步与被拒回滚由单元测试覆盖。
 - **仓库 UI**：没有仓库列表，也没有推送按钮。多仓库由智能体在各自会话里调用 `github_push`；胶囊只决定当前会话的目标。
+- **备份不是同步、也不进云端**：快照只写本机（默认在 `Documents` 下），不压缩、不上传、不调模型；只备注册表、会话日志、投影缓存、全局规则与插件设置，**不备凭据、profile、Chrome 或工作区文件**。运行中的会话复制后若仍在增长会重试并标 `live`，恢复时以 DSH 关闭后的复制为准。
+- **恢复必须关 DSH 再做**：先把快照里的 `storages/`、`sessions/`、`AGENTS.md`、`compression-tiers/settings.json` 复制回 `<DSH home>`，再启动 DSH；运行中覆盖会话文件会丢本轮追加。步骤见 [docs/BACKUP.md](docs/BACKUP.md)。
 
 ---
 
@@ -422,7 +447,7 @@ npm test               # node:test：档位、路由、状态、引擎同步、�
 npm run check:secrets  # 仓库密钥扫描（CI 与本地共用）
 ```
 
-文档分工：本文件（以及英文版 [docs/README.en.md](docs/README.en.md)）面向使用者，插件详情页在 [docs/DETAIL.zh.md](docs/DETAIL.zh.md) / [docs/DETAIL.md](docs/DETAIL.md)；逐版本变更见 [docs/CHANGELOG.md](docs/CHANGELOG.md)，旧版本归档在 [docs/HISTORY.md](docs/HISTORY.md)；Web 测试与电脑控制的机制、租约与限制在 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)；面板与弹层的实现规范在 [docs/UI.md](docs/UI.md)。截图由 `scripts/stage/render.mjs` + `scripts/stage/shoot.mjs` 生成（不在包内）。
+文档分工：本文件（以及英文版 [docs/README.en.md](docs/README.en.md)）面向使用者，插件详情页在 [docs/DETAIL.zh.md](docs/DETAIL.zh.md) / [docs/DETAIL.md](docs/DETAIL.md)；逐版本变更见 [docs/CHANGELOG.md](docs/CHANGELOG.md)，旧版本归档在 [docs/HISTORY.md](docs/HISTORY.md)；Web 测试与电脑控制的机制、租约与限制在 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)；本机备份的内容、快照结构与恢复步骤在 [docs/BACKUP.md](docs/BACKUP.md)；面板与弹层的实现规范在 [docs/UI.md](docs/UI.md)。截图由 `scripts/stage/render.mjs` + `scripts/stage/shoot.mjs` 生成（不在包内）。
 
 ```text
 dsh-harness-toolbox/
@@ -430,8 +455,8 @@ dsh-harness-toolbox/
 ├── LICENSE / NOTICE              # GPL-3.0 全文 + 衍生作品署名与修改说明
 ├── THIRD_PARTY_NOTICES.md        # 上游及其吸收的 MIT 项目的完整声明
 ├── icon.svg                      # 面板图标
-├── index.js                      # Host 入口：十个工具、系统提示、面板路由、reconciler、vendor 路由
-├── client.js                     # 客户端：侧栏面板（六个分页）、输入框 dock、试管、用量热力图、接管浮层、自绘弹层
+├── index.js                      # Host 入口：十个工具、系统提示、面板路由、备份调度、reconciler、vendor 路由
+├── client.js                     # 客户端：侧栏面板（七个分页）、输入框 dock、试管、用量热力图、接管浮层、自绘弹层
 ├── vendor/obsidian-prism/        # 移植的 UMD 模块（vial-core.js）
 ├── src/
 │   ├── levels.js                 # 五档参数与阈值公式（唯一来源）
@@ -449,6 +474,7 @@ dsh-harness-toolbox/
 │   ├── component-rows.js         # 面板六行组件的统一形状
 │   ├── models.js                 # 本地模型：钉住的文件清单、状态、逐文件续传下载
 │   ├── usage-heatmap.js          # 本机用量热力图：读会话投影缓存、按本地日归集、五档分色
+│   ├── backup.js                 # 本机快照：源清单、副本与 manifest、轮转、到期计算
 │   ├── tools-path.js             # 下载根目录与整体迁移
 │   ├── swap.js                   # 安装树替换（rename 重试 → 复制回退）
 │   ├── publish.js                # 网络体检、push、密钥扫描、建仓
@@ -458,6 +484,7 @@ dsh-harness-toolbox/
 │   ├── UI.md                     # 面板与弹层的 UI 规范（表面层级、栅格、动效、检查清单）
 │   ├── CHANGELOG.md / HISTORY.md # 逐版本变更记录与旧版本归档
 │   ├── DETAIL.md / DETAIL.zh.md  # 插件详情页（英文 / 中文，目录 + 正文）
+│   ├── BACKUP.md                 # 本机备份的内容、恢复步骤与限制
 │   └── screenshots/              # README 与详情页用的三张截图
 ├── locale/                       # zh / en 元数据与描述
 ├── scripts/check-secrets.mjs     # 密钥扫描入口

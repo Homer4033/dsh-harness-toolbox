@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.1.0 — 2026-11-29
+
+- **新增「备份」分页与本机快照**（用户：「插件添加工作区会话本地备份功能」；背景是上一轮 DSH home 被外部清理、会话 `322b013b` 的 `session.v4.jsonl.zstd` 无法恢复）：`src/backup.js` 把 DSH 仅存一份的数据复制到 **`<DSH home>` 之外**——`storages/workspace.json`、`sessions/**/session.v4.jsonl[.zstd]`（跳过符号链接）、`storages/session_projcache/sessions/*.json`，以及存在时的全局 `AGENTS.md` 与 `compression-tiers/settings.json`；**不备份** `.credentials.yaml`、`profiles/`、Chrome / 浏览器数据与工作区文件。默认根 `%USERPROFILE%\Documents\dsh-harness-backups`，目录必须是 home 之外的绝对路径（面板保存返回 400，`store.js` 读取时回落空 = 默认）。
+- **快照格式**：`<root>/backup-YYYYMMDD-HHmmss/`，先写 `.staging-*`、完成后整目录 rename；`manifest.json` 记录 `kind` / `format` / `createdAt` / 来源 home / `pluginVersion` / `counts` / 每个文件的 `path` / `bytes` / `mtime` / `sha256` / `live` / `errors`。运行中的会话复制前后比较大小与 mtime，最多重试三次，仍在变则标 `live: true` 而不让整轮失败。轮转保留最近 N 份（默认 7，1–30），只删「名字匹配 + manifest 合法」的目录，备份根里的其它文件不碰；单轮失败也会写出一份带 `errors` 的快照。
+- **调度与接口**：`settings.json` 新增 `backup: { enabled, path, intervalHours, keep, lastRunAt, lastReport }`，默认启用、24 小时、7 份；`enabled` 只在显式 `false` 时关闭，`intervalHours` 钳到 1–168，`keep` 钳到 1–30，`lastReport` 有界（10 条错误 / 50 条清理 / ≤8000 字节）。宿主每 5 分钟检查到期、激活后 10 秒起跑，手动与定时共用一把锁。新增 `GET/POST /compression-tiers/api/backup`：GET 返回状态与快照列表，POST 接受 `save` / `run`（202，重复 409）/ `open`（Windows `explorer.exe`）。
+- **面板**：第 7 个分页「备份」（`navBackup`），页内一张卡片——启用状态、当前目录（空 = 默认）、间隔 / 保留 / 上次 / 下次、上次结果、快照列表（复用 `.ct-list` + `.ct-item`，`data-snapshot`），三个输入与四个常显按钮（启用·停用 / 保存设置 / 立即备份 / 打开备份目录）；没有教学段，空状态写「还没有快照」，目录输入为空时用 `placeholder` 显示默认目录。运行中每 1.5 秒静默刷新。
+- **测试 328 → 343 条**：新增 `test/backup.test.js` 12 条（路径校验、计划钳位、到期 / 下次、源清单与可选缺失、符号链接跳过、快照内容与 manifest / `sha256` / 同秒后缀、`live` 重试、保留 N 份与外来目录 / 非法 manifest、缺失 home 与指向 home 内、状态 payload、报告上限）；`test/store.test.js` 新增 1 条（默认值、绝对路径、home 内与相对路径回落、旧配置补默认）；`test/client.test.js` 新增 1 条备份页（按钮常显 / 禁用与 `title`、状态行、快照行、三个输入、加载态），导航断言从 6 项改为 7 项，字典键同步；`test/vendor.test.js` 的版本断言随 3.1.0 更新。
+- 文档：新增 [docs/BACKUP.md](BACKUP.md)（内容、默认路径、快照结构、恢复步骤、安全与限制、接口）；[docs/UI.md](UI.md) 新增「本地备份页」；README / 英文版 / 详情页中英 / AGENTS.md / locale 描述同步；`package.json` 3.1.0（description 与 keywords 加备份）。**「备份」页尚未在装好的 DSH 窗口里复验渲染；调度器只有单测，未在真实宿主上跑过一轮定时备份。**
+
 ## 3.0.0 — 2026-11-29
 
 - **新增 `web_test`（无头 Web 测试）与 `computer_use`（Windows 电脑控制）**（用户：「插件添加 AI agents『WEB 测试』工具不抢鼠标，以及 AI 控制电脑工具。提供人类接管手段、先上网调研」）。调研结论：Web 可以靠无头 Chromium + CDP 做到真不移动系统光标；Windows 桌面没有第二个光标，UIA 能后台操作控件，但 Chromium 内部 / Canvas / 游戏仍只能借用真实输入。于是按「Web 默认不抢鼠标、桌面允许前台输入、两条面共用人类接管」落地。

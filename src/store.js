@@ -4,6 +4,7 @@ import { DEFAULT_LEVEL, compactLevel } from './levels.js'
 import { normalizeRoutes } from './routes.js'
 import { normalizeToolsPath } from './tools-path.js'
 import { defaultDreamSettings, normalizeDreamSettings } from './memory-dream.js'
+import { defaultBackupSettings, normalizeBackupSettings } from './backup.js'
 import { DEFAULT_STOP_HOTKEY, normalizeHotkey, normalizeLeaseMinutes } from './control.js'
 
 /**
@@ -67,6 +68,8 @@ export function defaultSettings() {
     // Web testing and desktop control (3.0.0).
     computer: defaultComputerSettings(),
     webTest: defaultWebTestSettings(),
+    // Local snapshots of the workspace registry and the session logs (3.1.0).
+    backup: defaultBackupSettings(),
   }
 }
 
@@ -94,7 +97,7 @@ function text(value, fallback) {
   return typeof value === 'string' && value.trim() ? value.trim() : fallback
 }
 
-export function normalizeSettings(value) {
+export function normalizeSettings(value, options = {}) {
   const base = defaultSettings()
   const next = { ...base, ...(value && typeof value === 'object' ? value : {}) }
   next.level = compactLevel(next.level)
@@ -135,6 +138,11 @@ export function normalizeSettings(value) {
     headless: webTest.headless !== false,
     timeoutMs: normalizeWebTimeout(webTest.timeoutMs),
   }
+  // 3.1.0 local backups. The directory is validated against the DSH home here
+  // (not only in the route) so a hand-edited settings.json cannot aim snapshots
+  // at the very directory they are meant to survive.
+  const backup = value && typeof value === 'object' && value.backup && typeof value.backup === 'object' ? value.backup : {}
+  next.backup = normalizeBackupSettings(backup, { home: options.home })
   return next
 }
 
@@ -184,7 +192,7 @@ export function readSettings(home) {
   return {
     paths,
     exists: raw !== undefined,
-    settings: normalizeSettings(raw),
+    settings: normalizeSettings(raw, { home }),
   }
 }
 
@@ -193,7 +201,7 @@ export function writeSettings(home, patch) {
   const settings = normalizeSettings({
     ...current.settings,
     ...(patch && patch.settings ? patch.settings : {}),
-  })
+  }, { home })
   writeJson(current.paths.settings, settings)
   return { ...readSettings(home), settings }
 }

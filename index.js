@@ -16,6 +16,7 @@ import { MODEL_IDS, modelDownloadRunning, modelsStatus, startModelDownload } fro
 import { usageHeatmap } from './src/usage-heatmap.js'
 import { dream, memoryStatus, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
+import { BACKUP_CHECK_MS, backupDue, backupStatus, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { migrateTools, parseToolsPath, resolveToolsPath, toolsStatus } from './src/tools-path.js'
 import { pushFlow, pushReportText, resolvePushCwd, sessionTarget } from './src/push-flow.js'
 import { createControl, normalizeHotkey, normalizeLeaseMinutes } from './src/control.js'
@@ -44,6 +45,8 @@ function homeDir() {
 
 /** This package's checkout: the git working directory the network probe runs from. */
 const PLUGIN_ROOT = dirname(fileURLToPath(import.meta.url))
+/** Stamped into each snapshot manifest so a restore can tell versions apart. */
+const PLUGIN_VERSION = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'package.json'), 'utf8')).version
 
 /**
  * The vendored Obsidian Prism modules are classic UMD scripts, not ESM: the
@@ -841,6 +844,64 @@ export function apply(ctx) {
     }
   })
 
+  // Local snapshots of the workspace registry and the session logs (3.1.0).
+  // The timer only checks the clock; the copy runs after activation and writes
+  // its bounded report into settings.json, which is what the panel paints.
+  const backupRuntime = { running: false, lastError: '' }
+
+  function backupSettingsNow() {
+    return readSettings(homeDir()).settings.backup
+  }
+
+  function startBackupRun(trigger) {
+    if (backupRuntime.running) return false
+    backupRuntime.running = true
+    backupRuntime.lastError = ''
+    setImmediate(() => { void runBackupPass(trigger) })
+    return true
+  }
+
+  async function runBackupPass(trigger) {
+    try {
+      const settings = readSettings(homeDir()).settings
+      const report = await runBackup({
+        home: homeDir(),
+        root: resolveBackupRoot(settings.backup, { home: homeDir() }),
+        keep: settings.backup.keep,
+        trigger,
+        pluginVersion: PLUGIN_VERSION,
+      })
+      const current = backupSettingsNow()
+      writeSettings(homeDir(), {
+        settings: { backup: { ...current, lastRunAt: report.ranAt, lastReport: report } },
+      })
+      if (!report.ok) trace('backup:failed', report.error || 'unknown error')
+    } catch (error) {
+      backupRuntime.lastError = error instanceof Error ? error.message : String(error)
+      trace('backup:failed', backupRuntime.lastError)
+    } finally {
+      backupRuntime.running = false
+    }
+  }
+
+  function maybeBackup() {
+    const settings = backupSettingsNow()
+    if (!settings.enabled || backupRuntime.running) return
+    if (!backupDue(settings.lastRunAt, settings.intervalHours, new Date())) return
+    startBackupRun('schedule')
+  }
+
+  ctx.effect(() => {
+    const timer = setInterval(maybeBackup, BACKUP_CHECK_MS)
+    if (timer && typeof timer.unref === 'function') timer.unref()
+    const kick = setTimeout(maybeBackup, 10_000)
+    if (kick && typeof kick.unref === 'function') kick.unref()
+    return () => {
+      clearInterval(timer)
+      clearTimeout(kick)
+    }
+  })
+
   ctx.inject(['webServer', 'connection'], (child) => {
     child.effect(() => child.webServer.register({
       kind: 'exact',
@@ -1174,6 +1235,73 @@ export function apply(ctx) {
       },
     }), 'compression-tiers: memory dream route')
   })
+
+  // Local backups: one snapshot at a time, one settings save, and the folder in
+  // Explorer. GET is free (it only lists manifest-validated snapshots); a run
+  // answers 202 and the panel polls until `running` flips back.
+  ctx.inject(['webServer', 'connection'], (child) => {
+    child.effect(() => child.webServer.register({
+      kind: 'exact',
+      path: '/compression-tiers/api/backup',
+      handler: async (req, res) => {
+        if (guard(child, req, res)) return
+        const payload = async (settings) => {
+          const current = settings || readSettings(homeDir()).settings
+          const root = resolveBackupRoot(current.backup, { home: homeDir() })
+          return {
+            ok: true,
+            backup: backupStatus(current.backup, { home: homeDir(), running: backupRuntime.running }),
+            snapshots: await listSnapshots(root),
+            error: backupRuntime.lastError || undefined,
+          }
+        }
+        try {
+          if (req.method === 'GET') {
+            sendJson(res, 200, await payload())
+            return
+          }
+          if (req.method !== 'POST') {
+            sendJson(res, 405, { error: 'GET or POST' })
+            return
+          }
+          const body = await readBody(req)
+          const action = typeof body.action === 'string' ? body.action : ''
+          if (action === 'save') {
+            const current = readSettings(homeDir()).settings.backup
+            const enabled = body.enabled === undefined ? current.enabled : body.enabled === true
+            const intervalHours = body.intervalHours === undefined ? current.intervalHours : body.intervalHours
+            const keep = body.keep === undefined ? current.keep : body.keep
+            let path = current.path
+            if (body.path !== undefined) {
+              const raw = typeof body.path === 'string' ? body.path.trim() : ''
+              path = normalizeBackupPath(raw, { home: homeDir() })
+              if (raw && !path) throw httpError(400, 'backup path must be an absolute directory outside the DSH home')
+            }
+            const saved = writeSettings(homeDir(), {
+              settings: { backup: { ...current, enabled, path, intervalHours, keep } },
+            })
+            sendJson(res, 200, await payload(saved.settings))
+            return
+          }
+          if (action === 'run') {
+            if (!startBackupRun('manual')) throw httpError(409, 'a backup is already running')
+            sendJson(res, 202, await payload())
+            return
+          }
+          if (action === 'open') {
+            const current = readSettings(homeDir()).settings
+            openBackupRoot(resolveBackupRoot(current.backup, { home: homeDir() }))
+            sendJson(res, 200, { ok: true })
+            return
+          }
+          throw httpError(400, 'unknown action: save, run or open')
+        } catch (error) {
+          sendJson(res, errorStatus(error), { error: error instanceof Error ? error.message : String(error) })
+        }
+      },
+    }), 'compression-tiers: backup route')
+  })
+
   // GitHub CLI: managed download, PATH detection and the gh device-code login.
   ctx.inject(['webServer', 'connection'], (child) => {
     const register = (path, handler, label) => child.effect(() => child.webServer.register({ kind: 'exact', path, handler }), `compression-tiers: ${label}`)

@@ -235,3 +235,55 @@ test('nightly dream settings are stored, normalized and default to disabled', ()
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+test('local backup settings keep the schedule and reject a directory inside the home', () => {
+  const home = tempHome()
+  try {
+    const fresh = readSettings(home)
+    assert.equal(fresh.settings.backup.enabled, true)
+    assert.equal(fresh.settings.backup.path, '')
+    assert.equal(fresh.settings.backup.intervalHours, 24)
+    assert.equal(fresh.settings.backup.keep, 7)
+    assert.equal(fresh.settings.backup.lastRunAt, null)
+    assert.equal(fresh.settings.backup.lastReport, null)
+
+    const outside = join(home, '..', `dsh-backups-${process.pid}-${Date.now()}`)
+    const saved = writeSettings(home, {
+      settings: {
+        backup: {
+          enabled: false,
+          path: outside,
+          intervalHours: 999,
+          keep: 99,
+          lastRunAt: '2026-11-29T02:00:00.000Z',
+          lastReport: { ok: true, ranAt: '2026-11-29T02:00:00.000Z', files: 3, bytes: 10, errors: [], removed: [] },
+        },
+      },
+    })
+    assert.equal(saved.settings.backup.enabled, false)
+    assert.equal(saved.settings.backup.path, outside)
+    assert.equal(saved.settings.backup.intervalHours, 168)
+    assert.equal(saved.settings.backup.keep, 30)
+    assert.equal(saved.settings.backup.lastRunAt, '2026-11-29T02:00:00.000Z')
+    assert.equal(saved.settings.backup.lastReport.files, 3)
+    assert.equal(readSettings(home).settings.backup.path, outside)
+
+    // A directory inside the DSH home is dropped: it would be wiped together
+    // with the data the snapshot is supposed to protect.
+    const inside = writeSettings(home, { settings: { backup: { path: join(home, 'backups') } } })
+    assert.equal(inside.settings.backup.path, '')
+    // A relative path cannot resolve deterministically and falls back too.
+    const relative = writeSettings(home, { settings: { backup: { path: 'backups' } } })
+    assert.equal(relative.settings.backup.path, '')
+
+    // An upgraded settings file written before 3.1.0 has no `backup` block and
+    // starts with protection on.
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ level: 'max' }))
+    const legacy = readSettings(home)
+    assert.equal(legacy.settings.level, 'max')
+    assert.equal(legacy.settings.backup.enabled, true)
+    assert.equal(legacy.settings.backup.keep, 7)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

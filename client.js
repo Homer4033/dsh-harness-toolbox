@@ -26,8 +26,9 @@ window.__ModuleLoader__.load({
 const MEMORY_API = '/compression-tiers/api/memory'
 const DREAM_API = '/compression-tiers/api/memory/dream'
 const CONTROL_API = '/compression-tiers/api/control'
+    const BACKUP_API = '/compression-tiers/api/backup'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.0.0'
+    const PLUGIN_VERSION = '3.1.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -392,6 +393,7 @@ const CONTROL_API = '/compression-tiers/api/control'
       { id: 'components', navLabel: 'navComponents', icon: 'M6 2.5h4v3H6zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z' },
       { id: 'github', navLabel: 'navGithub', icon: 'M8 2.5a5.5 5.5 0 0 0-1.7 10.7c.3.1.4-.1.4-.3v-1c-1.5.3-1.9-.7-1.9-.7-.2-.6-.6-.8-.6-.8-.5-.3 0-.3 0-.3.5 0 .8.5.8.5.5.9 1.3.6 1.6.5 0-.4.2-.6.3-.7-1.2-.1-2.5-.6-2.5-2.7 0-.6.2-1.1.5-1.5-.1-.1-.2-.7 0-1.4 0 0 .5-.2 1.5.5a5 5 0 0 1 2.8 0c1-.7 1.5-.5 1.5-.5.3.7.1 1.3.1 1.4.3.4.5.9.5 1.5 0 2.1-1.3 2.6-2.5 2.7.2.2.4.5.4 1v1.5c0 .2.1.4.4.3A5.5 5.5 0 0 0 8 2.5z' },
       { id: 'computer', navLabel: 'navComputer', icon: 'M2.5 4.5h11v6.5h-11zM6 13.5h4M8 11v2.5' },
+      { id: 'backup', navLabel: 'navBackup', icon: 'M3 2.5h10v2.5H3zM2.5 6.5h11v7h-11zM8 8v3.5M6.5 10.5L8 12l1.5-1.5' },
     ]
 
     const DICTIONARIES = {
@@ -605,6 +607,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         repoFailed: '读取仓库失败',
         repoSaveFailed: '保存失败：',
         navComputer: '电脑',
+        navBackup: '备份',
         computerTitle: '电脑控制',
         computerStatus: '状态',
         computerWorker: '桌面 worker',
@@ -637,6 +640,40 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlStop: '停止',
         controlResume: '恢复',
         controlRelease: '释放',
+        backupTitle: '本地备份',
+        backupEnabled: '已启用',
+        backupDisabled: '已停用',
+        backupEnable: '启用自动备份',
+        backupDisable: '停用自动备份',
+        backupInterval: '间隔（小时）',
+        backupKeep: '保留份数',
+        backupPathLabel: '备份目录',
+        backupPathDefault: '默认目录',
+        backupRoot: '当前目录',
+        backupLast: '上次',
+        backupNext: '下次',
+        backupNever: '从未运行',
+        backupRunning: '正在备份…',
+        backupWorking: '处理中…',
+        backupSave: '保存设置',
+        backupRun: '立即备份',
+        backupOpen: '打开备份目录',
+        backupSaved: '设置已保存',
+        backupStarted: '已开始备份',
+        backupOpened: '已打开备份目录',
+        backupClean: '没有未保存的更改',
+        backupLoadFailed: '读取备份状态失败：',
+        backupActionFailed: '操作失败：',
+        backupSnapshots: '快照',
+        backupNoSnapshots: '还没有快照',
+        backupFiles: '个文件',
+        backupLive: '运行中会话',
+        backupErrors: '个错误',
+        backupReport: '上次结果',
+        backupReportOk: '成功',
+        backupReportFailed: '失败',
+        backupRemoved: '清理',
+        backupOpenUnsupported: '当前系统不支持打开目录',
       },
       en: {
         sectionLabel: 'Compression tiers',
@@ -848,6 +885,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         repoFailed: 'Could not list repositories',
         repoSaveFailed: 'Could not save: ',
         navComputer: 'Computer',
+        navBackup: 'Backups',
         computerTitle: 'Computer control',
         computerStatus: 'Status',
         computerWorker: 'Desktop worker',
@@ -880,6 +918,40 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlStop: 'Stop',
         controlResume: 'Resume',
         controlRelease: 'Release',
+        backupTitle: 'Local backups',
+        backupEnabled: 'On',
+        backupDisabled: 'Off',
+        backupEnable: 'Enable automatic backup',
+        backupDisable: 'Disable automatic backup',
+        backupInterval: 'Interval (hours)',
+        backupKeep: 'Keep',
+        backupPathLabel: 'Backup directory',
+        backupPathDefault: 'default directory',
+        backupRoot: 'Directory',
+        backupLast: 'Last',
+        backupNext: 'Next',
+        backupNever: 'never',
+        backupRunning: 'Backing up…',
+        backupWorking: 'Working…',
+        backupSave: 'Save settings',
+        backupRun: 'Back up now',
+        backupOpen: 'Open backup directory',
+        backupSaved: 'Settings saved',
+        backupStarted: 'Backup started',
+        backupOpened: 'Opened the backup directory',
+        backupClean: 'No unsaved changes',
+        backupLoadFailed: 'Could not read the backup state: ',
+        backupActionFailed: 'Action failed: ',
+        backupSnapshots: 'Snapshots',
+        backupNoSnapshots: 'No snapshots yet',
+        backupFiles: 'files',
+        backupLive: 'live session',
+        backupErrors: 'errors',
+        backupReport: 'Last result',
+        backupReportOk: 'ok',
+        backupReportFailed: 'failed',
+        backupRemoved: 'pruned',
+        backupOpenUnsupported: 'Opening a folder is unavailable on this system',
       },
     }
 
@@ -5256,6 +5328,251 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, message))
     }
 
+    /**
+     * Local backups of the workspace registry and the session logs. The page
+     * owns its own polling: the snapshot is taken by the host, and only the
+     * `running` flag needs watching. Every action button stays rendered and
+     * explains itself when the scheduler is busy or the platform cannot open a
+     * folder; the state lines are values, paths and the last result only.
+     */
+    function BackupPage(props) {
+      const t = props.t
+      const [payload, setPayload] = React.useState(null)
+      const [enabled, setEnabled] = React.useState(true)
+      const [pathDraft, setPathDraft] = React.useState('')
+      const [intervalDraft, setIntervalDraft] = React.useState('24')
+      const [keepDraft, setKeepDraft] = React.useState('7')
+      const [message, setMessage] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const mounted = React.useRef(true)
+
+      const backup = payload && payload.backup ? payload.backup : null
+      const running = Boolean(backup && backup.running === true)
+      const limits = backup && backup.limits
+        ? backup.limits
+        : { minIntervalHours: 1, maxIntervalHours: 168, minKeep: 1, maxKeep: 30 }
+
+      React.useEffect(function () {
+        mounted.current = true
+        load()
+        return function () { mounted.current = false }
+      }, [])
+
+      React.useEffect(function () {
+        if (!running) return undefined
+        const timer = window.setInterval(function () { load(true) }, 1500)
+        return function () { window.clearInterval(timer) }
+      }, [running])
+
+      function apply(body, syncDraft) {
+        setPayload(body)
+        const state = body && body.backup ? body.backup : null
+        if (state && state.running !== true && syncDraft !== false) {
+          setEnabled(state.enabled === true)
+          setPathDraft(typeof state.path === 'string' ? state.path : '')
+          setIntervalDraft(String(state.intervalHours))
+          setKeepDraft(String(state.keep))
+        }
+      }
+
+      function load(quiet) {
+        if (!quiet) setBusy(true)
+        fetch(BACKUP_API, { credentials: 'same-origin' })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            apply(body, quiet !== true)
+            // A quiet poll exists only to watch a run finish; the final one
+            // clears the "started" line instead of leaving it up forever.
+            if (quiet && body && body.backup && body.backup.running !== true) setMessage('')
+            else setMessage(body && body.error ? t('backupLoadFailed') + body.error : '')
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setMessage(t('backupLoadFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current && !quiet) setBusy(false)
+          })
+      }
+
+      function act(action, label) {
+        if (busy) return
+        setBusy(true)
+        setMessage(t('backupWorking'))
+        fetch(BACKUP_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(action),
+        })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            apply(body, action.action === 'save')
+            setMessage(label)
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setMessage(t('backupActionFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
+      function save() {
+        act({
+          action: 'save',
+          enabled: enabled,
+          path: pathDraft,
+          intervalHours: Number(intervalDraft),
+          keep: Number(keepDraft),
+        }, t('backupSaved'))
+      }
+
+      function runNow() {
+        act({ action: 'run' }, t('backupStarted'))
+      }
+
+      function openFolder() {
+        if (busy) return
+        setBusy(true)
+        setMessage(t('backupWorking'))
+        fetch(BACKUP_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'open' }),
+        })
+          .then(readJson)
+          .then(function () {
+            if (mounted.current) setMessage(t('backupOpened'))
+          })
+          .catch(function (error) {
+            if (mounted.current) setMessage(t('backupActionFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
+      function toggle() {
+        setEnabled(function (value) { return !value })
+        setMessage('')
+      }
+
+      const dirty = Boolean(backup) && (
+        (backup.enabled === true) !== enabled
+        || String(backup.path || '') !== pathDraft.trim()
+        || String(backup.intervalHours) !== intervalDraft
+        || String(backup.keep) !== keepDraft
+      )
+      const statusText = !backup ? t('loading') : (backup.enabled ? t('backupEnabled') : t('backupDisabled'))
+      const rootText = backup
+        ? t('backupRoot') + t('sep') + backup.root + (backup.path ? '' : ' · ' + t('backupPathDefault'))
+        : ''
+      const scheduleText = backup
+        ? t('backupInterval') + t('sep') + backup.intervalHours + 'h'
+          + ' · ' + t('backupKeep') + t('sep') + backup.keep
+          + ' · ' + t('backupLast') + t('sep') + (backup.lastRunAt ? timeLabel(backup.lastRunAt) : t('backupNever'))
+          + (backup.enabled && backup.nextAt ? ' · ' + t('backupNext') + t('sep') + timeLabel(backup.nextAt) : '')
+          + (running ? ' · ' + t('backupRunning') : '')
+        : ''
+      const report = backup && backup.lastReport ? backup.lastReport : null
+      const reportText = report
+        ? t('backupReport') + t('sep') + (report.ok ? t('backupReportOk') : t('backupReportFailed'))
+          + ' · ' + timeLabel(report.ranAt)
+          + ' · ' + (report.files || 0) + ' ' + t('backupFiles')
+          + ' · ' + bytesLabel(report.bytes)
+          + (report.removed && report.removed.length ? ' · ' + t('backupRemoved') + ' ' + report.removed.length : '')
+          + (report.errors && report.errors.length ? ' · ' + report.errors.length + ' ' + t('backupErrors') : '')
+          + (report.ok ? '' : ' · ' + (report.error || ''))
+        : ''
+      const snapshots = payload && Array.isArray(payload.snapshots) ? payload.snapshots : []
+      const snapshotNodes = snapshots.length
+        ? snapshots.slice(0, 20).map(function (snapshot) {
+          const state = (snapshot.files || 0) + ' ' + t('backupFiles')
+            + (snapshot.errors ? ' · ' + snapshot.errors + ' ' + t('backupErrors') : '')
+          return h('div', { className: 'ct-item', key: snapshot.name, 'data-snapshot': snapshot.name },
+            h('div', { className: 'ct-item-main' },
+              h('strong', { className: 'ct-item-name' }, snapshot.name),
+              snapshot.live ? h('span', { className: 'ct-item-pin' }, t('backupLive')) : null,
+              h('span', { className: 'ct-item-state' }, state)),
+            h('div', { className: 'ct-item-path' },
+              (snapshot.createdAt ? timeLabel(snapshot.createdAt) : '')
+              + ' · ' + bytesLabel(snapshot.bytes)
+              + (snapshot.pluginVersion ? ' · v' + snapshot.pluginVersion : '')))
+        })
+        : [h('p', { className: 'ct-note', key: 'backup-empty' }, t('backupNoSnapshots'))]
+
+      return h('section', { className: 'ct-panel', key: 'backup', 'data-backup': true },
+        h('div', { className: 'ct-rules-head' },
+          h('h3', null, t('backupTitle')),
+          h('p', { className: 'ct-note', role: 'status' }, statusText)),
+        rootText ? h('p', { className: 'ct-note' }, rootText) : null,
+        scheduleText ? h('p', { className: 'ct-note' }, scheduleText) : null,
+        reportText ? h('p', { className: 'ct-note' }, reportText) : null,
+        h('label', { className: 'ct-field' },
+          h('span', null, t('backupPathLabel')),
+          h('input', {
+            className: 'ct-input',
+            type: 'text',
+            spellCheck: false,
+            value: pathDraft,
+            placeholder: backup ? backup.defaultPath : '',
+            disabled: busy,
+            onChange: function (event) { setPathDraft(event.target.value) },
+          })),
+        h('label', { className: 'ct-field' },
+          h('span', null, t('backupInterval')),
+          h('input', {
+            className: 'ct-input',
+            type: 'number',
+            min: String(limits.minIntervalHours),
+            max: String(limits.maxIntervalHours),
+            value: intervalDraft,
+            disabled: busy,
+            onChange: function (event) { setIntervalDraft(event.target.value) },
+          })),
+        h('label', { className: 'ct-field' },
+          h('span', null, t('backupKeep')),
+          h('input', {
+            className: 'ct-input',
+            type: 'number',
+            min: String(limits.minKeep),
+            max: String(limits.maxKeep),
+            value: keepDraft,
+            disabled: busy,
+            onChange: function (event) { setKeepDraft(event.target.value) },
+          })),
+        actionRow([
+          actionButton('backupToggle', enabled ? t('backupDisable') : t('backupEnable'), {
+            disabled: busy,
+            onClick: toggle,
+          }),
+          actionButton('backupSave', t('backupSave'), {
+            disabled: busy || !dirty,
+            title: dirty ? '' : t('backupClean'),
+            onClick: save,
+          }),
+          actionButton('backupRun', t('backupRun'), {
+            primary: true,
+            disabled: busy || running,
+            title: running ? t('backupRunning') : '',
+            onClick: runNow,
+          }),
+          actionButton('backupOpen', t('backupOpen'), {
+            disabled: busy || !backup || backup.openable === false,
+            title: backup && backup.openable === false ? t('backupOpenUnsupported') : '',
+            onClick: openFolder,
+          }),
+        ]),
+        h('h4', { className: 'ct-list-head' }, t('backupSnapshots')),
+        h('div', { className: 'ct-list', 'data-backup-list': true, key: 'backup-list' }, snapshotNodes),
+        h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, message))
+    }
+
     function Page(props) {
       const t = props.t
       const [state, setState] = React.useState(null)
@@ -6540,6 +6857,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         components: [componentsPanel],
         github: [ghAuthPanel],
         computer: [h(ComputerPage, { key: 'computer-page', t: t })],
+        backup: [h(BackupPage, { key: 'backup-page', t: t })],
       }
 
       return h('section', {
@@ -6617,6 +6935,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         control: {
           overlay: ControlOverlay,
           page: ComputerPage,
+        },
+        // Local backups: the panel page is reachable without a host renderer.
+        backup: {
+          page: BackupPage,
         },
         // The shared settings snapshot: the panel writes it, the dock subscribes.
         settings: {

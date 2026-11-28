@@ -503,7 +503,14 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'downloadRunning', 'downloadDone', 'downloadUnsupported',
       'stateMissing', 'statePartial', 'stateFailed', 'stateSystem',
       'repoSelectLabel', 'repoNone', 'repoTitle',
-      'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer',
+      'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup',
+      'backupTitle', 'backupEnabled', 'backupDisabled', 'backupEnable', 'backupDisable',
+      'backupInterval', 'backupKeep', 'backupPathLabel', 'backupPathDefault', 'backupRoot',
+      'backupLast', 'backupNext', 'backupNever', 'backupRunning', 'backupWorking',
+      'backupSave', 'backupRun', 'backupOpen', 'backupSaved', 'backupStarted', 'backupOpened',
+      'backupClean', 'backupLoadFailed', 'backupActionFailed', 'backupSnapshots',
+      'backupNoSnapshots', 'backupFiles', 'backupLive', 'backupErrors', 'backupReport',
+      'backupReportOk', 'backupReportFailed', 'backupRemoved', 'backupOpenUnsupported',
       'memoryTitle', 'memoryWorkspaceLabel', 'memoryNone', 'memoryDir', 'memoryEntries',
       'memoryIndex', 'memoryPromises', 'memoryRecent', 'memoryNoEntries', 'memoryOver',
       'memoryReload', 'memoryRebuild', 'memoryDream', 'memoryFailed', 'memoryLoadFailed',
@@ -1172,8 +1179,8 @@ test('a workspace with no rules file says so, and editing enables saving', () =>
 test('the workspace block stays on the rules page and says there is no workspace yet', () => {
   const nodes = renderSection('rules', { workspaceRules: workspaceRulesPayload([]) })
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  // Four pages, always: an empty registry is a state, not a missing page.
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer'])
+  // Eight pages, always: an empty registry is a state, not a missing page.
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
   const content = nodes.find((node) => String(node.props.className || '') === 'ct-content')
   assert.match(deepText(content), /workspaceRulesTitle/)
   assert.match(deepText(content), /workspaceNone/)
@@ -1205,8 +1212,8 @@ test('the panel is a shell: one navigation rail and one page at a time', () => {
   assert.equal(nav.type, 'nav')
   assert.equal(nav.props['aria-label'], 'navAria')
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer'])
-  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
+  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1, 'exactly one page is current')
   assert.equal(current[0].props['data-section'], 'components')
@@ -1298,6 +1305,129 @@ test('each page renders only its own cards', () => {
   assert.equal(renderSection('rules').filter((node) => node.type === 'input').length, 0)
 })
 
+/** One backing-up snapshot payload for the backup page. */
+function backupState(overrides) {
+  return {
+    enabled: true,
+    path: '',
+    root: 'D:/backups',
+    defaultPath: 'C:/Users/x/Documents/dsh-harness-backups',
+    intervalHours: 24,
+    keep: 7,
+    lastRunAt: '2026-11-29T02:00:00.000Z',
+    nextAt: '2026-11-30T02:00:00.000Z',
+    running: false,
+    lastReport: {
+      ok: true,
+      ranAt: '2026-11-29T02:00:00.000Z',
+      files: 5,
+      bytes: 2048,
+      removed: ['backup-20260101-000000'],
+      errors: [],
+      error: '',
+    },
+    openable: true,
+    limits: { minIntervalHours: 1, maxIntervalHours: 168, minKeep: 1, maxKeep: 30 },
+    ...(overrides || {}),
+  }
+}
+
+function backupPayload(backup) {
+  return {
+    ok: true,
+    backup,
+    snapshots: [{
+      name: 'backup-20261129-100000',
+      createdAt: '2026-11-29T02:00:00.000Z',
+      files: 5,
+      bytes: 2048,
+      live: 1,
+      errors: 0,
+      pluginVersion: '3.1.0',
+    }],
+  }
+}
+
+/** Render the backup page with one state per `useState` in call order. */
+function renderBackupPage(states) {
+  const { module } = loadClient()
+  const plugin = module.factory(() => fakeReact(states))
+  return collect(plugin.__test.backup.page({ t: (key) => key }))
+}
+
+test('the backup page shows values, paths and the last result, with every action visible', () => {
+  const payload = backupPayload(backupState())
+  const nodes = renderBackupPage([payload, true, '', '24', '7', '', false])
+  const buttons = nodes.filter((node) => node.type === 'button' && node.props['data-action'])
+  // All four actions stay rendered; nothing disappears just because it is disabled.
+  assert.deepEqual(buttons.map((node) => node.props['data-action']), [
+    'backupToggle', 'backupSave', 'backupRun', 'backupOpen',
+  ])
+  // No draft change yet: saving is disabled and says so in the only way the
+  // panel may explain itself (a title).
+  assert.equal(buttonOf(nodes, 'backupSave').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'backupSave').props.title, 'backupClean')
+  assert.equal(buttonOf(nodes, 'backupRun').props.disabled, false)
+  assert.equal(buttonOf(nodes, 'backupOpen').props.disabled, false)
+  const text = deepText({ props: { children: nodes } })
+  assert.match(text, /backupEnabled/)
+  assert.match(text, /D:\/backups/)
+  assert.match(text, /backupPathDefault/)
+  assert.match(text, /backupLast/)
+  assert.match(text, /backupNext/)
+  assert.match(text, /backupReport/)
+  assert.match(text, /backupReportOk/)
+  assert.match(text, /backupRemoved/)
+  // The snapshot row carries the name, the live flag and its size.
+  const row = nodes.find((node) => node.props['data-snapshot'] === 'backup-20261129-100000')
+  assert.ok(row, 'the snapshot list renders one row per snapshot')
+  assert.match(deepText(row), /backup-20261129-100000/)
+  assert.match(deepText(row), /backupLive/)
+  assert.match(deepText(row), /2 KB/)
+  // Three inputs only: directory, interval and keep; no teaching copy.
+  assert.equal(nodes.filter((node) => node.type === 'input').length, 3)
+  const input = nodes.find((node) => node.type === 'input' && node.props.placeholder === 'C:/Users/x/Documents/dsh-harness-backups')
+  assert.ok(input, 'the empty draft uses the default directory as its placeholder')
+  assert.equal(input.props.value, '')
+  const numbers = nodes.filter((node) => node.type === 'input' && node.props.type === 'number')
+  assert.deepEqual(numbers.map((node) => [node.props.min, node.props.max]), [['1', '168'], ['1', '30']])
+  assert.equal(text.includes('intro'), false)
+
+  // A changed draft enables saving; a running snapshot disables the run button
+  // and the reason is the running state, not a missing label.
+  const dirty = renderBackupPage([payload, true, 'D:/other', '24', '7', '', false])
+  assert.equal(buttonOf(dirty, 'backupSave').props.disabled, false)
+  assert.equal(buttonOf(dirty, 'backupSave').props.title, '')
+  const running = renderBackupPage([backupPayload(backupState({ running: true })), true, '', '24', '7', '', false])
+  assert.equal(buttonOf(running, 'backupRun').props.disabled, true)
+  assert.equal(buttonOf(running, 'backupRun').props.title, 'backupRunning')
+  assert.match(deepText({ props: { children: running } }), /backupRunning/)
+
+  // The folder button explains a platform that cannot open Explorer.
+  const unsupported = renderBackupPage([backupPayload(backupState({ openable: false })), true, '', '24', '7', '', false])
+  assert.equal(buttonOf(unsupported, 'backupOpen').props.disabled, true)
+  assert.equal(buttonOf(unsupported, 'backupOpen').props.title, 'backupOpenUnsupported')
+
+  // Before the payload arrives the page still renders, with the load state, the
+  // heading and the same buttons (nothing is conditionally hidden).
+  const loading = renderBackupPage([null, true, '', '24', '7', '', false])
+  assert.ok(loading.some((node) => node.type === 'h3' && deepText(node) === 'backupTitle'))
+  assert.match(deepText({ props: { children: loading } }), /loading/)
+  assert.deepEqual(loading.filter((node) => node.type === 'button' && node.props['data-action'])
+    .map((node) => node.props['data-action']), ['backupToggle', 'backupSave', 'backupRun', 'backupOpen'])
+  assert.match(source, /navBackup: '备份'/)
+  assert.match(source, /navBackup: 'Backups'/)
+})
+
+test('the backup page is wired into the shell as its own section', () => {
+  const nodes = renderSection('backup', { backup: backupPayload(backupState()) })
+  const content = nodes.find((node) => String(node.props.className || '') === 'ct-content')
+  assert.ok(content, 'the shell renders a content box')
+  assert.equal(content.props.key, 'backup')
+  const page = nodes.find((node) => node && typeof node.type === 'function' && node.props && node.props.key === 'backup-page')
+  assert.ok(page, 'the backup section renders the BackupPage component')
+})
+
 test('the local model row keeps its buttons and reports bytes, progress and state', () => {
   const model = {
     id: 'flux2-klein-4b',
@@ -1355,7 +1485,7 @@ test('the appearance page is gone: no rail entry and no palette controls', () =>
   // An old bookmark to the page falls back to the first page instead of a blank.
   const nodes = renderSection('appearance')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-swatch')), false)
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-segment')), false)
   assert.equal(buttonOf(nodes, 'appearanceArt'), null, 'the art switch went with the page')
@@ -1502,7 +1632,7 @@ test('the composer stats line moves into the vial', () => {
 test('a four-page rail keeps every page in the navigation', () => {
   const nodes = renderSection('components')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1)
   assert.equal(current[0].props['data-section'], 'components')

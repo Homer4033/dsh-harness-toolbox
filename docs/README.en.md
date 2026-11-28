@@ -12,10 +12,10 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.0.0-0f172a?style=flat-square" alt="Version 3.0.0" />
+  <img src="https://img.shields.io/badge/Version-3.1.0-0f172a?style=flat-square" alt="Version 3.1.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-297%20passing-16a34a?style=flat-square" alt="297 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="../NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -38,15 +38,16 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 - [Highlights](#highlights)
 - [Screens](#screens)
   - [1. The conversation: vial and the row above the input](#1-the-conversation-vial-and-the-row-above-the-input)
-  - [2. The panel: glass shell, six pages](#2-the-panel-glass-shell-six-pages)
+  - [2. The panel: glass shell, seven pages](#2-the-panel-glass-shell-seven-pages)
   - [3. A blank session: the local usage board](#3-a-blank-session-the-local-usage-board)
 - [Install](#install)
   - [Way one: from npm](#way-one-from-npm-recommended)
   - [Way two: from a local checkout](#way-two-from-a-local-checkout-developers)
   - [Upgrading and rolling back](#upgrading-and-rolling-back)
 - [Usage](#usage)
-  - [The six pages](#the-six-pages)
+  - [The seven pages](#the-seven-pages)
   - [Memory](#memory)
+  - [Local backups](#local-backups)
   - [Rules: global and per workspace](#rules-global-and-per-workspace)
   - [Theme art and the glow](#theme-art-and-the-glow)
   - [The models and components page](#the-models-and-components-page)
@@ -78,6 +79,7 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 - **Rules exist in exactly one place**: the global rules are `<DSH home>/AGENTS.md`; workspace rules are the `AGENTS.md` at each workspace root (the plugin owns only a managed block at its top, the rest of the file belongs to the workspace). Nothing is copied or cached, no agent tool can rewrite them — only a human, in the panel.
 - **Six components, one download root**: GitHub CLI, git, ffmpeg / ffprobe and Python can use a PATH copy or a managed download (resume, self-check, atomic swap, rollback on failure); ComfyUI and the official ComfyUI MCP are two source trees (GitHub archive, no PATH probing) downloaded and swapped the same way. The whole root can be migrated from the panel.
 - **One publishing entry point**: `github_push` runs a network probe → secret scan → a 60-second push → failure classification; the repository pill above the input decides where the current session publishes, and it is there in a blank session too.
+- **Snapshots live outside DSH**: the workspace registry, the session transcripts and the projection cache are the only copy DSH keeps, so they are copied to a manifest-carrying snapshot under `Documents` (not inside `.dsh`), rotated by count, and never uploaded. Restoring means closing DSH, copying the snapshot back and starting again.
 - **Light and well-behaved**: the panel uses official theme tokens only and never imports a host client package; managed binaries are prepended to this process's PATH, never to the system environment; the one ported UMD module is served from a same-origin route and loaded on demand.
 
 ---
@@ -96,13 +98,13 @@ The row right above the input card holds only a right-aligned tool cluster: the 
 
 That row also decides where `github_push` publishes: the repository selected in the pill is the target of this session.
 
-### 2. The panel: glass shell, six pages
+### 2. The panel: glass shell, seven pages
 
 <p align="center">
   <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local model in the same card list" />
 </p>
 
-The panel hangs off the sidebar row "compression tiers" and shows one page at a time, always in this order: **tiers / rules / models and components / GitHub**. Every page is always in the rail — an empty page still renders and says so inside its card (with no registered workspace, the rules page still shows that card and writes "no workspaces yet").
+The panel hangs off the sidebar row "compression tiers" and shows one page at a time, always in this order: **tiers / memory / rules / models and components / GitHub / computer / backups**. Every page is always in the rail — an empty page still renders and says so inside its card (with no registered workspace, the rules page still shows that card and writes "no workspaces yet").
 
 ### 3. A blank session: the local usage board
 
@@ -120,7 +122,7 @@ Requires **Node.js ≥ 24.9** and a DSH runtime between **`0.2.2-rc.3` (inclusiv
 
 ### Way one: from npm (recommended)
 
-1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.0.0`);
+1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.1.0`);
 2. after it installs, open a new session — a **compression tiers** panel shows up in the sidebar;
 3. the first page is the five tier buttons; pick one.
 
@@ -157,6 +159,7 @@ Installed as a local link, the host packages (`@deepseek-ai/dsh-home-paths`, `@d
 - **2.7.5 → 2.7.6**: the board only appears in a session the host itself flags as blank. Blankness used to be inferred from a missing reading, so switching sessions could flash the card (and push the host block down) before the new projection arrived; it now reads `session.blank`, and a session with history always draws just the row above the input.
 - **2.7.6 → 2.7.7**: docs and screenshots only. The README becomes one page with three images (conversation / panel / usage board) and gains this English edition; the plugin detail pages are rewritten as "table of contents + prose" instead of a single image; every screenshot is reshot from the 2.7.6 interface by the offline stage, so the pixel companions removed in 2.5.0 and the retired palettes and pages no longer appear. Code, routes, settings and downloaded files are all untouched.
 - **2.8.2**: the appearance page is gone. The skin now follows DSH's own dark / light switch with one pair (深空黑曜 / 白昼冷晶), and "follow the host", the motion tiers and the optics switch are removed with it; the silver rim on the composer card is removed on request too. An old `appearance` block is dropped on read and never written back — no configuration change needed.
+- **3.1.0**: a new **Backups** page and `src/backup.js` copy `storages/workspace.json`, `sessions/**/session.v4.jsonl*`, the session projection cache, the global `AGENTS.md` and this plugin's `settings.json` to a directory **outside the DSH home** (default `%USERPROFILE%\Documents\dsh-harness-backups`). Every snapshot carries a `manifest.json` and the newest seven are kept; directory, interval (1–168 hours) and keep count are editable, the actions are save / back up now / open the directory. Credentials, profiles and browser data are never included. See [BACKUP.md](BACKUP.md).
 - **License**: since 2.0.0 the whole package is **GPL-3.0-only** (it ports upstream GPL code); `1.10.3` and older are still MIT.
 - **Uninstalling**: remove it from the plugin page. Managed component directories stay where they are; delete the directory to clean up completely.
 
@@ -166,7 +169,7 @@ A successful install is whatever the plugin page's `application` result and the 
 
 ## Usage
 
-### The six pages
+### The seven pages
 
 | Page | What it does | Single source of truth |
 | :--- | :--- | :--- |
@@ -175,6 +178,8 @@ A successful install is whatever the plugin page's `application` result and the 
 | **Rules** | the global rules edited as one file; the lower card edits the selected workspace's supplement (prepended to its `AGENTS.md`) | `<DSH home>/AGENTS.md`, `<DSH home>/storages/workspace.json` + each workspace's `AGENTS.md` |
 | **Models and components** | status, download, re-check and the shared download root of six components, plus one local model | `COMPONENTS` in `src/components.js`, `MODELS` in `src/models.js` |
 | **GitHub** | account, token scopes, device-code login, network probe | `gh`'s own storage (the plugin never reads credentials) |
+| **Computer** | desktop-worker and web-test state, the control lease, the stop key and the recent audit tail | `src/control.js` (lease and stop file) |
+| **Backups** | local snapshots of the workspace registry and session logs: directory, interval, keep, last result | `src/backup.js`, `backup` in `settings.json` |
 
 Every action button is always rendered: when a condition is not met it is disabled with the reason in its `title` instead of disappearing. Below 720px of panel width the rail becomes a wrapping horizontal bar.
 
@@ -192,6 +197,24 @@ Four tools read and write it, and `memory_write` only stores what a later sessio
 
 The panel only does three things: pick a workspace, show the health (entries, promises, index lines/bytes, drift, quarantine) and trigger "Re-check / Rebuild index / Consolidate". Entries themselves are written only by the tools; the panel never invents one. The route is `GET/POST /compression-tiers/api/memory`.
 **Nightly dreaming (2.10.0)**: the bottom of the same card holds the schedule — enable / disable, interval hours (1–168, default 24), last and next run, and three always-rendered actions: save the schedule, run a pass now and cancel the remaining projects. The schedule lives in `settings.json` under `memory.dream`; once enabled the host half checks every five minutes (the first check runs 10 seconds after activation so it cannot compete with the engine reconciler), and one pass runs `dream(apply) + reconcile` over **every registered workspace** in turn. A broken project fails alone; cancel stops the remaining projects only — the pass hands the event loop back between projects (2.10.1), which is what makes that button actually reachable, and the project already being consolidated still finishes. While the request is pending the button is disabled with a `title`, and `cancel` on an idle host answers 200 with `applied: false` instead of a 409. Each pass writes back `lastRunAt` plus a **bounded report** (≤50 workspaces, ≤8 KB: merged / retired / conflicts / over-budget index / foreign index / evidence drift / overdue promises). The route is `GET/POST /compression-tiers/api/memory/dream` (`save` / `run` / `cancel`); the matching tool mode is `memory_dream` with `all: true`.
+
+### Local backups
+
+Every workspace and session exists in exactly one place, `<DSH home>`, so deleting that directory deletes the data. Since 3.1.0 the **Backups** page copies the handful of files a restore actually needs to a directory outside it (default `%USERPROFILE%\Documents\dsh-harness-backups`):
+
+| Content | Path (relative to `<DSH home>`) | When missing |
+| :--- | :--- | :--- |
+| workspace registry | `storages/workspace.json` | a run with no sessions at all reports "nothing to back up" |
+| session transcripts | `sessions/<workspace>/<session>/session.v4.jsonl[.zstd]` (symbolic links skipped) | — |
+| session projection cache | `storages/session_projcache/sessions/*.json` | — |
+| global rules | `AGENTS.md` | counted as skipped |
+| plugin settings | `compression-tiers/settings.json` | counted as skipped |
+
+Each run writes one `backup-YYYYMMDD-HHmmss/` directory (staged as `.staging-*` and renamed whole, so a reader never sees half a snapshot). Its `manifest.json` records the source home, the plugin version, file and byte counts and each file's `sha256` / `mtime` / `live` flag. A session that is still growing while it is copied is retried twice and flagged `live: true` instead of failing the run. The newest **7** snapshots are kept by default (1–30 configurable); rotation only deletes directories whose name matches and whose manifest validates — everything else in the backup root is left alone. Nothing is compressed, uploaded or sent to a model.
+
+The page only shows values, paths and results: the effective directory, last / next run, the last result (ok / failed, files, size, pruned count, error count), the snapshot list, three inputs (directory / interval / keep) and four always-rendered buttons (enable·disable / save / back up now / open the directory). The schedule lives in `settings.json` under `backup`; once enabled the host checks every five minutes (the first check 10 seconds after activation). A manual run and the scheduler share one lock, so only one snapshot runs at a time. The directory must be an absolute path outside the DSH home: a value inside it is rejected with 400 by the route and falls back to the default on read.
+
+**Not backed up**: `.credentials.yaml`, `profiles/`, Chrome or any browser data, and the code or files inside a workspace. Restore steps, the manifest format and the limits are in [BACKUP.md](BACKUP.md).
 
 ### Palettes: 深空黑曜 in the dark, 白昼冷晶 in the light
 
@@ -335,10 +358,10 @@ The six managed components live under one configurable root. The first four are 
 <details>
 <summary><strong>Halves, vial physics, thresholds, palette plumbing and safety boundaries</strong></summary>
 
-**Version `3.0.0`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
+**Version `3.1.0`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
 
 - **Two halves, Host and Client**: `index.js` registers the ten tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
-- **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.0.0` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
+- **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.1.0` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
 - **The vial is physical**: `vial-core.js` exports `createWaterVialPhysics` and `mountPhysicalWaterVial`, running a 24-node shallow-water simulation with damping and surface tension on a 96×220 canvas; the host drives RAF and `step(dt)` and stops redrawing when `isSettled()` is true. The fill ratio and the threshold tick are computed by the panel from the official formula — the physics layer knows nothing about tokens.
 - **Numbers come from official projections**: occupancy and window from `useProjection('contextPressure')`, the three-part split from `useProjection('contextBreakdown')`. With no reading at all (before the first message of a new session) the vial is not rendered — the host does not paint its own `ContextMeter` then either, so there is no dead grey "—". The popover environment (port, theme, `reducedMotion`) is passed in by the client; the ported module reads no host globals.
 - **Repainting has two legs**: the plugin's own panel, dock and popovers use the tokens declared on `.ct-skin[data-palette='…']` (so the host UI is unaffected and the plugin still has a skin when the theme service is missing); the whole DSH interface is repainted by layering `ctx.theme.overrideTokens('compression-tiers', tokens)`, which the host writes as inline CSS variables on `<body>`. Every token must be a `{ light, dark }` pair (the service deliberately rejects bare strings) and both modes must be complete — that is exactly how the skin follows DSH's light/dark: the host picks which half to use.
@@ -346,12 +369,13 @@ The six managed components live under one configurable root. The first four are 
 - **The skin never flips the user's theme**: 2.0.0 used to set the host appearance preference to dark when a dark palette was picked; 2.2.0 removed that write, because each palette carries both modes and follows the official theme instead.
 - **The art layer only speaks semantic attributes**: `applyOptics()` writes `data-ct-palette` / `data-ct-art` on `<body>`, every art rule in the stylesheet starts with `body[data-ct-art='on']`, and the selectors use only DSH's own `[data-conversation-region]`, `[data-conversation-scroll]`, `[data-message-bubble]`, `[data-composer-card]`, plus the conversation's `hr` and `blockquote`. No match, no effect; no hashed class names.
 - **The slider hangs off the official row and writes through the official path**: the client injects `modelDirectories`, reads `groups[].models[].reasoning.efforts` from `store.getSnapshot()`, writes with `directory.select({ provider, model, reasoningEffort })` and follows the official row through `store.subscribe()`. The DOM bridge uses semantic attributes only and identifies the row by its label rather than its position (with exactly two rows in the root pane the official layout is the fallback; with more rows and no label match it injects nothing). The directory is re-resolved on demand — `directoryFor()` throws before the session scope is ready, so it retries with 60 / 240 / 540 / 960 / 1500 / 3000ms backoff — and a replaced instance means dropping the old subscription and subscribing again. A rejected write prints the reason under the rail and returns the knob to the level the host confirms; it never fakes success.
-- **State lives in one file**: `<DSH home>/compression-tiers/settings.json`, always written as "temp file + rename"; a hand-broken JSON falls back to defaults instead of crashing. `appearance` is normalised on both read and write, so an unknown palette or motion falls back to the default rather than erroring.
+- **State lives in one file**: `<DSH home>/compression-tiers/settings.json`, always written as "temp file + rename"; a hand-broken JSON falls back to defaults instead of crashing. `appearance` is normalised on both read and write, so an unknown palette or motion falls back to the default rather than erroring. The `backup` block carries the enabled flag, the directory, the interval, the keep count and the last bounded report; a directory inside `<DSH home>` is dropped on read.
+- **Snapshots are copied, not moved**: `src/backup.js` lists the registry, the transcripts and the projection cache, copies them into a staging directory, hashes what it wrote and renames the directory into place once the manifest is complete. A live transcript that changes during the copy is retried (up to three attempts) and marked `live`; rotation only removes manifest-valid snapshots past the keep count.
 - **Rule writes**: BOM stripped, CRLF to LF, a single trailing newline kept, a 100,000-character limit (413 with no write beyond it); the system prompt carries only the newest 2,000-character summary and never the whole file, and the summary is never written back.
 - **Local usage is read-only**: `<DSH home>/storages/session_projcache/sessions/*.json` is written by the host; the plugin only reads it, never writes it, never copies it.
 - **Managed installs**: download → `.staging` → self-check → `moveIntoPlace()` atomic swap → rollback on failure. A finished archive is reused on the next attempt instead of being downloaded twice — but **only a complete download becomes an archive** (a body shorter than `content-length` is a retryable resume), and an archive that does not yield the expected binary, or whose staged build fails its self-check, is deleted first so the next attempt downloads fresh instead of unpacking the same broken file again.
 - **Publishing boundary**: a session's bound repository only changes `github_push`'s target — no clone, no branch switch, no change to the session's working directory; bindings are normalised to `owner/name`, invalid values are dropped, at most 200 are kept.
-- **Tests**: `npm test` runs 325 `node:test` cases covering the tiers and the formula, routes, engine sync, the global rules and the workspace managed block (create / replace / keep the body / read only the block / a whole-line marker returns 400), `gh` / components / the download root (short reads, the 60-second stall, the PowerShell fallback, a failed copy that leaves the second half retryable), source-tree components (`any` assets, stripping GitHub's wrapper directory, marker-file detection, no PATH entry, one row shape, dock ordering), the component and model lists (one card, two lists, two trailing buttons, no `ct-component`), the local model (pinned file list and total bytes, endpoint order and fallback, `DSH_HF_ENDPOINT`, three states, `.part` resume, 409 while downloading, 404 for an unknown id), **the local usage heatmap** (four token buckets and invalid ones, broken JSON / no usage row / missing directory, 26-week Monday alignment and future days, several sessions on one day, monotone intensity up to 5, local-day bucketing, the three windows, 182 cells for a blank session, yielding to a reading, no board without data, the 16px gap above the composer, the seat shift only while the switch is present, and **blankness read only from the host's `session.blank`**), the publishing flow, the ported UMD loading and attribution (the whitelist is `vial-core.js` alone), the single skin pair's token sets / an old `appearance` block dropped on read / one skin layer, the slider (level mapping, rail geometry, semantic anchors, directory backoff and rebuild, writes and rollback), renderer fallback, the settings snapshot push, the `::before` glow and `--ct-glow-height`, hiding the host's context ring, the manifest and the locale; CI runs the same suite on Windows and Linux.
+- **Tests**: `npm test` runs 343 `node:test` cases covering the tiers and the formula, routes, engine sync, the global rules and the workspace managed block (create / replace / keep the body / read only the block / a whole-line marker returns 400), `gh` / components / the download root (short reads, the 60-second stall, the PowerShell fallback, a failed copy that leaves the second half retryable), **local backups** (source discovery and symlink skipping, manifest counts and hashes, `live` retry, keep-N rotation and foreign directories, missing home / in-home target, report bounding), source-tree components (`any` assets, stripping GitHub's wrapper directory, marker-file detection, no PATH entry, one row shape, dock ordering), the component and model lists (one card, two lists, two trailing buttons, no `ct-component`), the local model (pinned file list and total bytes, endpoint order and fallback, `DSH_HF_ENDPOINT`, three states, `.part` resume, 409 while downloading, 404 for an unknown id), **the local usage heatmap** (four token buckets and invalid ones, broken JSON / no usage row / missing directory, 26-week Monday alignment and future days, several sessions on one day, monotone intensity up to 5, local-day bucketing, the three windows, 182 cells for a blank session, yielding to a reading, no board without data, the 16px gap above the composer, the seat shift only while the switch is present, and **blankness read only from the host's `session.blank`**), the publishing flow, the ported UMD loading and attribution (the whitelist is `vial-core.js` alone), the single skin pair's token sets / an old `appearance` block dropped on read / one skin layer, the slider (level mapping, rail geometry, semantic anchors, directory backoff and rebuild, writes and rollback), renderer fallback, the settings snapshot push, the `::before` glow and `--ct-glow-height`, hiding the host's context ring, the manifest and the locale; CI runs the same suite on Windows and Linux.
 
 </details>
 
@@ -369,6 +393,8 @@ The six managed components live under one configurable root. The first four are 
 - **Art is decoupled from the palette**: since 2.4.2 "follow the host" also draws the art layer with host tokens instead of turning it off; the optics switch stays visible and clickable, and turning it off only removes the art, leaving the palette tokens applied.
 - **Screenshots and rendering**: the three images in the README and the detail pages come from the offline stage (same-origin static preview plus headless Chrome running this repository's `client.js`). **The final look in a real DSH window still needs a page refresh to confirm**; the reasoning slider has no image of its own — its mounting, drag writes, official-row sync and rejected-write rollback are covered by unit tests.
 - **Repository UI**: there is no repository list and no push button. Multiple repositories are the agent's job in each session via `github_push`; the pill only picks the current session's target.
+- **Backups are local snapshots, not sync**: they are written to this machine (by default under `Documents`), never compressed, uploaded or model-processed, and they cover only the registry, the transcripts, the projection cache, the global rules and this plugin's settings — **not** credentials, profiles, Chrome or workspace files. A transcript is copied while a session may still be appending, so a restore made after DSH is closed is the reliable one.
+- **Restore with DSH closed**: copy `storages/`, `sessions/`, `AGENTS.md` and `compression-tiers/settings.json` from the snapshot back into `<DSH home>`, then start DSH. Overwriting session files while DSH runs loses whatever the current session appended. Steps are in [BACKUP.md](BACKUP.md).
 
 ---
 
@@ -413,7 +439,7 @@ npm test               # node:test: tiers, routes, state, engine sync, rules, Gi
 npm run check:secrets  # repository secret scan (shared by CI and local runs)
 ```
 
-Docs: this file and the Chinese original ([`../README.md`](../README.md)) are for users; the plugin detail pages are [DETAIL.md](DETAIL.md) / [DETAIL.zh.md](DETAIL.zh.md). Per-release notes live in [CHANGELOG.md](CHANGELOG.md), older ones are archived in [HISTORY.md](HISTORY.md), and the panel / popover implementation spec is [UI.md](UI.md). The screenshots are generated by `scripts/stage/render.mjs` + `scripts/stage/shoot.mjs` (not part of the package).
+Docs: this file and the Chinese original ([`../README.md`](../README.md)) are for users; the plugin detail pages are [DETAIL.md](DETAIL.md) / [DETAIL.zh.md](DETAIL.zh.md). Per-release notes live in [CHANGELOG.md](CHANGELOG.md), older ones are archived in [HISTORY.md](HISTORY.md), the backup contents and restore steps are in [BACKUP.md](BACKUP.md), and the panel / popover implementation spec is [UI.md](UI.md). The screenshots are generated by `scripts/stage/render.mjs` + `scripts/stage/shoot.mjs` (not part of the package).
 
 ```text
 dsh-harness-toolbox/
@@ -421,8 +447,8 @@ dsh-harness-toolbox/
 ├── LICENSE / NOTICE              # the full GPL-3.0 text + derivative attribution and changes
 ├── THIRD_PARTY_NOTICES.md        # full notices for upstream and the MIT projects it absorbed
 ├── icon.svg                      # the panel icon
-├── index.js                      # host half: ten tools, system prompt, panel routes, reconciler, vendor route
-├── client.js                     # client half: sidebar panel (six pages), composer dock, vial, usage heatmap, self-drawn popovers
+├── index.js                      # host half: ten tools, system prompt, panel routes, backup scheduler, reconciler, vendor route
+├── client.js                     # client half: sidebar panel (seven pages), composer dock, vial, usage heatmap, self-drawn popovers
 ├── vendor/obsidian-prism/        # the ported UMD module (vial-core.js)
 ├── src/
 │   ├── levels.js                 # the five tiers and the threshold formula (single source)
@@ -440,6 +466,7 @@ dsh-harness-toolbox/
 │   ├── component-rows.js         # the single row shape the panel renders
 │   ├── models.js                 # the local model: pinned file list, state, per-file resumable download
 │   ├── usage-heatmap.js          # local usage heatmap: session cache, local-day buckets, five steps
+│   ├── backup.js                 # local snapshots: sources, copy and manifest, rotation, due time
 │   ├── tools-path.js             # the download root and its migration
 │   ├── swap.js                   # install-tree replacement (rename retries, copy fallback)
 │   ├── publish.js                # network probe, push, secret scan, repository creation
@@ -449,6 +476,7 @@ dsh-harness-toolbox/
 │   ├── UI.md                     # the panel and popover spec (surface layers, grid, motion, checklist)
 │   ├── CHANGELOG.md / HISTORY.md # per-release notes and the archive
 │   ├── DETAIL.md / DETAIL.zh.md  # plugin detail pages (English / Chinese, contents + prose)
+│   ├── BACKUP.md                 # what a backup contains, restore steps and limits
 │   └── screenshots/              # the three screenshots used by the README and the detail pages
 ├── locale/                       # zh / en metadata and descriptions
 ├── scripts/check-secrets.mjs     # the secret-scan entry point
