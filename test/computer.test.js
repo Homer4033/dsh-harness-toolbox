@@ -530,6 +530,8 @@ test('the native helpers cover every screen and keep a hook fallback', () => {
   assert.match(hotkey, /CallNextHookEx/)
   assert.match(hotkey, /mode = \$used/)
   assert.match(hotkey, /'hook'/)
+  // The stop file's parent may not exist yet on the very first press.
+  assert.match(hotkey, /Directory\.CreateDirectory/)
   const source = readFileSync(new URL('../src/computer.js', import.meta.url), 'utf8')
   assert.match(source, /windows-overlay\.ps1/)
   assert.match(source, /ensureTakeover/)

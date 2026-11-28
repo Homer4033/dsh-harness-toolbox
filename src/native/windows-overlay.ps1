@@ -204,9 +204,9 @@ $window.Add_SourceInitialized({
       $top = ($bounds.Y - $script:vy) / $scale
       $width = $bounds.Width / $scale
       $height = $bounds.Height / $scale
-      Add-GlowLayer $left $top $width $height 46.0 30.0 0.10 $false
-      Add-GlowLayer $left $top $width $height 22.0 22.0 0.26 $true
-      Add-GlowLayer $left $top $width $height 3.0 14.0 0.92 $false
+      Add-GlowLayer $left $top $width $height 52.0 30.0 0.14 $false
+      Add-GlowLayer $left $top $width $height 24.0 22.0 0.34 $true
+      Add-GlowLayer $left $top $width $height 3.0 14.0 0.95 $false
     }
 
     # Keep the badge on the primary screen: centred over the whole virtual

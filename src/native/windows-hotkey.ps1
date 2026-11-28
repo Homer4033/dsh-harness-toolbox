@@ -101,6 +101,8 @@ public static class WcuHotkey
         try
         {
             long ms = (long)(DateTimeOffset.UtcNow - new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero)).TotalMilliseconds;
+            string dir = Path.GetDirectoryName(StopFile);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(StopFile, "{\"at\":" + ms + ",\"reason\":" + Quote(Reason) + "}");
         }
         catch { }
