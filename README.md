@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.3.0-0f172a?style=flat-square" alt="Version 3.3.0" />
+  <img src="https://img.shields.io/badge/Version-3.3.1-0f172a?style=flat-square" alt="Version 3.3.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
@@ -38,7 +38,7 @@
 - [亮点](#亮点)
 - [界面预览](#界面预览)
   - [1. 对话：上下文试管与输入框上方那一行](#1-对话上下文试管与输入框上方那一行)
-  - [2. 面板：玻璃外壳 + 八个分页](#2-面板玻璃外壳-八个分页)
+  - [2. 面板：玻璃外壳 + 八个分页](#2-面板玻璃外壳--八个分页)
   - [3. 空白会话：本机用量看板](#3-空白会话本机用量看板)
 - [快速安装指南](#快速安装指南)
   - [方式一：从 npm 安装](#方式一从-npm-安装推荐)
@@ -62,7 +62,7 @@
 - [技术细节](#技术细节)
 - [兼容性与限制](#兼容性与限制)
 - [开源协议、二次开发与致谢](#开源协议二次开发与致谢)
-  - [二次开发与分发协议](#1-二次开发与分发协议-gpl-30-only-notice)
+  - [二次开发与分发协议](#1-二次开发与分发协议-gpl-30-only--notice)
   - [上游项目与致谢](#2-上游项目与致谢-upstream-credits)
   - [社区](#3-社区)
 - [开发](#开发)
@@ -160,6 +160,8 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.3.1**：只动契约与仓库工具，不改运行时代码。`AGENTS.md` 从 86,341 字节拆到 23,998 字节（32,768 字节硬预算内）：事实来源、28 条约束全文、验证要求、文档索引分别迁到 [docs/FACTS.md](docs/FACTS.md) / [docs/CONSTRAINTS.md](docs/CONSTRAINTS.md) / [docs/VERIFY.md](docs/VERIFY.md) / [docs/INDEX.md](docs/INDEX.md)，顶层只留目录、范围、一条一句的事实来源与约束、验证入口与分页指针。新增契约门禁 `npm run check:instructions`（`scripts/instructions.mjs` + CLI + `test/instructions.test.js`，`npm test` 与 CI 都跑）：字节与行数预算、目录与标题一一对应、全文相对链接与锚点、分页指针、`docs/INDEX.md` 登记；顺带修掉 `docs/HISTORY.md` 8 处重复前缀与 README 三个 GitHub 锚点。详见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+
 - **3.3.0**：新增「回收站」分页与 `src/session-purge.js`——DSH 只能归档会话、不能删除，本插件补上删除：先移进回收站（只 rename 目录、可恢复），真正删除发生在下次启动 DSH 时或手动清空；删工作区成员名单、投影缓存、会话目录、spill 溢出，不删附件字节与搜索索引。活着的会话先停工作、驱逐内存条目再动文件；孤儿会话（父会话已不在）单独一段列出。**没有智能体工具**，只有人点面板才会删。详见 [docs/SESSION-PURGE.md](docs/SESSION-PURGE.md)。
 - **3.2.0**：两条实时操作面按调研结论补齐正确性与能力——`web_test` 的 `click` / `hover` / `drag` 先做命中测试（被遮挡、屏外、隐藏或 `pointer-events: none` 一律失败并写清原因与下一步，`force: true` 只留给透明转发层），`fill` / `type` 校验目标类型并改用原生 value setter，新增 `hover` / `drag` / `select_option` / `scroll` / `back` / `forward` / `reload` 与 `withSnapshot`，每个会话各自一页（默认 4 页、最久未用淘汰），console / network 缓冲跟着会话走；`computer_use` 的窗口列表带进程名，密码管理器与 Windows 凭据 / UAC / 锁定屏 / 安全中心一律拒绝，新增 `move` / `drag` / `window`（最小化 / 最大化 / 还原 / 关闭），截图会识别近全黑帧并改用屏幕捕获、仍为空就报失败，快照对屏外与无框节点不再探测 UIA 模式，`Rect.Empty` 也不会再让快照崩掉。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
 - **3.1.0**：新增「备份」分页与 `src/backup.js`——按计划把 `storages/workspace.json`、`sessions/**/session.v4.jsonl*`、会话投影缓存、全局 `AGENTS.md` 与插件 `settings.json` 复制到 **DSH home 之外**（默认 `%USERPROFILE%\Documents\dsh-harness-backups`），每份快照带 `manifest.json`、默认保留 7 份；目录、间隔（1–168 小时）与保留份数可在面板改，动作只有「立即备份 / 打开备份目录 / 保存设置」。不备份凭据、profile 与浏览器数据。详见 [docs/BACKUP.md](docs/BACKUP.md)。
@@ -382,7 +384,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 的「回收站」页补上�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.3.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.3.1`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
 - **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.3.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。

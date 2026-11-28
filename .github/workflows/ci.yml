@@ -21,6 +21,9 @@ jobs:
           node-version: 24
       - name: Test
         run: npm test
+      - name: Instruction contract
+        run: node scripts/check-instructions.mjs
+        if: always()
       - name: Secret scan
         run: node scripts/check-secrets.mjs
         if: always()

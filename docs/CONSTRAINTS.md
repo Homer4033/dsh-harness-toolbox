@@ -1,0 +1,158 @@
+# 工程约束详解
+
+> 本页是 [AGENTS.md](../AGENTS.md)「工程约束」的分页全文，与顶层契约同等效力；两者冲突时以 [AGENTS.md](../AGENTS.md) 为准。
+
+## 目录
+
+- [第 1 条](#第-1-条)
+- [第 2 条](#第-2-条)
+- [第 3 条](#第-3-条)
+- [第 4 条](#第-4-条)
+- [第 5 条](#第-5-条)
+- [第 6 条](#第-6-条)
+- [第 7 条](#第-7-条)
+- [第 8 条](#第-8-条)
+- [第 9 条](#第-9-条)
+- [第 10 条](#第-10-条)
+- [第 11 条](#第-11-条)
+- [第 12 条](#第-12-条)
+- [第 13 条](#第-13-条)
+- [第 14 条](#第-14-条)
+- [第 15 条](#第-15-条)
+- [第 16 条](#第-16-条)
+- [第 17 条](#第-17-条)
+- [第 18 条](#第-18-条)
+- [第 19 条](#第-19-条)
+- [第 20 条](#第-20-条)
+- [第 21 条](#第-21-条)
+- [第 22 条](#第-22-条)
+- [第 23 条](#第-23-条)
+- [第 24 条](#第-24-条)
+- [第 25 条](#第-25-条)
+- [第 26 条](#第-26-条)
+- [第 27 条](#第-27-条)
+- [第 28 条](#第-28-条)
+
+### 第 1 条
+
+不手工改已安装 profile 的 `package.json` / `cordis.patch.yml`；安装与启用通过 `plugin_manager`。把 `link:` 本地链接换成 registry / git 安装时，必须先让插件页移除该条目（它会清掉 `node_modules` 里的 Junction）；pnpm 不能用 rename 覆盖 Junction，会报 `ERR_PNPM_EPERM` 并把 profile 清单里的条目一起弄丢。删 Junction 只能用 `cmd /c rmdir <link>`，禁止递归删除。
+
+### 第 2 条
+
+新增运行时文件必须同时更新 `package.json` 的 `files` 与 `exports`；locale、图标、详情文档保持在包内。
+
+### 第 3 条
+
+不引入 Harness Client 包作为模块；面板只用主题 token 与自有控件。
+
+### 第 4 条
+
+状态写入必须原子（临时文件 + rename）；手改坏的 JSON 回落到默认值，不得让插件崩溃。
+
+### 第 5 条
+
+预设结构访问保持防御式：拿不到结构时放弃更新，保留官方默认。
+
+### 第 6 条
+
+插件不写 `$DSH_HOME/cordis.patch.yml`，不改宿主平面上的 `compaction-basic` 行。
+
+### 第 7 条
+
+文档内容冲突时优先级：AGENTS.md > README.md > locale 文案。
+
+### 第 8 条
+
+全局规则面板只写 `<DSH home>/AGENTS.md`；工作区规则面板只写注册表里那个工作区根目录的 `AGENTS.md`（见第 21 条），不得读写未注册目录。工作区那份**只动开头受管块**：保存是「读全文 → 剥旧块 → 新块前置 → 写回」，块下面原有的正文逐字保留，面板也不显示它。两处写入都必须原子、去 BOM、CRLF 归一为 LF、保留单个结尾换行，超过 100,000 字符返回 413 而不是截断；**读侧也归一**（`readRules` / `readWorkspaceRules` 去 BOM、CRLF→LF），否则 textarea 拿回 LF、比较时把 CRLF 文件一打开就判成「已修改」。
+
+### 第 9 条
+
+系统提示只带规则的最新 2,000 字符摘要，不得整份注入或把摘要写回文件。
+
+### 第 10 条
+
+GitHub CLI 下载固定 `GH_VERSION` 与官方 release URL；解压后必须先跑 `--version` 探测暂存副本再原子替换，失败回滚旧二进制；只把托管 `bin` 目录插到本进程 PATH 最前，不改系统环境变量。**下载完整性**：body 比 `content-length` / `content-range` 报的总长短时按可重试错误处理（断点续传从磁盘字节继续），**body 停住超过 `DOWNLOAD_IDLE_TIMEOUT_MS`（60 秒）没有新字节也按掉线处理**（半开连接上 `fetch` 不会自己报错，没有这道闸门，16 GB 的模型下载会永远显示「下载中」），只有完整文件才改名成归档；归档解压失败、里面找不到目标二进制、或暂存自检失败时先删归档再抛错，下一次重新下载，不得反复解压同一个坏文件。**解压兜底**：zip 先走 `tar -xf`，Windows 上失败再用 PowerShell——`-Command` 后面的参数**不会**进 `$args`，必须写成 `& { param($a, $b) Expand-Archive -LiteralPath $a -DestinationPath $b -Force }` 再跟两个路径（脚本参数可注入，供用例断言），两次都失败时两边的 stderr 一起报。
+
+### 第 11 条
+
+登录只驱动 `gh auth login --web` 的设备码流程，不读取、不复制、不代存 `gh` 凭据；取消时结束子进程并丢弃会话状态。
+
+### 第 12 条
+
+ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压后必须先对暂存的两个二进制各跑一次 `-version`，再原子替换 `bin` 目录、失败回滚旧版本；只把托管 `bin` 目录插到本进程 PATH 最前，不写系统环境变量。托管源只有 Windows，其它平台只做 PATH 检测。归档复用与失效规则同第 10 条；备份目录的清理失败（Windows 占用）只留一个陈旧备份，**不得**因此回滚已经自检通过的安装。
+
+### 第 13 条
+
+会话发布仓库只允许改 `github_push` 的推送目标：不得因此克隆仓库、切换分支或改动会话工作区；绑定归一化必须是 `owner/name`，非法值丢弃，最多保留 200 条。
+
+### 第 14 条
+
+会话发布仓库胶囊注册在官方 `conversation.input.dock`（id `compression-repo`，order -1000）：这是输入框正上方的 full-width 槽，空会话也渲染（新会话的 `titleCluster` 被 `hideChrome` 隐藏，标题旁的动作不出现，1.6.2–1.8.x 的旧做法因此在新会话里无入口）。不得改标题、工作区选择器或其它官方 slot 的注册；不要把胶囊挂回 `conversation.session.header.actions`，也不要再 portal 到 `[data-conversation-tabs]`。胶囊在 dock 行内右对齐，且右缘必须落在**宿主原生任务栏的右缘**上——官方 `.composerStack` 是整宽列、输入卡自己按 `--dsh-composer-card-max-width` 居中，而宿主的行（智能体任务栏 `todo`、目标条、队列）在卡宽基础上**每边再内缩 `--dsh-composer-dock-inset`**（宿主自己的规则是 `width: calc(100% - 2 × clearance - 4 × inset)`、`max-width: calc(card-max - 4 × inset)`）；所以这一行必须照抄这个盒子：`width: calc(100% - var(--dsh-composer-side-clearance) * 2 - var(--dsh-composer-dock-inset) * 4)` + `max-width: calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) * 4)` + `margin: 0 auto`（2.6.5 起按这个盒子收窄；1.9.x 的整宽行会让胶囊停在输入卡右侧很远），不得用负 margin 贴边。**表面色也跟宿主 dock 行一致**：试管触发器 `.ct-vial` 用 `background: var(--dsw-specific-menu)`（宿主的 `TodoPanel` 就画这个 token），不要用 `--dsw-alias-bg-layer-2`——那比任务栏和输入卡都暗一档。菜单用 `createPortal` 挂 body、`position: fixed`，默认**上拉**：按 `bottom` 定位（`bottom = viewportHeight - rect.top + gap`），`max-height` 取胶囊上方空间；上方不足 200px 且小于下方时才翻转成向下（`data-side='down'`）。菜单顶部有标题行，`不使用仓库` 与仓库列表之间有分隔线；键盘支持 ↑ / ↓ / Home / End / Enter / Esc。2.0.0 起这一行只有右对齐的工具区 `.ct-dock-tools`（试管触发器 + 状态小字 `.ct-repo-note` + 胶囊）；2.5.0 按用户要求整块删除像素伙伴（原左段 `.ct-dock-mascots`，220×84）后**没有左段**：`.ct-repo-dock` 用 `justify-content: flex-end`、不带 `container-type`，样式表里不再有 `@container (max-width: 620px)` 这类按行宽收伙伴的规则——不要为了给未来控件留位再引入容器查询。**行的次序（2.6.4 固化的产品原则）**：`conversation.input.dock` 是 `list` 槽，宿主 `renderOutletContent` 按 `[...rows].sort((a, b) => a.order - b.order)` **升序**渲染（上小下大）。**跟原版输入卡亲密性强的 UI 优先靠近输入卡，插件次之**（用户 2.6.4 的原话）——宿主自己的行：智能体用 `todo_write` 起的「任务」清单条 `todo`（order **0**，用户说的「任务栏」，条目 1/2/3/4 排开）、工作树进度 `forge-panel.worktree`（5）、目标条 `goal`（10）、队列 `queue`（20），它们都贴着输入卡；本插件这一行取 **order -1000**（`client.js` 的 `DOCK_ORDER_FIRST`），排在它们全部之前。上到下固定为「仓库栏和试管 → 任务栏 → 输入卡」；没有任务条时就是「仓库栏和试管 → 输入卡」。**不得**把 order 改成非负值（那会把仓库行插到宿主 UI 和输入卡之间），也不得为了抢位置改宿主条目的 order。**空白会话画本机用量热力图（2.7.0 起；2.7.2 抄全上游双栏底盘并移出这一行）**：宿主把会话标成空白（`props.session.blank === true` 且 `awaitingFirstTurn !== true`，旧宿主没给这个字段时才回落到「没有读数」）时这一行**整行不渲染**——热力图改成 body 上的固定浮层卡（`.ct-heat-layer`：`position: fixed`、`pointer-events: none`、`container-type: inline-size`；卡片本身 `pointer-events: auto`），按 `[data-conversation-region='chat']` 与 `[data-conversation-region='composer']` 的测量值水平居中、**贴着输入区上沿 16px 挂**（不再浮在空聊天区顶部；放不下就按 360–900px 逐级缩小，绝不盖住宿主的空会话 hero 行），因此宿主自己的 hero 回到原版位置、输入卡仍在最底部。**2.7.4 空白会话把宿主那一段（欢迎语 + 快捷按钮 + 输入卡）整块下移**（用户：「红圈地方往下移」——红框圈的是宿主的空会话块，不是我们的卡片）：宿主的 `.composerStack` 在空会话里由宿主自己在聊天区居中，实测下方空着 225px 死区，插件行在不在都不改变它，所以这只能是一次**明确由用户要求的宿主布局覆写**（与白名单里的 `display: none` 同类），范围和开关必须收得很紧——`placeHeatLayer()` 先算 `shift = max(0, chatBottom − 24 − seatBottom)`（`HEAT_SEAT_GAP` = 24px）写进根节点的 `--ct-seat-shift`，样式表里只有一条 `body[data-ct-blank='on'] [data-conversation-region='composer'] { transform: translateY(var(--ct-seat-shift, 0px)) }`；`data-ct-blank` 由 `HeatOverlay` 挂载时写入、卸载时和变量一起删除，有 `contextPressure` 读数（不是空白会话）时整条规则失效。**测量前必须先把 `--ct-seat-shift` 清零再读 seat**（我们自己写的 transform 会反映进 `getBoundingClientRect`，带着上次的位移再算会得到 shift=0，窗口一 resize 整块就弹回原位）；**卡片一律按清除位移后量到的宿主原始座位来计算位置，绝不按移位后的座位贴边**——用户只要求把这块往下移，热力图不能跟着动。卡片照抄上游 `ag-v2-bento-heat-zone` + `ag-v2-bento-right`：`62fr / 38fr` 双栏 + 1px 分隔线；左栏是标题行（左「活跃轨迹」、右 7天/30天/全部 分段控件，换窗口要重新取数，强度按窗口内峰值重算）→ `repeat(26, minmax(0, 1fr))` 均分 26 周 × 7 天方格（`aspect-ratio: 1`、五档色阶、空格与未来日更淡、悬停 8px 处的玻璃胶囊给日期 / token / 会话数）→ 发丝线下的「累计 X Tokens（近 26 周）」与 mono 小字；右栏是「模型用量」按会话 `modelSelection.val.lastUsed` 分桶（5px 轨道 + 百分比 + 会话数）与 10px 脚注；窄于 660px 时两栏堆叠。仓库胶囊放进卡片底部 `.ct-heat-bar`。有读数后整块让位给试管，`data-ct-blank` 与 `--ct-seat-shift` 同时撤掉。除这条下移与两个开关外，仍然只读宿主区域几何、不写宿主节点。**2.7.6：空白只看宿主的 `session.blank`，绝不用「没有 `contextPressure` 读数」来推断**——切换会话时新会话的投影还没到（冷会话根本不发），按读数推断会在有消息的会话里画出卡片、还把宿主那一段推下去；`blank` 是宿主画自己欢迎语用的同一个标志，两处表面因此永远一致。
+
+### 第 15 条
+
+面板只放控件标签、当前值、路径与错误信息。不写教学性说明段（面板介绍、原理、操作步骤、"为什么需要它"）：这类文字写进本文件或 README，界面上的 `intro` / `*Note` 一类键不再新增；旧键删除后不得加回。示例值只能作为输入框 `placeholder`，不能变成段落。
+
+### 第 16 条
+
+所有动作按钮必须常显：条件不满足时渲染为 `disabled` 并用 `title`（或同一行的状态文本）说明原因，不得用条件渲染把按钮整个隐藏（弹层、菜单、进度条不在此列，它们不是动作按钮）。面板现有按钮——档位、规则保存、组件行下载/重新检测、`gh` 登录、设备码复制/打开授权页/取消、网络体检、下载目录迁移/恢复默认——都按这条执行；组件行在状态还没读到时也要渲染（显示「正在读取…」并置灰），不得整行消失。
+
+### 第 17 条
+
+下载根目录规则：`toolsPath` 只接受绝对路径，非法或相对值回落默认（写库时归一化为空串）；迁移前先做完整预检（目标已有同名组件即拒绝、任一下载进行中返回 409），六套组件要么都搬、要么都不动；跨卷 `EXDEV` 退化为复制后删除，**复制中途失败（或复制成功后删源失败）必须回滚目标目录、保留源**，否则下一次预检看到「源和目标都在」会永远 409，用户再也没有重试入口；迁移成功才写 `toolsPath`，失败保留旧值以便重试；迁移后必须把本进程 PATH 里的旧目录（`gh/bin`、`git/cmd`、`ffmpeg/bin`、`python` 与 `python/Scripts`）换成新的。
+
+### 第 18 条
+
+面板按钮只有一套标准：所有动作按钮经 `actionButton()` 渲染（基础类 `ct-btn`，主操作 `ct-btn--primary` 只加描边与底色，不改尺寸）；每个动作行经 `actionRow()` 渲染为 `ct-actions`，行内只放按钮（普通卡片里状态文字另起一行；「模型和组件」页的列表行把 `.ct-actions` 放在行尾，里面同样只放按钮）；按钮标签走共享键（`downloadIdle` / `downloadKeep` / `downloadContinue` / `downloadRetry` / `downloadRunning` / `downloadDone` / `downloadUnsupported`、`probe`、`stateMissing` / `statePartial` / `stateFailed` / `stateSystem`），禁止再出现 `ghDownload` / `toolsInstall` 这类按面板分裂的副本。2.6.2 起六套组件与本地模型是**同一张卡片里的两段列表**（`.ct-list-head` + `.ct-list` 里的 `.ct-item`），不是一组件一卡片：行首 `.ct-item-main` 放名称、钉住版本（`.ct-item-pin`：数字钉 `v2.76.2`，源码树的 `commit 6c43880` 不加 `v`）与状态（`.ct-item-state`），行尾两个按钮（下载在左、重新检测在右），路径（`.ct-item-path`）、进度条、二进制明细与错误横跨整行，状态与按钮标签都由 `downloadControl()` 算出；**不得**给单个组件套卡片、圆角或底色。下载目录是列表下方的 `.ct-section`，不是列表行。
+
+### 第 19 条
+
+托管安装（git / Python / ComfyUI / ComfyUI MCP）：下载用 `COMPONENTS` 里钉住的 URL 与 HTTP Range 续传；解压与暂存必须在 `<toolsPath>/.staging/<id>`（**不能**放在组件目录内，否则整棵树 rename 到 `<root>/<id>` 会踩父目录）。可执行组件（git / Python）先对暂存二进制跑一次 `--version`，通过后整棵树原子替换、失败回滚旧版本；只把 `git/cmd`、`python`、`python/Scripts` 插到本进程 PATH 最前，不写系统环境变量。托管源只有 Windows，其它平台只做 PATH 检测并报「当前系统不可用」。源码树组件（ComfyUI / ComfyUI MCP）不跑任何进程：资产键用 `any`（GitHub `/archive/<ref>.zip` 的同一份归档不分平台），解压后必须剥掉 GitHub 多包的那一层 `<repo>-<ref>/`——`archiveTree()` 只在解压目录里恰好有一个目录时才剥，其它布局原样保留，好让标记检查报错而不是装成嵌套目录；装完用标记文件（`main.py` / `pyproject.toml`）判定安装。它们不建 venv、不装依赖、不启动服务、不进 PATH：`binaryPath` 报安装根目录、`toolVersion` 为 `null`、版本位显示钉住的值（`0.46.0` / `commit 6c43880`）。
+
+### 第 20 条
+
+安装替换必须经 `src/swap.js` 的 `moveIntoPlace()`，不得直接 `renameSync` 到安装目录：Windows 在目录里有文件被占用（杀毒扫描刚写出的二进制、`-version` 子进程还没退干净）时把 rename 报成 `EPERM`，必须「重试退避 → 仍失败就复制过去」，否则用户看到的就是一次白下的安装失败。下载完成的归档文件（`<root>/<id>/download/<file>`）要复用，重试时先判断它是否已存在，存在就不再下载。
+
+### 第 21 条
+
+工作区规则：清单唯一来源是 `<DSH home>/storages/workspace.json`（`global.workspaceIds` + `tables.workspaces`，由 `src/workspace-rules.js` 读取）。只允许编辑清单内且 `path` 为绝对路径的工作区；客户端传任意路径一律不接受，id 不在清单返回 404；同一目录只出现一次，最多 50 个。**插件只拥有 `AGENTS.md` 开头一个受管块**（`<!-- compression-tiers:workspace-rules:start -->` … `<!-- compression-tiers:workspace-rules:end -->`）：保存时读全文、剥掉旧块、把新块前置、再原子写回，块下面的正文逐字保留；文件不存在则创建（可用 `writeText` 直接落地到新路径）。清空编辑器再保存只去掉围栏、保留文件其余正文，且**不给没有文件的工作区创建空文件**。**读接口只返回受管块的内容**（`extractWorkspaceBlock`），绝不把文件其余部分放回面板——别人的契约不进面板，也不得为了「预览」再读整份。**围栏只认文件开头**（2.4.9）：`blockRange()` 按行判定——首个非空行必须是 START、END 必须是后面一整行，正文里行内提到这两个标记一律不算（本仓库自己的 `AGENTS.md` 就提到过两次，`indexOf` 找标记会把这段正文当成补充规则读进面板、保存时还会把它剥出来覆盖文件）；只有 START 没有 END 的半个围栏按空块处理（只占那一行），保存后不得出现第二个 START，围栏下方那段文字当别人的正文原样保留。写入走 `normalizeRulesText` 与原子写入。**补充规则里不得出现整行围栏标记**（2.4.10）：`workspaceSupplementConflict()` 在保存前检查，命中 START 或 END 的整行返回 400 且文件不动（行内提及仍允许，否则围栏会提前收尾、下一次保存会把剩余正文抄走）；工作区注册表读取同时去 BOM（手改的 JSON 带 BOM 时不得表现为「没有任何工作区」）。2.4.8 起全局规则与工作区规则**合并在同一页**（`rules`）：上面一张卡是全局 `AGENTS.md`，下面一张卡是所选工作区的补充规则；**规则页始终在导航里、工作区卡片始终渲染**——清单为空时卡片照常显示并写「目前无工作区」（不出选择器与文本域），保存按钮常显、置灰并用 `title` 说明原因；还没读到时写「正在读取…」。1.9–1.10.1 的「清单为空就不渲染、连导航项一起消失」已作废。插件不改注册表，也不缓存第二份规则文本。
+
+### 第 22 条
+
+面板与弹层遵守 [UI.md](UI.md)：面板是**液体玻璃外壳 + 左侧分页导航**——`.ct-page` 是滚动容器、玻璃画布与容器查询的容器（`container-type: inline-size`，不能放在 `.ct-shell` 上，元素不会被自己的容器查询命中），`.ct-shell` 为 `196px minmax(0,1fr)` 栅格、最大 980px，左列 `.ct-nav`（8 个分页：档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份 / 回收站，`aria-current='page'`；规则页两张卡——全局 `AGENTS.md` 与工作区补充规则），右列 `.ct-content` 一次只渲染一页（导航栏 `position: sticky; top: 0`——正的 `top` 会在静止状态把它推离第一张卡片，实测 18px 时差 10–18px；`.ct-page` 带 `scrollbar-gutter: stable`，否则长短页切换时出现/消失的滚动条会让居中外壳横向位移；分页进场只淡入，不位移不缩放）；面板宽度 ≤720px 时导航栏变横向条并**换行**（不得用 `overflow-x` 横滚，被裁掉的页面等于没有入口）。卡片（`.ct-panel`）**不带 `backdrop-filter`**：切页会重建所有卡片，每张模糊面都要重新采样背景，是卡顿来源；模糊只留给导航栏（16px），卡片靠 `--ct-glass-fill` + 顶光 + `contain: paint`。卡片 20px 圆角、共用 `.ct-page` 上的玻璃变量（`--ct-glass-fill` / `-rail` / `-sheen` / `-edge` / `-shadow` / `-inner`）+ 三段结构（标题行 → 内容 → 动作行）；导航栏比卡片低一层（layer-2 混合）。下拉与菜单一律自绘（`Select` 组件 + `.ct-menu`：portal 到 body、`placeMenu()` 定位、`data-side` 决定上拉/翻下、↑ / ↓ / Home / End / Enter / Esc 与 `aria-activedescendant`），不得再出现原生 `<select>`（系统弹层是浅底 + 继承来的浅字）。弹层表面用 `--dsw-alias-bg-layer-3` 加玻璃与阴影，**不得**用 layer-2（那是卡片色，菜单会读成浮着的一行文字）；accent 只做 12–20% 淡染与 2px 竖条。GitHub 页用一行 `.ct-scopes` 显示 `gh auth status` 报出的 token scope（缺 `repo` 时另给一条 alert 状态），插件不读、不存 token 本身；不另设许可页（1.10.1 已删除）。改控件先改规范，再改样式。
+
+### 第 23 条
+
+光学层（2.0.0）：
+    - **移植模块只走同源脚本**：只剩 `vial-core.js` 一份（2.5.0 删除 `dual-mascot-rig.js`），由 `GET /compression-tiers/vendor/<name>` 提供（白名单只放这个名字、`text/javascript; charset=utf-8`、`cache-control: public, max-age=3600`），客户端用普通 `<script src="…?v=<PLUGIN_VERSION>">` 加载。`client.js` 不得 `import` 它们，也不得把 UMD 内容复制进来；宿主侧与客户端各有一份 `VENDOR_SCRIPTS`，增删要两边同步。
+    - **配色只写在一套 `.ct-skin[data-palette='auto']` 上**（面板页、dock 行、portal 菜单、试管浮窗），禁止写 `:root` / `body`。默认块是白昼冷晶（浅色宿主），`body[data-ds-dark-theme] .ct-skin[data-palette='auto']` 是深空黑曜（深色宿主）——DSH 自己的深色 / 亮色就是唯一开关，2.8.2 起没有配色选择、没有 `host` 空集；不得在 `.ct-skin` 里写 `color-scheme`（`html` 上已有宿主设的那份），也**不得**调 `theme.setTheme()` 改用户的外观偏好。两段都要给全量 token（含 `--dsw-alias-chart-*` 与玻璃变量）。
+    - **数字只能来自官方投影**：`useProjection('contextPressure')` 与 `useProjection('contextBreakdown')`；不许用 0 或估算值冒充。**没有读数就不渲染试管**（2.6.6）：新会话在第一条消息之前拿不到 `contextPressure`，宿主自己那时也不画 `ContextMeter`，所以不画禁用态的灰「—」（用户 2.6.6 的反馈：「新会话的token HUD好像还没有」），有读数才出现、读数消失就跟着消失。阈值与保留量按「事实来源」里的官方阈值公式算。
+    - **设置快照是三处界面共用的**一份**：`rememberSettings()` 归并后推给 `subscribeSettings()` 的订阅者（输入框上方那一行不必等重挂载）；首次读取失败要 **reject**，只有已有一份旧快照时才回退到它。2.8.2 起设置里没有 `appearance`：`POST /compression-tiers/api/settings` 只收 `level` / `routeLines`，旧字段读时丢弃、不得再写回。
+    - **整个界面换肤只走宿主主题服务**：`ctx.inject(['theme'], scope => scope.theme.overrideTokens('compression-tiers', tokens))`，每个 token 是 `{ light, dark }` 成对值（服务拒绝裸字符串），只保留一层（换色先 dispose），`theme` 缺席时静默降级；不得用宿主哈希类名改结构，只用 `--dsw-*` token 换色。
+    - **推理滑块挂在官方「推理等级」行上**：DSH 有真实档位——读 `directoryFor(sessionId).store.getSnapshot()` 的 `groups[].models[].reasoning.efforts`，写 `directory.select({ provider, model, reasoningEffort })`，订阅 `store.subscribe()`；DOM 锚点只用语义属性（`button[aria-haspopup="menu"][aria-expanded]` + `aria-controls` → 菜单、`button[role="menuitem"]` 的行、`[data-composer-card]` 判归属）。**认行靠标签不靠位置**：行首 `span` 的文字命中官方 `menu.effort`（`推理等级` / `Effort` 等）才算，根面板恰好两行时按官方布局取第 2 行兜底，行更多且无标签命中就 fail-open（订阅类选择器会往同一面板加 Speed / Verbosity 行，按位置取会写错设置）；注入后**不得派发 `resize`**（部分宿主用 resize 兜底关菜单）；`directoryFor()` 在会话作用域就绪前抛错、宿主还会换目录实例，所以每次读写都重取，拿不到时按 `EFFORT_RETRY_DELAYS` 退避重试、换实例时退旧订阅重订阅、每轮复核节点仍在该行后面（React 会丢我们的节点）。不得只用哈希 class 认锚点，也不得做拨动后无效果的装饰控件。几何与能量层对齐参考插件 `dsh-codex-effort-slider`：28px 胶囊轨道 + 28px 白色圆钮 + 3px 档位点，填充 `width: calc(14px + (100% - 28px) × 位置)` 停在旋钮圆心，颜色只用 `--dsw-alias-border-l1`（轨）与 `--dsw-alias-state-business-primary`（填充）；不要再引入切面宝石 SVG。2.4.5 起补上「通电」这一段：`.ct-effort-energy`（四段紫渐变星云 + 扫光，只覆盖已填充段）与 `.ct-effort-stars`（22 颗 3px 星尘横向整轨扫过），强度由根节点 `--ct-effort-energy`（0..1）一个变量驱动，曲线按位置算（`pct ≤ 1/3` 为 0、`2/3` 为 0.5、满档 1）；粒子位置只能由下标算出（黄金比相位 + 带最小间隔的哈希高度排列），不得用 `Math.random`；`animation-duration` 与负 `animation-delay` 必须内联在元素上（写进样式表时负相位在真宿主里不生效），速度用 `playbackRate` 缩放而不是改 duration（改了会倒着走）；`data-energy='0'` 与动效 `off` 都要 `animation-play-state: paused`（星尘与扫光两条一起停，只停星尘的话扫光会继续跑）。
+    - **主题美术只走语义属性 + 两个 body 开关（2.3.0）**：`applyOptics()` 在 `<body>` 写 `data-ct-palette` / `data-ct-art`；样式表里每条美术规则必须以 `body[data-ct-art='on']` 开头，选择器只用 DSH 自己的 `[data-conversation-region]` / `[data-conversation-scroll]` / `[data-message-bubble]` / `[data-composer-card]` 与对话区的 `hr` / `blockquote`，不得碰哈希类名，命中不到就不生效；**美术层常开（2.8.2 起没有开关）**：`applyOptics()` 永远写 `data-ct-art='on'`；2.4.2–2.8.1 的外观页开关已删除，不得加回。**输入卡归宿主**：2.4.2 为了旧辉光到底关掉过 `[data-composer-seat]` 的底遮罩、把卡片改成 76% 半透明（2.4.4 还加了 `!important`），正文因此透过卡片；2.4.6 底光改静态渐变后这两条覆盖在 2.4.8 全部删除——不得再改 `[data-composer-card]` 的底色、不得再关掉 `[data-composer-seat]` 的遮罩，正文必须在输入卡上方就被裁住，卡片只保留顶光泽与落影。2.4.9–2.4.10 曾让底座自己重画一层底光（两层 `background-image`，已作废）。**2.5.0 接缝修正**：用户实测底座上沿有一条硬边（底座把底光截在顶边），根因是「底座自己重画」这条思路——底座是 sticky + `z-index` 的层叠上下文，重画的背景只覆盖底座那条，和对话区里渐变的下沿接不上。现在底座那条 `background-image` 规则整条删除，改为底座上的伪元素 `[data-ct-art='on'] [data-conversation-region='chat'][data-content-phase='active'] [data-conversation-region='composer']::before`：`position: absolute; inset: 0; z-index: -1`（负 z 落在底座背景之上、输入卡之下），底图是**同一条渐变**、`background-repeat: no-repeat`、`background-position: bottom`、`background-size: 100% var(--ct-glow-height, 100%)`，再用 `mask-image: linear-gradient(180deg, transparent 0px, #000 36px)` 按宿主遮罩的斜率淡出顶边；`--ct-glow-height` 由 `measureGlow()` 按 `[data-conversation-region='chat'].clientHeight` 写在底座行内样式上（`watchGlow()` 用 `ResizeObserver` + `window resize` + 每次 `RepoBinding` 挂载重取节点，节点被宿主换掉要重绑）。不得回到「底座自己换 background-image」，也不得用固定像素高度顶替测量。
+    - **对话区底光是一条静态线性渐变（2.4.6 起）**：2.4.0–2.4.5 用的移植 canvas 地平线渲染器（`horizon-glow.js`）与控制器（`auraRuntime` / `syncAura` / `drawAuraFrame` / `watchAura`）、`.ct-aura-*` 样式、vendor 文件、NOTICE 条目已在 2.4.6 一并删除（用户嫌「像一条动的带子」）；`VENDOR_SCRIPTS` 现在只有 `vial-core.js` 一个。现在只有 `body[data-ct-art='on'] [data-conversation-region='chat']` 上的一条 `linear-gradient(to top, accent 16%, chart-tools 9% @26%, transparent @54%)`，`background-repeat: no-repeat`，没有 canvas、没有帧、没有 `requestAnimationFrame`；`data-ct-motion` 仍写在 `<body>` 上，但它只影响试管/旋钮的过渡，不再有逐帧动画。**不得**把渲染器加回来（也不得再引入任何背景动画）。
+    - **宿主那行浅色统计字并进试管（2.4.6 起）**：美术层打开时 `body[data-ct-art='on'] [data-composer-stat] { display: none !important }` 隐藏宿主自己的 usage / activity 药丸，同样的读数改由试管浮窗底部的 `.ct-vial-usage` 一段呈现——纯函数 `vialUsage(tokenUsage, sessionStats)` 读官方 `useProjection('tokenUsage')` 与 `useProjection('sessionStats')`，缺投影就整行不渲染，不得用 0 冒充；这两条投影是宿主提供的，取不到时只少这一块，不影响上下文读数。
+    - **像素伙伴在 2.5.0 整块删除**（用户：「像素伙伴相关功能删除」「去掉『克隆』」）：`MascotStage`、`onPoke`、`.ct-dock-mascots` / `.ct-mascot-stage*` 样式、`@container (max-width: 620px)`、外观页「伙伴」开关与 `appearance.mascots`、字典里的 `mascots*` 键、`vendor/obsidian-prism/dual-mascot-rig.js` 与其 NOTICE 条目、vendor 白名单里的第二个名字全部不再存在；读侧碰到旧 `settings.json` 里的 `appearance.mascots` 直接忽略（不回写、不报错）。不得为了「以后可关」把开关或舞台加回来。动效 `off` 只影响试管与推理滑块的过渡。
+    - **宿主 ContextMeter 在美术层打开时隐藏（2.5.0）**：输入框底栏那颗 `○ 5%` 是宿主自己的上下文占用环（`@deepseek-ai/dsh-client-ui-conversation` 的 `ContextMeter`，14×14 环形 svg + 百分比，落在 `[data-composer-dock]` 里，只有哈希类名与 `aria-haspopup='dialog'`），和试管里的读数重复。它没有开关——**只加一条 `body[data-ct-art='on'] [data-composer-dock] button[aria-haspopup='dialog'] { display: none !important }`**，命中宿主那一个按钮；美术层常开，宿主那颗不再出现，不写 `body`/`:root` 变量、不动 `[data-composer-stat]` 那一行（那是 2.4.6 的另一条规则），也不要试图改它的 DOM 或文案。
+    - **输入框光学层在 2.8.2 整体删除**：2.8.0 的四种光效、2.8.1 的银白流光边、`.ct-optics-*` 样式与 `ComposerOptics` / `mountComposerOptics` / `opticsPlan` / `rimPoint` 全部不存在，不得把任何光效加回宿主输入卡（`composerStack` 是 fixed 的包含块，这条边界仍然成立）。
+
+### 第 24 条
+
+**记忆（2.9.0）**：工具只读写**当前会话工作目录**下的 `<cwd>/memory/`，面板只读写**所选已注册工作区**的 `<workspace>/memory/`；根目录必须绝对路径且存在。`MEMORY.md` 只能由 `rebuildIndex()` 生成：带标记才算自己的，否则先改名保留再重建，绝不覆盖手写文件；超限必须报 `over`，不得截断成看似正常的索引。外部来源只能进隔离区：不得进索引、不得默认被检索、不得写成 `rule` / `decision`。`tombstone` 是唯一「删除」手段，`settlePromise()` 只结算一次；写路径必须容忍 Windows `EPERM`（重试退避 → 原地写）。整个模块不调模型、不发网络请求、不读会话缓存；工具名、文件名与上限是契约。夜间计划只写 `settings.json` 的 `memory.dream`；单个项目失败不影响其余。**批量必须异步**（2.10.1）：`dreamProjects()` 是 `async`，每整理完一个工作区就 `await` 一次让出（`yieldToHost()` = `setImmediate`，只在后面还有项目时），`shouldStop` 只在两个项目之间检查，正在整理的那个不做中断；同步循环会占住事件循环，取消请求读不到。`cancel` 空闲回 200 + `applied: false`。
+
+### 第 25 条
+
+**Web 测试（3.0.0，3.2.0 补齐）**：`web_test` 只走 `src/web-test.js` + `src/cdp.js`；默认 `headless`、一次性 temp profile、`--remote-debugging-port=0`；URL 白名单只放 http(s) / about:blank / data:text/html，拒绝 file / chrome / javascript；不调用 `Page.bringToFront`，不引入 Playwright/Puppeteer，不读用户浏览器 profile。`snapshot` 读 `Accessibility.getFullAXTree`，`ref` 只对最近一次 snapshot / 导航后有效，`click`/`fill`/`type`/`read` 通过 `DOM.resolveNode` 使用 ref；ref 失效必须报 stale 而不是退化成猜选择器。**命中测试（3.2.0）**：`click` / `hover` / `drag` 必须先用 `HIT_TEST_FN` 判定（盒子、`display` / `visibility`、`pointer-events`、可见矩形与视口交集、`elementFromPoint` 穿 shadow root 的落点归属），不通过就 `throw` 由 `clickRefusal()` 生成的失败文案（含遮挡者与下一步），**绝不允许把失败点击报成成功**；`force: true` 只在透明转发层使用并在结果里留警告；坐标点击不判定但要回报落点元素。**填表（3.2.0）**：`fill` / `type` 先用 `fillTargetProblem()` 拒绝非文本目标（disabled / read-only / `<select>` / file / 自定义 ARIA 文本框），写入只走 `SET_VALUE_FN` 的原生 setter + `input`/`change`；`select_option` 只支持原生 `<select>`，自定义下拉返回操作指引。**会话分页（3.2.0）**：每会话一页（`MAX_SESSION_PAGES` = 4，LRU 淘汰），`axRefs` / console / network 按页隔离，CDP 事件按 `sessionId` 路由，不得再回到全局 `pageSession`。截图必须 `Page.captureScreenshot` 落盘 + `attachments.saveImage`（有服务时）并同时返回路径；没有 attachments 时只回路径，不能假装图片已进上下文。所有动作先 `control.assert('web', sessionId)`；stop 后必须关闭浏览器并拒绝重试，resume 只允许面板。
+
+### 第 26 条
+
+**电脑控制（3.0.0，3.2.0 补齐）**：只在 Windows 注册可用；worker 是独立 `powershell.exe -STA` 进程，JSON 行协议，stdin/stdout 只走 JSON；`DenyPid` 必须传本进程 pid，DSH 自己的窗口拒绝操作；元素 id 只对最近 snapshot 有效，名称/类型/中心漂移超 35% 报 stale；UIA 优先，前台鼠标键盘只在没有可寻址元素时使用；每个 mutating 动作（`click` / `move` / `drag` / `type` / `key` / `scroll` / `window`）先 `control.assert('desktop', sessionId)`。**受保护应用（3.2.0）**：`list_windows` 必须带 `processName`，`SENSITIVE_APP_PATTERN` 以 `-DenyApps` 传给 worker，由 `Test-DeniedTarget` 在每次解析目标（快照 / 元素 / 窗口 / 截图）时执行，命中即拒绝并写明进程名与 pid，没有放行开关；密码字段照旧不取值、不操作。**截图（3.2.0）**：默认 `PrintWindow(PW_RENDERFULLCONTENT=2)`，失败或 `screenLooksBlank(stats)` 为真时改用 `CopyFromScreen`（`mode: "screen"`），仍为空必须 `ok: false`，不得把黑图当成功结果。**快照（3.2.0）**：屏外或零矩形的节点不探测 UIA 模式；`Rect.Empty` 的无穷值必须先经 `Get-NodeRect` 判成无框再转整数。worker 崩溃/超时必须 kill 并在下一次重建；hotkey helper 与 worker 分进程，stop 文件是唯一共享通道。
+
+### 第 27 条
+
+**人类接管（3.0.0）**：`control` 只允许一个租约；stop 同时清租约、写 stop 文件、停 hotkey、杀 worker/关 web 浏览器；停后工具必须返回 stopped 且不得重试；`resume` 只能由面板 POST，agent 无 resume 动作；审计每个动作一行，最多 500 条；浮层停止条常显于活跃/停止状态，按钮走 `actionButton()`。
+
+### 第 28 条
+
+**会话回收站（3.3.0）**：只有面板能删会话，**不注册智能体工具**。路由是 `/compression-tiers/api/session-purge`（GET = `list`；POST = `plan` / `move` / `restore` / `empty`），会话 id 必须匹配 `SESSION_ID_PATTERN`；`survey` 拿不到会话根时返回 404 并拒绝，不猜路径；带 `callerSessionId` 且目标集合含它一律拒绝（面板是全局侧栏、不传这个参数，但宿主侧仍必须拒绝）。**两段式**：`move` 只把会话目录 rename 进 `<home>/compression-tiers/session-trash/<项目目录>/<会话 id>/`，真删只发生在下次启动的 `purgePending()` 或面板「清空回收站」。活会话不是拒绝而是先静默：`workspace/session-stop` 停工作 → `sessions.store.get(id).detach()` 驱逐内存条目（先释放 Windows 写句柄）→ `api-session/removed`；从未打开过的会话补发同一个移除通知。删除范围：工作区成员名单（`detachSession`，真删时补 `unarchiveSession` / `unpinSession`）、投影缓存（`session_projcache` / `sessions` 表）、会话目录（含全部日志世代）与 spill 目录；**不删**附件字节与搜索索引。子会话（`origin: 'subagent'`）默认随父移入、确认框可取消勾选，可见 fork（有 `parentSession`、无 `origin`）**永不连带**；父会话已不在的孤儿单独一段列出。`restore` 只做 rename 回会话根 + 按 `workspaceRegistry.resolveByPath(cwd)` 重新挂回 + `api-session/added`，并提示重启 DSH 才能继续对话。回收站目录的清理失败（占用）只留陈旧条目，不得让整次清理回滚。

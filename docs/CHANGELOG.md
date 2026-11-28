@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.3.1 — 2026-11-29
+
+- **契约拆分**：`AGENTS.md` 从 86,341 字节降到 **23,998 字节**（-72%），行数 162 → 122。事实来源、工程约束第 1–28 条全文、验证要求、文档索引分别迁进 [FACTS.md](FACTS.md)、[CONSTRAINTS.md](CONSTRAINTS.md)、[VERIFY.md](VERIFY.md)、[INDEX.md](INDEX.md)（原文逐字迁移，链接按 `docs/` 相对路径重写）；顶层只留目录、范围、一条一句的事实来源与约束、验证入口、预算说明与分页索引。变更记录不再在 AGENTS.md 保留副本，统一看本文件。
+- **新增门禁**（`npm run check:instructions`）：`scripts/instructions.mjs` 是规则唯一来源，`scripts/check-instructions.mjs` 是 CLI，`test/instructions.test.js` 的 7 条在 `npm test` 里跑同一份规则，CI 在 secret scan 之前再跑一次。检查项：`AGENTS.md` ≤ **32,768 字节**（OpenAI Codex 的 `project_doc_max_bytes` 默认值，也是 DSH 每链 65,536 字节预算的安全上限）与 ≤ 400 行；目录与 `##` 标题一一对应；全文相对链接与锚点可解析；四个分页指针存在；`docs/INDEX.md` 登记每个 `docs/*.md`；根目录 `CLAUDE.md` 不得与契约分叉。
+- **锚点算法对齐 GitHub**：空白逐字符转 `-`（不折叠），所以 `## 2.10.0 — 2026-11-28` 的锚点是 `#2100--2026-11-28`，`## 2. 面板：玻璃外壳 + 八个分页` 是 `#2-面板玻璃外壳--八个分页`。
+- **修死链**：`docs/HISTORY.md` 8 处 `docs/` 重复前缀（这些条目从 AGENTS.md 迁下来时留下的）、README 与英文版三个 GitHub 锚点（单连字符 vs 双连字符）。门禁第一次跑就把它们全抓出来了。
+- 测试 372 → **379**（新增 `test/instructions.test.js` 7 条：仓库契约达标且无告警、链接与分页索引覆盖量、超预算、死链 / 死锚点、目录与标题不匹配、未登记分页、CLAUDE.md 分叉）。
+- 运行时代码零改动；`package.json`、`client.js` 的 `PLUGIN_VERSION` 与文档同步到 3.3.1。
+
 ## 3.3.0 — 2026-11-29
 
 - **新增「回收站」分页：两步删除会话**（用户：「`OliYogSothoth/dsh-plugin-session-purge` 这个功能加到插件来」）。DSH 只能归档会话、不能删除；本插件补上删除，做法与上游一致：**先移进回收站（可恢复），真正删除发生在下次启动 DSH 时或手动清空**。移植自 MIT 许可的上游插件，按本插件的路由（`/compression-tiers/api/session-purge`）、状态目录（`<home>/compression-tiers/session-trash`）、测试与面板重写；宿主逻辑在 `src/session-purge.js`，**没有智能体工具**，模型不能自己删会话。
