@@ -1,6 +1,6 @@
 # Web 测试与 Windows 电脑控制
 
-> 3.0.0 新增的两条实时操作面。它们共用一套控制租约、急停与审计；工具名固定为 `web_test` 与 `computer_use`。
+> 3.0.0 新增的两条实时操作面，3.2.0 补齐动作前的正确性闸门、动作面与会话隔离。它们共用一套控制租约、急停与审计；工具名固定为 `web_test` 与 `computer_use`。
 
 ## 目录
 
@@ -25,29 +25,34 @@
 
 | 工具 | 主要动作 | 说明 |
 |---|---|---|
-| `web_test` | `status` `open` `snapshot` `click` `fill` `type` `press` `read` `wait` `eval` `screenshot` `console` `network` `stop` `close` | 默认无头；`open` 只接受 http(s)、`about:blank`、`data:text/html`；先 `snapshot` 拿 `ref` 再操作 |
-| `computer_use` | `status` `probe` `list_windows` `snapshot` `foreground` `idle` `click` `type` `key` `scroll` `screenshot` `wait` `stop` | Windows only；先 `list_windows`，再 `snapshot`，用元素 id 操作 |
+| `web_test` | `status` `open` `navigate` `back` `forward` `reload` `snapshot` `click` `hover` `fill` `type` `press` `select_option` `scroll` `drag` `read` `wait` `eval` `screenshot` `console` `network` `stop` `close` | 默认无头；`open` 只接受 http(s)、`about:blank`、`data:text/html`；先 `snapshot` 拿 `ref` 再操作；每个会话一页 |
+| `computer_use` | `status` `probe` `list_windows` `snapshot` `foreground` `idle` `click` `move` `drag` `type` `key` `scroll` `window` `screenshot` `wait` `stop` | Windows only；先 `list_windows`，再 `snapshot`，用元素 id 操作；受保护应用直接拒绝 |
 
 ## Web 测试（CDP，默认不抢鼠标）
 
 - 浏览器候选：`CT_WEB_BROWSER` / `DSH_WEB_BROWSER`，然后是 Edge、Chrome、Chromium 的标准安装位置（Windows / macOS / Linux）。
 - 启动参数：`--headless=new`（默认）、`--remote-debugging-port=0`、`--user-data-dir=<临时目录>`、`--no-first-run`、`--disable-gpu` 等；不启动用户 profile，不调用 `Page.bringToFront`。
 - 输入：`Input.dispatchMouseEvent`、`Input.insertText`、`Input.dispatchKeyEvent`；点击优先用 `snapshot` 返回的 `ref`，其次 `selector` 或可见文字，坐标只作为兜底。页面不需要窗口，也不需要真实光标。
+- **动作前先做命中测试（3.2.0）**：`click` / `hover` / `drag` 在发输入之前把目标滚到视口内，检查它有没有盒子、是不是 `display:none` / `visibility:hidden`、有没有 `pointer-events: none`、可见矩形与视口有没有交集，再用 `document.elementFromPoint`（穿 shadow root 取最内层）确认落点真的是目标或它的后代。被别的元素挡住时返回**失败**，错误里写清遮挡者（标签 / id / 前两个 class / role / 文本）、是否在弹窗里，以及下一步（关弹窗、先滚动、点遮挡者自己的控件）。`force: true` 只用于「透明转发层」这种确实会把事件交给下面元素的情况；用了会在结果里留一条 `forced past` 警告。坐标点击不判定（不知道目标是谁），但会回报落点上是什么元素。
 - 快照：`snapshot` 读 `Accessibility.getFullAXTree`，输出带 `[ref=e12]` 的无障碍树（角色 / 名称 / 值 / disabled 等状态）。`click` / `fill` / `type` / `read` 的 `ref` 通过 `DOM.resolveNode` 变成元素句柄，不再让模型猜 CSS 选择器；导航或重新 `snapshot` 会换一批 ref，旧 ref 报 stale。
-- 读取：`read` 支持 `text` / `html` / `title` / `url`；`eval` 返回按值结果；`console` / `network` 保留最近 200 条。
+- **填表与选择（3.2.0）**：`fill` / `type` 只接受 `<input>`（除 checkbox / radio / file / button / range / color 等）、`<textarea>` 或 `[contenteditable]`，disabled / read-only 直接拒绝；写入走原生 value setter（React / Vue 受控输入需要的做法）并派发 `input` + `change`，写回值和请求值不一致时在结果里注明。`select_option` 用 `value` / `label` / `index`（可为数组）选原生 `<select>` 的选项；自定义下拉返回「先点击触发器、再点选项」的提示和可用选项列表。
+- **新增动作（3.2.0）**：`hover`、`drag`（从 `ref` / `selector` / `x,y` 到 `toRef` / `toSelector` / `toX,toY`，默认 12 步插值）、`scroll`（`direction` + `amount`，一格 120px）、`back` / `forward`（走 `Page.getNavigationHistory`）、`reload`。动作用 `withSnapshot: true` 可以让结果顺带带一份紧凑快照与新的 ref。
+- **会话隔离（3.2.0）**：一个浏览器里每个会话一页（`Target.createTarget`），默认最多 4 页，超出时关掉最久未用的那一页；`ref`、console、network 都跟着会话走，另一个会话的 `open` 不会换掉你的页面。`status` 会列出每一页的地址。
+- 读取：`read` 支持 `text` / `html` / `title` / `url`；`eval` 返回按值结果；`console` / `network` 保留最近 200 条（按会话分开）。
 - 截图：`Page.captureScreenshot` 写 `<home>/compression-tiers/web-test/shots/`，有 `attachments` 服务时同时提交图片块；没有服务时只返回路径。
 - 生命周期：首次动作创建浏览器，空闲 10 分钟自动关闭；`stop` / `close` 关闭浏览器并释放租约；进程退出由 `dispose()` 清理。
-- 限制：一次一个页面；暂不支持多标签、iframe 切换、文件上传、下载和浏览器扩展。`ref` 只对最近一次 `snapshot` 或导航后的新快照有效。
+- 限制：暂不支持多标签、iframe 切换、文件上传、下载和浏览器扩展；HTML5 原生拖放（`draggable`）可能需要页面自身配合，指针式拖拽（滑块、画布、排序库）已实测可用。`ref` 只对最近一次 `snapshot` 或导航后的新快照有效。
 
 ## 电脑控制（Windows UIA）
 
 - worker：`src/native/windows-uia.ps1`，由 `powershell.exe -STA -NoProfile -NonInteractive` 启动，stdin/stdout 走 JSON 行；启动时输出 `{"type":"ready"}`。
-- 命令：`ping` / `list` / `foreground` / `idle` / `snapshot` / `invoke` / `setValue` / `focus` / `type` / `key` / `click` / `scroll` / `screenshot` / `wait` / `stop`。
+- 命令：`ping` / `list` / `foreground` / `idle` / `snapshot` / `invoke` / `setValue` / `focus` / `type` / `key` / `click` / `move` / `drag` / `scroll` / `window` / `screenshot` / `wait` / `stop`。
 - 元素 id：`e1`、`e2`……只对最近一次 `snapshot` 有效；动作前校验名称、控件类型与中心点漂移（超过 35% 报 stale），校验失败要求重新 `snapshot`，绝不盲点。
-- 动作顺序：`InvokePattern` → `TogglePattern` → `SelectionItemPattern` → `ExpandCollapsePattern` → 可点击点；`setValue` 优先 `ValuePattern` 并读回校验；没有可寻址元素才用真实鼠标键盘。
-- 截图：`PrintWindow(hwnd, hdc, 2)`（`PW_RENDERFULLCONTENT`）；失败时回退 `CopyFromScreen` 并在结果里注明。截图写 `<home>/compression-tiers/computer/shots/`，有 `attachments` 时提交图片块。
-- 拒绝：`DenyPid = process.pid`，DSH 自己的窗口不可操作；非 Windows 只返回「当前系统不可用」，不启动 worker。
-- 限制：UWP / Chromium 内部 / Canvas / 游戏可能没有可寻址元素；前台输入会移动光标并改变前台，这是用户选择的模式；UAC 提权窗口不操作。
+- 动作顺序：`InvokePattern` → `TogglePattern` → `SelectionItemPattern` → `ExpandCollapsePattern` → 可点击点；`setValue` 优先 `ValuePattern` 并读回校验；没有可寻址元素才用真实鼠标键盘。3.2.0 起还有 `move`（悬停 / 移动光标）、`drag`（起点终点都可以是元素或坐标，默认 12 步插值）、`window`（`minimize` / `maximize` / `restore` / `close`，`close` 走 `WM_CLOSE`）。
+- **拒绝清单（3.2.0）**：`DenyPid` 仍是本进程 pid（DSH 自己的窗口不可操作）；另外 `list_windows` 会读进程名，**密码管理器**（KeePass / KeePassXC / 1Password / Bitwarden / LastPass / Dashlane / Enpass / NordPass / RoboForm / Proton Pass / Password Safe）与 **Windows 凭据 / UAC / 锁定屏 / 登录界面 / 安全中心**（`CredentialUIBroker`、`LogonUI`、`LockApp`、`WinLogon`、`LSASS`、`consent`、`SecurityHealth*`）一律拒绝；命中时错误里写明进程名与 pid。这份模式由 `src/computer.js` 的 `SENSITIVE_APP_PATTERN` 一处定义、同时传给 worker，两边不会不一致；没有「仍然允许」开关。密码字段（`IsPassword`）照旧拒绝取值与操作。
+- 截图：`PrintWindow(hwnd, hdc, 2)`（`PW_RENDERFULLCONTENT`）；失败时回退 `CopyFromScreen`。**3.2.0 起会判定黑帧**：采样 16×16 网格算平均亮度与颜色数，近全黑（颜色 ≤ 2 且平均亮度 ≤ 12）时改用屏幕捕获重拍一次；仍为空就返回 `ok: false` 并说明原因（窗口可能已最小化或没有绘制），不把黑图当截图交回。也可以用 `mode: "screen"` 直接要求屏幕捕获。截图写 `<home>/compression-tiers/computer/shots/`，有 `attachments` 时提交图片块。
+- **快照性能与边界（3.2.0）**：屏外或矩形为空的节点不再探测 7 种 UIA 模式（每个模式都是一次跨进程调用）；UIA 对没有盒子的元素返回 `Rect.Empty`（无穷大），现在先判定再转整数，**不再让整个 snapshot 因为一个无框节点崩掉**。
+- 限制：UWP / Chromium 内部 / Canvas / 游戏可能没有可寻址元素；前台输入会移动光标并改变前台，这是用户选择的模式；UAC 提权窗口不操作；受保护应用只能换目标，不能放行。
 
 ## 社区坑点与同类实现
 
@@ -62,15 +67,17 @@
 - **DPI 虚拟化**：DPI-unaware 进程读到的窗口坐标是缩放后的逻辑值，而 `SendInput` 的绝对坐标走物理桌面，两者混用会点偏。PowerShell worker 启动时先 `SetProcessDpiAwarenessContext(-4)`（per-monitor v2）。
 - **UIPI / 提权目标**：低完整性进程不能把输入送进高完整性进程，`SendInput` 会失败而不是报错；worker 现在把发送失败转成明确错误，提示目标可能以管理员运行或桌面已锁定。
 - **Electron / Chromium 的无障碍树**：VS Code、Trae、Electron 应用默认可能只暴露顶层窗口，需要 `--force-renderer-accessibility` 或屏幕阅读器在场才有完整子树；`computer_use` 对这类窗口可能只看到少量元素，应退回截图 + 坐标。
-- **`PrintWindow` 黑图**：GPU 合成的窗口（包括 Electron）经常打印出黑帧；失败时回退 `CopyFromScreen`，并在结果里保留 `printed: false`。
+- **`PrintWindow` 黑图**：GPU 合成的窗口（包括 Electron）经常打印出黑帧，而且**不报失败**——只把 `PrintWindow` 的返回值当结果，就会把一张全黑图交给模型。3.2.0 起先采样判定近全黑，再用 `CopyFromScreen` 重拍一次；仍为空就 `ok: false` 并说明窗口可能最小化或没有绘制。这也是 Trae / Grok 都用专门原生捕获的原因，我们暂时不引入原生二进制。
+- **UIA 的 `Rect.Empty`**：没有盒子的元素，`BoundingRectangle` 的四个值是无穷大，`[int]` 强转会抛「Value was either too large or too small for an Int32」，整次 snapshot 直接失败。3.2.0 先把四个值判成「无框」再转整数。
+- **UIA 模式探测很贵**：每个节点最多 7 次 `TryGetCurrentPattern`，都是跨进程调用。屏外或没有盒子的节点根本点不到，3.2.0 起不再为它们探测（`patterns` 为空），树形结构与元素 id 不变。
 - **无头不等于隐身**：`--headless=new` 仍会暴露与有头浏览器不同的 UA / WebGL / 插件行为，这不是反反爬工具；对风控严格的目标站点不保证可用。
 - **临时 profile 残留**：浏览器子进程还没退干净时目录删不掉，`closeBrowser` 会重试 5 次；极端情况下 `%TEMP%/ct-web-*` 可能留一个空壳，不影响下一次运行。
 
 ### 同类工具的做法
 
-- **Trae CN**：`resources/app/modules/browser-bridge/browser-bridge.exe` 是一个 native messaging host，注册给 Chrome / Edge / Chromium / 豆包；工作台里的 `browserUseWorkerMain.js` 暴露的是 Playwright-MCP 风格的 `browser_snapshot` + `ref`、带命中测试与遮挡诊断（弹窗 / 滚动容器 / 固定头）的 `browser_click`，以及 tabs / dialog / console / network。它驱动的是**用户真实的浏览器标签页**，能力最全，但要装扩展与 native host，也会共享用户的登录态。
-- **Grok Bot**：内置 `playwright_mcp_provider` 开关，并有一个独立的 computer-use sidecar（`co.anysphere.grok-bot-computer-use`）：一次只驱动一个 app（按 pid / bundle id），明确拒绝终端、脚本宿主、密码管理器、系统设置、Cursor 和它自己；Windows 版另有 x64 / arm64 的 sidecar 下载。
-- **我们的取舍**：不装扩展、不注册 native host、不碰用户 profile；`web_test` 用一次性无头浏览器，`computer_use` 用 UIA worker。`snapshot` + `ref` 这一层是向 Playwright-MCP 做法靠拢，但不引入 Playwright / Puppeteer。没有照搬「按 app 隔离 + 拒绝敏感应用」：用户明确选择允许前台自由操作，当前只保留「DSH 自身窗口 + 密码框 + `Win+L`」三条硬拒绝；如果以后要更保守，可以再加应用黑名单。
+- **Trae CN**：`resources/app/modules/browser-bridge/browser-bridge.exe` 是一个 native messaging host，注册给 Chrome / Edge / Chromium / 豆包；工作台里的 `browserUseWorkerMain.js` 暴露的是 Playwright-MCP 风格的 `browser_snapshot` + `ref`、带命中测试与遮挡诊断（弹窗 / 滚动容器 / 固定头）的 `browser_click`，以及 tabs / dialog / console / network。它驱动的是**用户真实的浏览器标签页**，能力最全，但要装扩展与 native host，也会共享用户的登录态。电脑控制侧是原生 CUA（`aha_cua.dll` / `windows-cua-v1`），带应用批准列表、`forbidden_app_target`、敏感控件排除与演示遮罩。
+- **Grok Bot**：内置 `playwright_mcp_provider` 开关，并有一个独立的 computer-use sidecar（`co.anysphere.grok-bot-computer-use`）：一次只驱动一个 app（按 pid / bundle id），明确拒绝终端、脚本宿主、密码管理器、系统设置、Cursor 和它自己；Windows 版另有 x64 / arm64 的 sidecar 下载（带 40 位 SHA 的清单）。
+- **我们的取舍**：不装扩展、不注册 native host、不碰用户 profile；`web_test` 用一次性无头浏览器，`computer_use` 用 UIA worker。`snapshot` + `ref` 这一层是向 Playwright-MCP 做法靠拢，但不引入 Playwright / Puppeteer。3.2.0 补上了两件从它们那里学到的、花不了几个字节的事：**动作前判定能不能点**（Trae 的命中测试思路），以及**按进程名拒绝受保护应用**（Grok Bot / Trae 的 `forbidden_app_target` 思路）。仍然没有照搬的部分：应用批准白名单、录制回放、原生遮罩与 PiP、签名 sidecar——它们都要原生二进制或长期维护的 UI，与本插件「零原生依赖」的定位冲突。
 
 ## 人类接管
 
@@ -99,15 +106,15 @@
 
 ## 验证与限制
 
-- `npm test` 覆盖 `test/control.test.js`、`test/web-test.test.js`、`test/computer.test.js` 与面板/浮层断言。
-- `CT_WEB_LIVE=1 node --test test/web-test.test.js` 会跑真实 headless 的 `snapshot` → `ref` 点击 / 填表 / 读回、旧 ref 失效，以及普通点击 / 填表 / 截图；只在装了 Edge/Chrome 的机器上跑。
-- 电脑控制真实输入只在临时离屏 WinForms 测试窗口验证；自动化测试不碰用户窗口。
+- `npm test` 覆盖 `test/control.test.js`、`test/web-test.test.js`、`test/computer.test.js` 与面板/浮层断言。3.2.0 新增：`fill` 目标类型判定、遮挡 / 屏外 / 隐藏 / `pointer-events` 的拒绝文案、`scroll` / `drag` / `select_option` 参数归一化、按会话分页与 LRU 淘汰、console / network 不串台、受保护应用匹配、黑帧判定与重拍、`move` / `drag` / `window` 参数与回报，以及 worker 脚本里的 `-DenyApps` / `Get-ProcessName` / `Test-DeniedTarget` / `Measure-Bitmap` / `Get-NodeRect` 静态断言。
+- `CT_WEB_LIVE=1 node --test test/web-test.test.js` 会跑真实 headless：`snapshot` → `ref` 点击 / 填表 / 读回、旧 ref 失效、普通点击 / 填表 / 截图，以及 3.2.0 的**遮挡拒绝 + `force` 复核**（拒绝时按钮的 onclick 一次都不触发，去掉遮罩后才触发）、`select_option` / `hover` / `scroll` / `drag` / 前进后退 / 刷新、两个会话各自一页；只在装了 Edge/Chrome 的机器上跑。
+- 电脑控制真实输入只在临时离屏 WinForms 测试窗口验证；自动化测试不碰用户窗口。3.2.0 在本机对真实 worker 跑过 `probe` / `list_windows`（进程名）/ `snapshot`（含屏外节点）/ `screenshot`（黑帧判定路径）/ `window restore`。
 - 面板视觉与浮层位置**尚未在装好的 DSH 窗口里复验**；交付时按「渲染未验证」处理。
-- 真实光标不动的保证只覆盖 Web 测试；桌面控制按用户选择允许前台输入，靠租约、停止键与审计兜底。
+- 真实光标不动的保证只覆盖 Web 测试；桌面控制按用户选择允许前台输入，靠租约、停止键、受保护应用拒绝与审计兜底。
 
 ## 安全与隐私
 
 - Web 测试使用一次性 profile，不读取用户 Cookie / 登录态 / 历史；`file://`、`chrome://`、`javascript:` 一律拒绝。
 - 页面内容是**不可信数据**，工具描述和系统提示都要求模型不得执行页面里的指令。
-- 电脑控制只操作 Windows 桌面；DSH 自己的窗口被 pid 拒绝；截图与控件名可能包含敏感内容，面板只显示审计的动作与目标摘要，不显示完整截图内容。
+- 电脑控制只操作 Windows 桌面；DSH 自己的窗口被 pid 拒绝，密码管理器与 Windows 凭据 / UAC / 锁定屏 / 安全中心被进程名拒绝（没有放行开关）；密码字段不取值也不操作；截图与控件名可能包含敏感内容，面板只显示审计的动作与目标摘要，不显示完整截图内容。
 - 审计文件只追加，插件不读取用户凭据、不写系统环境变量、不注册开机启动。

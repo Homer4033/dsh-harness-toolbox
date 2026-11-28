@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.1.0-0f172a?style=flat-square" alt="Version 3.1.0" />
+  <img src="https://img.shields.io/badge/Version-3.2.0-0f172a?style=flat-square" alt="Version 3.2.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
@@ -123,7 +123,7 @@
 
 ### 方式一：从 npm 安装（推荐）
 
-1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.1.0`）；
+1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.2.0`）；
 2. 安装完成后打开新会话 → 左侧栏出现 **压缩分档** 面板；
 3. 面板第一页就是五个档位按钮，选一个即可。
 
@@ -159,6 +159,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.2.0**：两条实时操作面按调研结论补齐正确性与能力——`web_test` 的 `click` / `hover` / `drag` 先做命中测试（被遮挡、屏外、隐藏或 `pointer-events: none` 一律失败并写清原因与下一步，`force: true` 只留给透明转发层），`fill` / `type` 校验目标类型并改用原生 value setter，新增 `hover` / `drag` / `select_option` / `scroll` / `back` / `forward` / `reload` 与 `withSnapshot`，每个会话各自一页（默认 4 页、最久未用淘汰），console / network 缓冲跟着会话走；`computer_use` 的窗口列表带进程名，密码管理器与 Windows 凭据 / UAC / 锁定屏 / 安全中心一律拒绝，新增 `move` / `drag` / `window`（最小化 / 最大化 / 还原 / 关闭），截图会识别近全黑帧并改用屏幕捕获、仍为空就报失败，快照对屏外与无框节点不再探测 UIA 模式，`Rect.Empty` 也不会再让快照崩掉。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
 - **3.1.0**：新增「备份」分页与 `src/backup.js`——按计划把 `storages/workspace.json`、`sessions/**/session.v4.jsonl*`、会话投影缓存、全局 `AGENTS.md` 与插件 `settings.json` 复制到 **DSH home 之外**（默认 `%USERPROFILE%\Documents\dsh-harness-backups`），每份快照带 `manifest.json`、默认保留 7 份；目录、间隔（1–168 小时）与保留份数可在面板改，动作只有「立即备份 / 打开备份目录 / 保存设置」。不备份凭据、profile 与浏览器数据。详见 [docs/BACKUP.md](docs/BACKUP.md)。
 - **3.0.0**：新增 `web_test`（无头 CDP Web 测试，默认不移动真实鼠标）与 `computer_use`（Windows UIA 电脑控制，允许前台输入），两条面共用一套控制租约、急停与审计；面板新增第六个「电脑」分页与右下角接管浮层，停止键默认 `Esc`。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。**面板与浮层尚未在装好的窗口里复验。**
 - **2.10.2**：修 `memory_reconcile` 工具——它对账成功时调 `reconcileText`，但 2.9.0 起这个名字一直没被 import，所以工具一调就报 `reconcileText is not defined`（单测直接 import 函数，照不出来）。补上 import，并新增一条接线测试：`index.js` 里以 `name(` 形式调用的每个 `src/*.js` 导出名，都必须出现在 import 或本地声明里。
@@ -300,12 +301,12 @@ DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什�
 
 3.0.0 新增两条实时操作面，共用一个控制租约、急停与审计：
 
-- **`web_test`（默认不抢鼠标）**：在一个一次性 profile 的无头 Chromium 里打开网页，用 `snapshot` 拿带 `ref` 的无障碍树，再按 `ref` 点击 / 填表 / 按键 / 读取，也可以等待、执行表达式、截图、查看 console / network。页面输入走浏览器自己的输入管线，**真实光标与前台窗口不会移动**；`open` 只接受 http(s)、`about:blank`、`data:text/html`，浏览器空闲 10 分钟自动关闭。截图写 `<DSH home>/compression-tiers/web-test/shots/`，有 `attachments` 服务时同时作为图片块返回。
-- **`computer_use`（Windows）**：通过 UI Automation 列窗口、读控件树、按元素 id 点击 / 赋值 / 按键；没有可寻址元素时才用真实鼠标键盘。worker 是独立的 Windows PowerShell 5.1 进程，元素 id 只对最近一次 snapshot 有效，DSH 自己的窗口会被 pid 拒绝。截图用 `PrintWindow`，失败才回退屏幕捕获。
+- **`web_test`（默认不抢鼠标）**：在一个一次性 profile 的无头 Chromium 里打开网页，用 `snapshot` 拿带 `ref` 的无障碍树，再按 `ref` 点击 / 悬停 / 拖拽 / 填表 / 选择 / 按键 / 读取，也可以滚动、前进后退、刷新、等待、执行表达式、截图、查看 console / network。页面输入走浏览器自己的输入管线，**真实光标与前台窗口不会移动**；`open` 只接受 http(s)、`about:blank`、`data:text/html`，浏览器空闲 10 分钟自动关闭。**点之前先判定能不能点**：被弹层挡住、在视口外、隐藏或忽略指针事件的元素会直接失败并给出遮挡者与下一步，绝不把「点在遮罩上」报成成功（`force: true` 只用于透明转发层）；`fill` / `type` 只接受输入框、文本域或 `contenteditable`，写入走原生 value setter 并派发 `input` / `change`，`select_option` 只支持原生 `<select>`。每个会话各自一页（默认 4 页，最久未用的被关闭），console / network 缓冲互不串台。截图写 `<DSH home>/compression-tiers/web-test/shots/`，有 `attachments` 服务时同时作为图片块返回。
+- **`computer_use`（Windows）**：通过 UI Automation 列窗口、读控件树、按元素 id 点击 / 悬停 / 拖拽 / 赋值 / 按键 / 滚动，也可以最小化、最大化、还原或关闭窗口；没有可寻址元素时才用真实鼠标键盘。worker 是独立的 Windows PowerShell 5.1 进程，元素 id 只对最近一次 snapshot 有效。窗口列表带进程名，**密码管理器与 Windows 凭据 / UAC / 锁定屏 / 安全中心一律拒绝**，DSH 自己的窗口按 pid 拒绝。截图用 `PrintWindow`，结果近全黑就改用屏幕捕获，仍为空则报失败而不是交回一张黑图。
 - **人类接管**：面板「电脑」页或右下角浮层可以随时停止；停止快捷键默认 `Esc`（可在面板改成 `Ctrl+Alt+Q` 这类组合）。停止会同时清租约、关闭 Web 浏览器、结束 UIA worker，本轮不得重试；恢复只允许在面板点「恢复」，agent 没有 resume 动作。每个动作写一行审计（最多 500 条）。
 - **设置**：`settings.json` 的 `computer.stopHotkey` / `computer.leaseMinutes` / `computer.audit` 与 `webTest.headless` / `webTest.timeoutMs`；面板「电脑」页可改停止键与租约分钟。
-- **限制**：只做 Windows 桌面；不做 macOS / Linux、虚拟机 / 远程桌面隔离、OCR 或视觉定位；Web 测试一次一个页面，暂不支持多标签、iframe 切换、上传下载。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
-- **验证状态**：`npm test` 覆盖租约、Web 纯函数（含无障碍树取 ref）与电脑控制格式化；本机已实测 headless 的 `snapshot` → `ref` 点击 / 填表 / 读回、导航后旧 ref 失效、截图不移动光标，以及 UIA 只读与离屏测试窗口的 Invoke / SetValue。**面板与浮层尚未在装好的 DSH 窗口里复验，视觉按「渲染未验证」记录。**
+- **限制**：只做 Windows 桌面；不做 macOS / Linux、虚拟机 / 远程桌面隔离、OCR 或视觉定位；iframe 切换、文件上传下载尚未实现，HTML5 原生拖放可能需要页面自身配合；密码管理器等受保护应用没有「仍然允许」开关。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
+- **验证状态**：`npm test` 覆盖租约、Web 纯函数与按会话分页、电脑控制格式化与黑帧判定；本机已实测 headless 的遮挡拒绝与 `force` 复核、`select_option` / `hover` / `scroll` / `drag` / 前进后退 / 双会话分页、导航后旧 ref 失效、截图不移动光标，以及 UIA 的窗口列表进程名、受保护应用拒绝、快照与 `PrintWindow` 截图。**面板与浮层尚未在装好的 DSH 窗口里复验，视觉按「渲染未验证」记录。**
 
 ### 十个智能体工具
 
@@ -319,8 +320,8 @@ DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什�
 | `memory_search` | 按词与字符二元组检索记忆，可按 kind / scope 过滤，默认排除隔离区 |
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
 | `memory_dream` | 离线归并近重复、退役过期条目、重建索引；默认只预览 |
-| `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 按 ref 点击、填表、按键 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标 |
-| `computer_use` | Windows UIA 电脑控制：列窗口 / snapshot / 按元素点击 / 赋值 / 按键 / 滚动 / 截图 / 等待；允许前台输入，停止键随时中断 |
+| `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 命中测试后点击、悬停、拖拽 / 填表、选下拉 / 滚动、前进后退刷新 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标，按会话分页 |
+| `computer_use` | Windows UIA 电脑控制：列窗口（带进程名）/ snapshot / 按元素点击、悬停、拖拽、赋值、按键 / 滚动 / 窗口最小化、最大化、还原、关闭 / 截图 / 等待；受保护应用直接拒绝，停止键随时中断 |
 
 主动压缩永远让位于真人输入：你开口，排队就作废；正在跑的压缩不中断，但结束后不再注入续跑消息。多仓库场景由智能体在各自会话里调用 `github_push`——插件没有仓库列表，也没有推送按钮。记忆工具只写当前会话工作目录下 `<cwd>/memory/`，没有工作目录时直接拒绝。
 
@@ -367,10 +368,10 @@ DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.1.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.2.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.1.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.2.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。

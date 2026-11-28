@@ -1,7 +1,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$StopFile,
   [Parameter(Mandatory = $true)][string]$ShotsDir,
-  [int]$DenyPid = 0
+  [int]$DenyPid = 0,
+  [string]$DenyApps = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -177,6 +178,33 @@ public static class WcuNative
         SetCursorPos(x, y);
         mouse_event(0x0800, 0, 0, unchecked((uint)delta), UIntPtr.Zero);
     }
+
+    public static void Move(int x, int y)
+    {
+        SetCursorPos(x, y);
+    }
+
+    public static void Drag(int x1, int y1, int x2, int y2, int steps, string button)
+    {
+        uint down = 0x0002;
+        uint up = 0x0004;
+        if (button == "right") { down = 0x0008; up = 0x0010; }
+        if (button == "middle") { down = 0x0020; up = 0x0040; }
+        SetCursorPos(x1, y1);
+        System.Threading.Thread.Sleep(30);
+        mouse_event(down, 0, 0, 0, UIntPtr.Zero);
+        for (int i = 1; i <= steps; i++)
+        {
+            int x = x1 + (x2 - x1) * i / steps;
+            int y = y1 + (y2 - y1) * i / steps;
+            SetCursorPos(x, y);
+            System.Threading.Thread.Sleep(15);
+        }
+        mouse_event(up, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 }
 '@
 
@@ -186,6 +214,8 @@ New-Item -ItemType Directory -Force -Path $ShotsDir | Out-Null
 $script:Elements = @{}
 $script:NodeCount = 0
 $script:Walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+$script:ProcNames = @{}
+$script:DenyAppRegex = if ($DenyApps) { New-Object System.Text.RegularExpressions.Regex($DenyApps, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase) } else { $null }
 
 function Write-Response($Object) {
   $json = $Object | ConvertTo-Json -Compress -Depth 12
@@ -205,19 +235,37 @@ function Get-Rect($Handle) {
   return @{ left = 0; top = 0; width = 0; height = 0 }
 }
 
+# UIA reports Rect.Empty (infinite bounds) for elements without a box; casting
+# those doubles to Int32 throws. A node with an empty rect is treated as having
+# no box, which is also what keeps pattern probing off it.
+function Get-NodeRect($Rect) {
+  foreach ($value in @($Rect.Left, $Rect.Top, $Rect.Width, $Rect.Height)) {
+    $number = [double]$value
+    if ([double]::IsNaN($number) -or [double]::IsInfinity($number)) {
+      return @{ left = 0; top = 0; width = 0; height = 0 }
+    }
+  }
+  return @{ left = [int]$Rect.Left; top = [int]$Rect.Top; width = [int]$Rect.Width; height = [int]$Rect.Height }
+}
+
 function Get-WindowInfo($Element) {
   $current = $Element.Current
   $handle = [IntPtr]$current.NativeWindowHandle
   if ($handle -eq [IntPtr]::Zero) { return $null }
   $rect = Get-Rect $handle
+  $processName = Get-ProcessName $current.ProcessId
+  $deniedReason = Get-OwnDeniedReason $current.ProcessId $processName
   return @{
     hwnd = [int64]$handle
     pid = [int]$current.ProcessId
+    processName = [string]$processName
     title = [string]$current.Name
     className = [string]$current.ClassName
     rect = $rect
     minimized = [bool][WcuNative]::IsIconic($handle)
     foreground = ($handle -eq [WcuNative]::GetForegroundWindow())
+    denied = ($deniedReason -ne '')
+    deniedReason = [string]$deniedReason
   }
 }
 
@@ -232,10 +280,33 @@ function Get-Windows {
     if (-not $info.title) { continue }
     if ($skipClass -contains $info.className) { continue }
     if ($info.rect.width -le 0 -or $info.rect.height -le 0) { continue }
-    if ($DenyPid -gt 0 -and [int]$info.pid -eq $DenyPid) { $info.denied = $true }
     $windows += $info
   }
   return @($windows)
+}
+
+function Get-ProcessName($PidValue) {
+  $key = [int]$PidValue
+  if ($script:ProcNames.ContainsKey($key)) { return $script:ProcNames[$key] }
+  $name = ''
+  try {
+    $proc = Get-Process -Id $key -ErrorAction Stop
+    $name = [string]$proc.ProcessName
+  } catch {
+    $name = ''
+  }
+  $script:ProcNames[$key] = $name
+  return $name
+}
+
+function Get-OwnDeniedReason($PidValue, $ProcessName) {
+  if ($DenyPid -gt 0 -and [int]$PidValue -eq $DenyPid) {
+    return 'the DSH host window'
+  }
+  if ($null -ne $script:DenyAppRegex -and $ProcessName -and $script:DenyAppRegex.IsMatch([string]$ProcessName)) {
+    return "protected application '$ProcessName'"
+  }
+  return ''
 }
 
 function Test-DeniedPid($PidValue) {
@@ -244,8 +315,18 @@ function Test-DeniedPid($PidValue) {
   }
 }
 
-function Get-Patterns($Element) {
+function Test-DeniedTarget($PidValue) {
+  Test-DeniedPid $PidValue
+  if ($null -eq $script:DenyAppRegex) { return }
+  $name = Get-ProcessName $PidValue
+  if ($name -and $script:DenyAppRegex.IsMatch($name)) {
+    throw "denied: '$name' (pid $PidValue) is a protected application; operate another window"
+  }
+}
+
+function Get-Patterns($Element, $Probe) {
   $patterns = @()
+  if (-not $Probe) { return @($patterns) }
   $checks = @(
     @{ pattern = [System.Windows.Automation.InvokePattern]::Pattern; name = 'invoke' },
     @{ pattern = [System.Windows.Automation.ValuePattern]::Pattern; name = 'value' },
@@ -270,7 +351,7 @@ function Add-SnapshotNode($Element, $Depth, $MaxDepth, $MaxNodes, $Rows) {
   $current = $Element.Current
   $script:NodeCount++
   $id = 'e' + $script:NodeCount
-  $rect = $current.BoundingRectangle
+  $rect = Get-NodeRect $current.BoundingRectangle
   $isPassword = [bool]$current.IsPassword
   $value = ''
   if (-not $isPassword) {
@@ -281,6 +362,9 @@ function Add-SnapshotNode($Element, $Depth, $MaxDepth, $MaxNodes, $Rows) {
       }
     } catch { }
   }
+  # Pattern probing is up to seven cross-process calls per node; a node that
+  # is offscreen or has no box cannot be acted on, so it is not worth probing.
+  $probePatterns = (-not $current.IsOffscreen) -and ($rect.width -gt 0) -and ($rect.height -gt 0)
   $info = @{
     id = $id
     depth = [int]$Depth
@@ -293,17 +377,17 @@ function Add-SnapshotNode($Element, $Depth, $MaxDepth, $MaxNodes, $Rows) {
     focusable = [bool]$current.IsKeyboardFocusable
     password = $isPassword
     value = $value
-    patterns = @(Get-Patterns $Element)
-    rect = @{ left = [int]$rect.Left; top = [int]$rect.Top; width = [int]$rect.Width; height = [int]$rect.Height }
+    patterns = @(Get-Patterns $Element $probePatterns)
+    rect = @{ left = $rect.left; top = $rect.top; width = $rect.width; height = $rect.height }
   }
   $script:Elements[$id] = @{
     element = $Element
     name = $info.name
     type = $info.type
-    left = [double]$rect.Left
-    top = [double]$rect.Top
-    width = [double]$rect.Width
-    height = [double]$rect.Height
+    left = [double]$rect.left
+    top = [double]$rect.top
+    width = [double]$rect.width
+    height = [double]$rect.height
   }
   $Rows.Add($info) | Out-Null
   if ($Depth -ge $MaxDepth -or $script:NodeCount -ge $MaxNodes) { return }
@@ -334,7 +418,7 @@ function Get-Element($Id) {
     if ($dx -gt $limit -or $dy -gt $limit) {
       throw "stale element id: $Id moved; take a new snapshot"
     }
-    Test-DeniedPid $current.ProcessId
+    Test-DeniedTarget $current.ProcessId
     if ($current.IsPassword) {
       throw 'denied: password fields are not automated'
     }
@@ -409,6 +493,7 @@ function Get-ForegroundInfo {
   return @{
     hwnd = [int64]$handle
     pid = [int]$pidValue
+    processName = [string](Get-ProcessName $pidValue)
     title = [WcuNative]::Title($handle)
     className = [WcuNative]::ClassName($handle)
     idleMs = [int][WcuNative]::IdleMs()
@@ -460,20 +545,53 @@ function Send-KeyCombo($Keys, $Hwnd) {
   return @{ method = 'sendinput'; key = $keyName; modifiers = @($mods) }
 }
 
-function Save-WindowShot($Hwnd) {
+function Measure-Bitmap($Bitmap) {
+  $width = [int]$Bitmap.Width
+  $height = [int]$Bitmap.Height
+  if ($width -le 0 -or $height -le 0) { return @{ average = 0; darkRatio = 1; colors = 1; sampled = 0 } }
+  $stepX = [Math]::Max(1, [int]($width / 16))
+  $stepY = [Math]::Max(1, [int]($height / 16))
+  $colors = New-Object 'System.Collections.Generic.HashSet[int]'
+  $sum = 0.0
+  $dark = 0
+  $count = 0
+  for ($y = 0; $y -lt $height; $y += $stepY) {
+    for ($x = 0; $x -lt $width; $x += $stepX) {
+      $pixel = $Bitmap.GetPixel($x, $y)
+      $luma = 0.2126 * $pixel.R + 0.7152 * $pixel.G + 0.0722 * $pixel.B
+      $sum += $luma
+      $count++
+      if ($luma -lt 8) { $dark++ }
+      [void]$colors.Add($pixel.ToArgb())
+    }
+  }
+  return @{
+    average = if ($count -gt 0) { [Math]::Round($sum / $count, 2) } else { 0 }
+    darkRatio = if ($count -gt 0) { [Math]::Round($dark / $count, 3) } else { 1 }
+    colors = $colors.Count
+    sampled = $count
+  }
+}
+
+function Save-WindowShot($Hwnd, $Mode) {
   $handle = if ($Hwnd -gt 0) { [IntPtr]$Hwnd } else { [WcuNative]::GetForegroundWindow() }
   if ($handle -eq [IntPtr]::Zero) { throw 'no window to capture' }
   $pidValue = 0
   [WcuNative]::GetWindowThreadProcessId($handle, [ref]$pidValue) | Out-Null
-  Test-DeniedPid $pidValue
+  Test-DeniedTarget $pidValue
   $rect = Get-Rect $handle
   if ($rect.width -le 0 -or $rect.height -le 0) { throw 'window has no visible rectangle' }
   $bitmap = New-Object System.Drawing.Bitmap($rect.width, $rect.height)
   $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-  $hdc = $graphics.GetHdc()
-  $printed = [WcuNative]::PrintWindow($handle, $hdc, 2)
-  $graphics.ReleaseHdc($hdc)
-  if (-not $printed) {
+  $printed = $false
+  $used = if ($Mode -eq 'screen') { 'screen' } else { 'print' }
+  if ($used -eq 'print') {
+    $hdc = $graphics.GetHdc()
+    $printed = [WcuNative]::PrintWindow($handle, $hdc, 2)
+    $graphics.ReleaseHdc($hdc)
+    if (-not $printed) { $used = 'screen' }
+  }
+  if ($used -eq 'screen') {
     try {
       $graphics.CopyFromScreen($rect.left, $rect.top, 0, 0, (New-Object System.Drawing.Size($rect.width, $rect.height)))
     } catch {
@@ -482,13 +600,14 @@ function Save-WindowShot($Hwnd) {
       throw "capture failed: $($_.Exception.Message)"
     }
   }
+  $stats = Measure-Bitmap $bitmap
   New-Item -ItemType Directory -Force -Path $ShotsDir | Out-Null
   $name = 'computer-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $PID + '.png'
   $path = Join-Path $ShotsDir $name
   $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
   $graphics.Dispose()
   $bitmap.Dispose()
-  return @{ path = $path; width = $rect.width; height = $rect.height; printed = [bool]$printed }
+  return @{ path = $path; width = $rect.width; height = $rect.height; printed = [bool]$printed; mode = $used; stats = $stats }
 }
 
 function Wait-Target($Ms, $TitleContains) {
@@ -522,6 +641,7 @@ Write-Response @{
   uia = $true
   screen = (Get-ScreenInfo)
   denyPid = $DenyPid
+  denyApps = $DenyApps
 }
 
 while ($true) {
@@ -556,16 +676,20 @@ while ($true) {
         if ($null -eq $element) { throw "no UIA element for hwnd $hwnd" }
         $pidValue = 0
         [WcuNative]::GetWindowThreadProcessId([IntPtr]$hwnd, [ref]$pidValue) | Out-Null
-        Test-DeniedPid $pidValue
+        Test-DeniedTarget $pidValue
         $script:Elements = @{}
         $script:NodeCount = 0
         $rows = New-Object System.Collections.ArrayList
         $maxNodes = if ($request.maxNodes) { [Math]::Min([Math]::Max(20, [int]$request.maxNodes), 600) } else { 300 }
         $maxDepth = if ($request.depth) { [Math]::Min([Math]::Max(1, [int]$request.depth), 12) } else { 8 }
+        # Pattern probing is skipped for offscreen/zero-box nodes (see
+        # Add-SnapshotNode); tree walking itself stays live, which is what
+        # keeps element ids usable for the following action.
         Add-SnapshotNode $element 0 $maxDepth $maxNodes $rows
         $payload = @{
           hwnd = $hwnd
           pid = $pidValue
+          processName = [string](Get-ProcessName $pidValue)
           title = [WcuNative]::Title([IntPtr]$hwnd)
           nodes = @($rows)
           count = $script:NodeCount
@@ -614,6 +738,63 @@ while ($true) {
           throw 'click needs elementId or x/y'
         }
       }
+      'move' {
+        if ($request.elementId) {
+          $element = Get-Element ([string]$request.elementId)
+          $point = $element.GetClickablePoint()
+          [WcuNative]::Move([int]$point.X, [int]$point.Y)
+          $payload = @{ method = 'mouse'; x = [int]$point.X; y = [int]$point.Y }
+        } elseif ($request.x -ne $null -and $request.y -ne $null) {
+          [WcuNative]::Move([int]$request.x, [int]$request.y)
+          $payload = @{ method = 'mouse'; x = [int]$request.x; y = [int]$request.y }
+        } else {
+          throw 'move needs elementId or x/y'
+        }
+      }
+      'drag' {
+        if ($request.elementId) {
+          $element = Get-Element ([string]$request.elementId)
+          $point = $element.GetClickablePoint()
+          $fromX = [int]$point.X
+          $fromY = [int]$point.Y
+        } elseif ($request.x -ne $null -and $request.y -ne $null) {
+          $fromX = [int]$request.x
+          $fromY = [int]$request.y
+        } else {
+          throw 'drag needs elementId or x/y'
+        }
+        if ($request.toElementId) {
+          $target = Get-Element ([string]$request.toElementId)
+          $toPoint = $target.GetClickablePoint()
+          $toX = [int]$toPoint.X
+          $toY = [int]$toPoint.Y
+        } elseif ($request.toX -ne $null -and $request.toY -ne $null) {
+          $toX = [int]$request.toX
+          $toY = [int]$request.toY
+        } else {
+          throw 'drag needs toElementId or toX/toY'
+        }
+        $steps = [Math]::Min([Math]::Max(2, [int]$request.steps), 40)
+        $button = if ($request.button) { [string]$request.button } else { 'left' }
+        [WcuNative]::Drag($fromX, $fromY, $toX, $toY, $steps, $button)
+        $payload = @{ method = 'mouse'; fromX = $fromX; fromY = $fromY; toX = $toX; toY = $toY; steps = $steps; button = $button }
+      }
+      'window' {
+        $hwnd = [int64]$request.hwnd
+        if ($hwnd -le 0) { throw 'window needs hwnd' }
+        $pidValue = 0
+        [WcuNative]::GetWindowThreadProcessId([IntPtr]$hwnd, [ref]$pidValue) | Out-Null
+        Test-DeniedTarget $pidValue
+        $state = [string]$request.state
+        switch ($state) {
+          'minimize' { [WcuNative]::ShowWindow([IntPtr]$hwnd, 6) | Out-Null }
+          'maximize' { [WcuNative]::ShowWindow([IntPtr]$hwnd, 3) | Out-Null }
+          'restore' { [WcuNative]::ShowWindow([IntPtr]$hwnd, 9) | Out-Null }
+          'close' { [WcuNative]::PostMessage([IntPtr]$hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+          default { throw "unsupported window state: $state" }
+        }
+        $payload = @{ hwnd = $hwnd; state = $state; minimized = [bool][WcuNative]::IsIconic([IntPtr]$hwnd) }
+      }
       'scroll' {
         $amount = if ($request.amount) { [int]$request.amount } else { 3 }
         $delta = if ([string]$request.direction -eq 'up') { 120 * $amount } elseif ([string]$request.direction -eq 'left') { -120 * $amount } elseif ([string]$request.direction -eq 'right') { 120 * $amount } else { -120 * $amount }
@@ -632,7 +813,7 @@ while ($true) {
         }
       }
       'screenshot' {
-        $payload = Save-WindowShot ([int64]$request.hwnd)
+        $payload = Save-WindowShot ([int64]$request.hwnd) ([string]$request.mode)
       }
       'wait' {
         $payload = Wait-Target ([int]$request.ms) ([string]$request.titleContains)

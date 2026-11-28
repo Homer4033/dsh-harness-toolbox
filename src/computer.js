@@ -20,11 +20,48 @@ import { normalizeHotkey } from './control.js'
 
 export const COMPUTER_ACTIONS = [
   'status', 'probe', 'list_windows', 'snapshot', 'foreground', 'idle',
-  'click', 'type', 'key', 'scroll', 'screenshot', 'wait', 'stop',
+  'click', 'move', 'drag', 'type', 'key', 'scroll', 'window', 'screenshot', 'wait', 'stop',
 ]
 
 const DEFAULT_LEASE_MINUTES = 10
 const WORKER_TIMEOUT_MS = 30_000
+
+/**
+ * Applications this lane refuses to drive, however the caller names them.
+ * These are the places where a wrong click costs a secret or a session:
+ * password managers and vaults, the Windows credential/UAC/lock surfaces and
+ * the security health UI. The pattern is passed to the worker (which enforces
+ * it on every resolved target) and is also used here for window listings, so
+ * the two sides never disagree.
+ */
+export const SENSITIVE_APP_PATTERN = [
+  'keepass', '1password', 'bitwarden', 'lastpass', 'dashlane', 'enpass', 'nordpass',
+  'roboform', 'proton\\s?pass', 'password\\s?safe', 'credentialuibroker',
+  'logonui', 'lockapp', 'winlogon', 'lsass', 'consent',
+  'securityhealth', 'wscui', 'sechealth',
+].join('|')
+
+const SENSITIVE_APP = new RegExp(SENSITIVE_APP_PATTERN, 'i')
+
+/** Why a process name is refused, or `''` when it is allowed. */
+export function deniedAppReason(processName) {
+  const name = String(processName || '').trim().toLowerCase().replace(/\.exe$/, '')
+  if (!name) return ''
+  return SENSITIVE_APP.test(name) ? `protected application "${name}"` : ''
+}
+
+/**
+ * A capture is unusable when the whole sampled grid is a couple of near-black
+ * colours: `PrintWindow` on a GPU-composited or minimised window returns that
+ * instead of failing, and handing it back as a screenshot silently misleads.
+ */
+export function screenLooksBlank(stats) {
+  if (!stats || typeof stats !== 'object') return false
+  const colors = Number(stats.colors)
+  const average = Number(stats.average)
+  if (!Number.isFinite(colors) || !Number.isFinite(average)) return false
+  return colors <= 2 && average <= 12
+}
 
 function sessionIdOf(exec) {
   const session = exec && exec.agent ? exec.agent.session : undefined
@@ -137,7 +174,7 @@ export class ComputerController {
       this.killWorker()
       return { ok: true, action, text: 'computer_use stopped. The worker is gone; a human can resume control from the panel.' }
     }
-    const mutating = ['click', 'type', 'key', 'scroll'].includes(action)
+    const mutating = ['click', 'move', 'drag', 'type', 'key', 'scroll', 'window'].includes(action)
     try {
       if (mutating) {
         const settings = this.settings()
@@ -190,12 +227,18 @@ export class ComputerController {
         return this.snapshotView(args)
       case 'click':
         return this.clickView(args, sessionId)
+      case 'move':
+        return this.moveView(args)
+      case 'drag':
+        return this.dragView(args)
       case 'type':
         return this.typeView(args, sessionId)
       case 'key':
         return this.keyView(args, sessionId)
       case 'scroll':
         return this.scrollView(args, sessionId)
+      case 'window':
+        return this.windowView(args)
       case 'screenshot':
         return this.screenshotView(args)
       case 'wait':
@@ -219,6 +262,7 @@ export class ComputerController {
       '-StopFile', this.stopFile,
       '-ShotsDir', this.shotsDir,
       '-DenyPid', String(process.pid),
+      '-DenyApps', SENSITIVE_APP_PATTERN,
     ], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     this.worker = proc
     this.workerReady = false
@@ -426,7 +470,12 @@ export class ComputerController {
         window.minimized ? 'minimized' : '',
         window.denied ? 'denied' : '',
       ].filter(Boolean).join(',')
-      return `${window.pid} hwnd=${window.hwnd} ${flags ? `[${flags}] ` : ''}${window.title}`
+      const app = [
+        window.processName ? `process=${window.processName}` : '',
+        window.className ? `class=${window.className}` : '',
+      ].filter(Boolean).join(' ')
+      const reason = window.denied && window.deniedReason ? ` (${window.deniedReason})` : ''
+      return `${window.pid} hwnd=${window.hwnd} ${app ? `${app} ` : ''}${flags ? `[${flags}] ` : ''}${window.title}${reason}`
     })
     return {
       ok: true,
@@ -443,7 +492,7 @@ export class ComputerController {
       ok: true,
       action: 'foreground',
       foreground: fg,
-      text: `foreground: ${fg.pid} hwnd=${fg.hwnd} ${fg.title || ''}\nidleMs: ${fg.idleMs}`,
+      text: `foreground: ${fg.pid} hwnd=${fg.hwnd} process=${fg.processName || '?'} ${fg.title || ''}\nidleMs: ${fg.idleMs}`,
     }
   }
 
@@ -480,12 +529,13 @@ export class ComputerController {
       action: 'snapshot',
       hwnd,
       pid: info.pid,
+      processName: info.processName || '',
       title: info.title,
       count: info.count,
       truncated: info.truncated === true,
       nodes,
       text: [
-        `computer snapshot hwnd=${hwnd} pid=${info.pid} ${info.title || ''}`,
+        `computer snapshot hwnd=${hwnd} pid=${info.pid}${info.processName ? ` process=${info.processName}` : ''} ${info.title || ''}`,
         `nodes: ${info.count}${info.truncated ? ' (truncated; raise maxNodes or narrow depth)' : ''}`,
         ...lines,
       ].join('\n'),
@@ -584,9 +634,91 @@ export class ComputerController {
     }
   }
 
+  async moveView(args) {
+    const elementId = textOr(args.elementId)
+    const x = numberOrNull(args.x)
+    const y = numberOrNull(args.y)
+    if (!elementId && (x === null || y === null)) throw new Error('move needs elementId or x/y')
+    const info = await this.request('move', {
+      elementId: elementId || '',
+      x: x === null ? 0 : x,
+      y: y === null ? 0 : y,
+    })
+    const target = elementId || `(${x},${y})`
+    return {
+      ok: true,
+      action: 'move',
+      target,
+      method: info.method,
+      point: { x: info.x, y: info.y },
+      text: `computer move ${target}\nmethod: ${info.method} at ${info.x},${info.y}`,
+    }
+  }
+
+  async dragView(args) {
+    const elementId = textOr(args.elementId)
+    const toElementId = textOr(args.toElementId)
+    const x = numberOrNull(args.x)
+    const y = numberOrNull(args.y)
+    const toX = numberOrNull(args.toX)
+    const toY = numberOrNull(args.toY)
+    if (!elementId && (x === null || y === null)) throw new Error('drag needs elementId (start) or x/y')
+    if (!toElementId && (toX === null || toY === null)) throw new Error('drag needs toElementId or toX/toY')
+    const steps = Math.max(2, Math.min(40, numberOrNull(args.steps) || 12))
+    const info = await this.request('drag', {
+      elementId: elementId || '',
+      x: x === null ? 0 : x,
+      y: y === null ? 0 : y,
+      toElementId: toElementId || '',
+      toX: toX === null ? 0 : toX,
+      toY: toY === null ? 0 : toY,
+      steps,
+      button: textOr(args.button, 'left'),
+    }, 45_000)
+    const from = elementId || `(${x},${y})`
+    const to = toElementId || `(${toX},${toY})`
+    return {
+      ok: true,
+      action: 'drag',
+      target: `${from} → ${to}`,
+      from: { x: info.fromX, y: info.fromY },
+      to: { x: info.toX, y: info.toY },
+      steps,
+      text: `computer drag ${from} → ${to}\nsteps: ${steps}`,
+    }
+  }
+
+  async windowView(args) {
+    const hwnd = numberOrNull(args.hwnd)
+    if (!hwnd) throw new Error('window needs hwnd from list_windows')
+    const named = textOr(args.state)
+    const state = ['minimize', 'maximize', 'restore', 'close'].includes(named) ? named : ''
+    if (!state) throw new Error('window needs state: minimize, maximize, restore or close')
+    const info = await this.request('window', { hwnd, state })
+    return {
+      ok: true,
+      action: 'window',
+      target: `hwnd=${hwnd}`,
+      state,
+      minimized: info.minimized === true,
+      text: `computer window ${state} hwnd=${hwnd}${info.minimized ? '\nwindow is minimized' : ''}`,
+    }
+  }
+
   async screenshotView(args) {
     const hwnd = numberOrNull(args.hwnd)
-    const info = await this.request('screenshot', { hwnd: hwnd || 0 }, 45_000)
+    const requested = textOr(args.mode)
+    const mode = requested === 'screen' ? 'screen' : 'print'
+    let info = await this.request('screenshot', { hwnd: hwnd || 0, mode }, 45_000)
+    let blank = screenLooksBlank(info.stats)
+    let retried = false
+    if (blank && mode === 'print') {
+      // PrintWindow does not fail on GPU-composited or minimised windows, it
+      // returns a black frame. Re-capture the visible screen before answering.
+      retried = true
+      info = await this.request('screenshot', { hwnd: hwnd || 0, mode: 'screen' }, 45_000)
+      blank = screenLooksBlank(info.stats)
+    }
     let png = null
     try {
       png = readFileSync(info.path)
@@ -602,16 +734,27 @@ export class ComputerController {
         this.trace('computer:attachment-failed', error instanceof Error ? error.message : String(error))
       }
     }
+    const notes = []
+    if (info.printed === false && info.mode === 'screen') notes.push('captured the visible screen')
+    if (retried) notes.push('PrintWindow returned an empty frame; retried with the visible screen')
+    if (blank) notes.push('the frame is still near-black; the window may be minimised or not painted — bring it to the front (window restore) and try again, or snapshot the window instead')
     return {
-      ok: true,
+      ok: !blank,
       action: 'screenshot',
       path: info.path,
       width: info.width,
       height: info.height,
       printed: info.printed,
+      mode: info.mode,
+      blank,
+      retried,
       bytes: png ? png.length : 0,
       images,
-      text: `computer screenshot hwnd=${hwnd || 'foreground'} ${info.width}x${info.height}\npath: ${info.path}${info.printed ? '' : '\nnote: PrintWindow fell back to the visible screen'}`,
+      text: [
+        `computer screenshot hwnd=${hwnd || 'foreground'} ${info.width}x${info.height} (${info.mode || mode})`,
+        `path: ${info.path}`,
+        ...notes.map((note) => `note: ${note}`),
+      ].join('\n'),
     }
   }
 

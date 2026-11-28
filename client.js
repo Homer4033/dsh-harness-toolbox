@@ -28,7 +28,7 @@ const DREAM_API = '/compression-tiers/api/memory/dream'
 const CONTROL_API = '/compression-tiers/api/control'
     const BACKUP_API = '/compression-tiers/api/backup'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.1.0'
+    const PLUGIN_VERSION = '3.2.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),

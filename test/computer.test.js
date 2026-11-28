@@ -1,9 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { COMPUTER_ACTIONS, ComputerController, resolvePowerShell } from '../src/computer.js'
+import {
+  COMPUTER_ACTIONS,
+  ComputerController,
+  SENSITIVE_APP_PATTERN,
+  deniedAppReason,
+  resolvePowerShell,
+  screenLooksBlank,
+} from '../src/computer.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
 
@@ -59,6 +66,48 @@ test('computer_use exposes the full action surface', () => {
   for (const action of ['status', 'probe', 'list_windows', 'snapshot', 'foreground', 'idle', 'click', 'type', 'key', 'scroll', 'screenshot', 'wait', 'stop']) {
     assert.ok(COMPUTER_ACTIONS.includes(action), `missing computer action ${action}`)
   }
+  for (const action of ['move', 'drag', 'window']) {
+    assert.ok(COMPUTER_ACTIONS.includes(action), `missing computer action ${action}`)
+  }
+})
+
+test('password managers and the Windows security surfaces are refused by name', () => {
+  for (const name of ['1Password', 'KeePassXC.exe', 'Bitwarden', 'lastpass', 'LogonUI', 'consent', 'CredentialUIBroker', 'SecurityHealthUI', 'proton pass']) {
+    assert.match(deniedAppReason(name), /protected application/, `${name} should be protected`)
+  }
+  for (const name of ['', 'notepad', 'chrome', 'explorer', 'Code', 'msedge']) {
+    assert.equal(deniedAppReason(name), '', `${name || '(empty)'} should be allowed`)
+  }
+  assert.match(deniedAppReason('KEEPASS'), /keepass/)
+  // The same pattern is handed to the PowerShell worker.
+  assert.match(SENSITIVE_APP_PATTERN, /keepass/)
+  assert.match(SENSITIVE_APP_PATTERN, /logonui/)
+})
+
+test('an empty capture frame is a failure, not a screenshot', () => {
+  assert.equal(screenLooksBlank({ colors: 1, average: 0 }), true)
+  assert.equal(screenLooksBlank({ colors: 2, average: 11.5 }), true)
+  assert.equal(screenLooksBlank({ colors: 9, average: 40.93 }), false)
+  assert.equal(screenLooksBlank({ colors: 1, average: 30 }), false)
+  assert.equal(screenLooksBlank(null), false)
+  assert.equal(screenLooksBlank({}), false)
+})
+
+test('the worker enforces process names, protected apps and the new commands', () => {
+  const worker = readFileSync(new URL('../src/native/windows-uia.ps1', import.meta.url), 'utf8')
+  assert.match(worker, /\[string\]\$DenyApps/)
+  assert.match(worker, /DenyAppRegex/)
+  assert.match(worker, /function Get-ProcessName/)
+  assert.match(worker, /function Test-DeniedTarget/)
+  assert.match(worker, /function Measure-Bitmap/)
+  assert.match(worker, /function Get-NodeRect/)
+  assert.match(worker, /probePatterns/)
+  assert.match(worker, /'move' \{/)
+  assert.match(worker, /'drag' \{/)
+  assert.match(worker, /'window' \{/)
+  assert.match(worker, /PostMessage/)
+  const source = readFileSync(new URL('../src/computer.js', import.meta.url), 'utf8')
+  assert.match(source, /'-DenyApps', SENSITIVE_APP_PATTERN/)
 })
 
 test('PowerShell resolution is Windows-only and prefers the bundled 5.1 path', () => {
@@ -98,8 +147,8 @@ test('list and snapshot format compact, actionable text', async () => {
         return {
           ok: true,
           windows: [
-            { hwnd: 100, pid: 42, title: 'Notepad', foreground: true, minimized: false, denied: false },
-            { hwnd: 101, pid: 43, title: 'Hidden', foreground: false, minimized: true, denied: true },
+            { hwnd: 100, pid: 42, processName: 'notepad', className: 'Notepad', title: 'Notepad', foreground: true, minimized: false, denied: false, deniedReason: '' },
+            { hwnd: 101, pid: 43, processName: 'KeePassXC', className: 'KeePassXC', title: 'Hidden', foreground: false, minimized: true, denied: true, deniedReason: 'protected application \'KeePassXC\'' },
           ],
         }
       }
@@ -122,8 +171,10 @@ test('list and snapshot format compact, actionable text', async () => {
   })
   const list = await controller.run({ action: 'list_windows' }, exec())
   assert.equal(list.ok, true)
-  assert.match(list.text, /42 hwnd=100 \[foreground\] Notepad/)
-  assert.match(list.text, /43 hwnd=101 \[minimized,denied\] Hidden/)
+  assert.match(list.text, /42 hwnd=100 process=notepad class=Notepad \[foreground\] Notepad/)
+  assert.match(list.text, /43 hwnd=101 process=KeePassXC/)
+  assert.match(list.text, /\[minimized,denied\] Hidden \(protected application 'KeePassXC'\)/)
+  assert.equal(list.windows[1].deniedReason, "protected application 'KeePassXC'")
   const snapshot = await controller.run({ action: 'snapshot', hwnd: 100, depth: 4, maxNodes: 50 }, exec())
   assert.equal(snapshot.ok, true)
   assert.match(snapshot.text, /e2 Button "Save" \[invoke\]/)
@@ -176,6 +227,130 @@ test('screenshot returns the PNG as an attachment and a path', async () => {
   assert.equal(result.images.length, 1)
   assert.equal(saved.length, 1)
   assert.equal(saved[0].data.length, PNG.length)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('move, drag and window report what they did and reject bad arguments', async () => {
+  const { controller, home } = fakeController({
+    request: async (cmd, params) => {
+      if (cmd === 'move') return { ok: true, method: 'mouse', x: params.x, y: params.y }
+      if (cmd === 'drag') return { ok: true, fromX: params.x, fromY: params.y, toX: params.toX, toY: params.toY, steps: params.steps }
+      if (cmd === 'window') return { ok: true, minimized: params.state === 'minimize', state: params.state }
+      return { ok: true }
+    },
+  })
+  const moved = await controller.run({ action: 'move', x: 10, y: 20 }, exec())
+  assert.equal(moved.ok, true)
+  assert.match(moved.text, /computer move \(10,20\)/)
+  assert.deepEqual(moved.point, { x: 10, y: 20 })
+  const movedElement = await controller.run({ action: 'move', elementId: 'e2' }, exec())
+  assert.equal(movedElement.ok, true)
+  assert.match(movedElement.text, /computer move e2/)
+  const dragged = await controller.run({ action: 'drag', elementId: 'e2', toElementId: 'e5', steps: 6 }, exec())
+  assert.equal(dragged.ok, true)
+  assert.match(dragged.text, /computer drag e2 → e5/)
+  assert.equal(dragged.steps, 6)
+  const badDrag = await controller.run({ action: 'drag', elementId: 'e2' }, exec())
+  assert.equal(badDrag.ok, false)
+  assert.match(badDrag.text, /drag needs toElementId or toX\/toY/)
+  const win = await controller.run({ action: 'window', hwnd: 100, state: 'minimize' }, exec())
+  assert.equal(win.ok, true)
+  assert.equal(win.minimized, true)
+  const badWindow = await controller.run({ action: 'window', hwnd: 100, state: 'explode' }, exec())
+  assert.equal(badWindow.ok, false)
+  assert.match(badWindow.text, /window needs state/)
+  const noHwnd = await controller.run({ action: 'window', state: 'restore' }, exec())
+  assert.equal(noHwnd.ok, false)
+  assert.match(noHwnd.text, /window needs hwnd/)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('a black PrintWindow frame is retried on the screen and still reported as a failure', async () => {
+  const { controller, home } = fakeController()
+  const path = join(home, 'black.png')
+  writeFileSync(path, PNG)
+  const calls = []
+  controller.request = async (cmd, params) => {
+    calls.push({ cmd, ...params })
+    const blank = params.mode === 'screen'
+    return {
+      ok: true,
+      path,
+      width: 1,
+      height: 1,
+      printed: params.mode !== 'screen',
+      mode: params.mode,
+      stats: blank ? { colors: 2, average: 0 } : { colors: 1, average: 0 },
+    }
+  }
+  const result = await controller.run({ action: 'screenshot', hwnd: 100 }, exec())
+  assert.equal(result.ok, false)
+  assert.equal(result.blank, true)
+  assert.equal(result.retried, true)
+  assert.equal(result.mode, 'screen')
+  assert.match(result.text, /near-black/)
+  assert.equal(result.path, path)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].mode, 'print')
+  assert.equal(calls[1].mode, 'screen')
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('a black print frame that the screen capture rescues is a success', async () => {
+  const { controller, home, saved } = fakeController()
+  const path = join(home, 'rescued.png')
+  writeFileSync(path, PNG)
+  controller.request = async (cmd, params) => ({
+    ok: true,
+    path,
+    width: 1,
+    height: 1,
+    printed: params.mode !== 'screen',
+    mode: params.mode,
+    stats: params.mode === 'screen' ? { colors: 120, average: 96 } : { colors: 1, average: 0 },
+  })
+  const result = await controller.run({ action: 'screenshot', hwnd: 100 }, exec())
+  assert.equal(result.ok, true)
+  assert.equal(result.blank, false)
+  assert.equal(result.retried, true)
+  assert.match(result.text, /retried with the visible screen/)
+  assert.equal(result.images.length, 1)
+  assert.equal(saved.length, 1)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('an explicit screen capture is not retried', async () => {
+  const { controller, home } = fakeController()
+  const path = join(home, 'screen.png')
+  writeFileSync(path, PNG)
+  const calls = []
+  controller.request = async (cmd, params) => {
+    calls.push({ cmd, ...params })
+    return { ok: true, path, width: 1, height: 1, printed: false, mode: 'screen', stats: { colors: 1, average: 0 } }
+  }
+  const result = await controller.run({ action: 'screenshot', hwnd: 100, mode: 'screen' }, exec())
+  assert.equal(result.ok, false)
+  assert.equal(result.retried, false)
+  assert.equal(result.mode, 'screen')
+  assert.equal(calls.length, 1)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('a protected target surfaces the worker refusal', async () => {
+  const { controller, home } = fakeController({
+    request: async () => {
+      throw new Error("denied: 'KeePassXC' (pid 43) is a protected application; operate another window")
+    },
+  })
+  const result = await controller.run({ action: 'click', elementId: 'e2' }, exec())
+  assert.equal(result.ok, false)
+  assert.match(result.text, /protected application/)
+  assert.match(result.text, /KeePassXC/)
   await controller.dispose()
   rmSync(home, { recursive: true, force: true })
 })

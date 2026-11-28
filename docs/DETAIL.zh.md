@@ -1,6 +1,6 @@
 # 压缩分档与综合工作台
 
-> DSH 插件 `dsh-harness-toolbox` · 版本 **3.1.0** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH 插件 `dsh-harness-toolbox` · 版本 **3.2.0** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 五档上下文压缩，加上一整套围着它的工作台：输入框上方的上下文试管、空白会话的本机用量看板、六套托管组件与一个本地模型、一套跟着 DSH 深浅自动切换的配色、全局与工作区规则、项目记忆、按会话绑定的仓库发布，以及一份放在 DSH 之外的本机会话快照。
 
@@ -77,8 +77,8 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 | `memory_search` | 按词与字符二元组检索，可按 kind / scope 过滤 |
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
 | `memory_dream` | 离线归并近重复、退役过期条目、重建 MEMORY.md，默认只预览 |
-| `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 点击 / 填表 / 按键 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标 |
-| `computer_use` | Windows UIA 电脑控制：列窗口 / snapshot / 按元素点击 / 赋值 / 按键 / 滚动 / 截图 / 等待；允许前台输入，停止键随时中断 |
+| `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 命中测试后点击、悬停、拖拽 / 填表、选下拉 / 滚动、前进后退刷新 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标，按会话分页 |
+| `computer_use` | Windows UIA 电脑控制：列窗口（带进程名）/ snapshot / 按元素点击、悬停、拖拽、赋值、按键 / 滚动 / 窗口最小化、最大化、还原、关闭 / 截图 / 等待；受保护应用直接拒绝，停止键随时中断 |
 
 两条实时操作面共用一个控制租约：面板「电脑」页或右下角浮层可以停止，停止键默认 `Esc`，停止后本轮不得重试，恢复只允许在面板点「恢复」；每个动作写审计。详见 [WEB-COMPUTER.md](WEB-COMPUTER.md)。
 
@@ -90,7 +90,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 
 ## 安装
 
-DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.1.0`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js ≥ 24.9、DSH 运行时 `0.2.2-rc.3`（含）到 `0.3.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
+DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.2.0`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js ≥ 24.9、DSH 运行时 `0.2.2-rc.3`（含）到 `0.3.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
 
 ## 边界与许可
 
