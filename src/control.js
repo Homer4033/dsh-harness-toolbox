@@ -228,6 +228,10 @@ export function createControl(options = {}) {
   }
 
   function status() {
+    // The hotkey helper stops control from another process by writing the stop
+    // file. Reading the state without consuming that file would keep reporting
+    // `active` after a human already pressed the key.
+    applyStopFile()
     expireIfNeeded()
     const lease = state.lease
     return {

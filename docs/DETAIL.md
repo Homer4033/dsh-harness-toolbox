@@ -83,7 +83,7 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `app_test` | in-page rendering probe: drives this plugin's own panel inside the DSH page (open / snapshot / read / styles / click / fill / wait / align / console), `align` reports edge drift, no mouse and no other host UI |
 | `computer_use` | Windows UIA desktop control: list windows with process names / snapshot / element click, hover, drag, set value, key / scroll / window minimize, maximize, restore, close / screenshot / wait; protected applications are refused and the stop key interrupts |
 
-Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to `Esc`, a stopped turn must not retry, and only the panel can resume; every action is audited. See [WEB-COMPUTER.md](WEB-COMPUTER.md).
+Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to **`Ctrl+Shift+E`** (a low-level keyboard hook takes over when the combination is already taken), a stopped turn must not retry, and only the panel can resume; every action is audited. A desktop takeover lights a native gradient glow around the whole screen with the stop hotkey on it (visible while working in another app); a `web_test` lease still uses the in-page rim. See [WEB-COMPUTER.md](WEB-COMPUTER.md).
 
 ## Local backups
 

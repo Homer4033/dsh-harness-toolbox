@@ -155,7 +155,14 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 
 ### 第 27 条
 
-**人类接管（3.0.0）**：`control` 只允许一个租约；stop 同时清租约、写 stop 文件、停 hotkey、杀 worker/关 web 浏览器；停后工具必须返回 stopped 且不得重试；`resume` 只能由面板 POST，agent 无 resume 动作；审计每个动作一行，最多 500 条；浮层停止条常显于活跃/停止状态，按钮走 `actionButton()`。
+**人类接管（3.0.0，3.8.0 补齐热键与屏幕级提示）**：`control` 只允许一个租约；stop 同时清租约、写 stop 文件、停 hotkey、停光晕、杀 worker/关 web 浏览器；停后工具必须返回 `stopped` 且不得重试；`resume` 只能由面板 POST，agent 无 resume 动作；审计每个动作一行，最多 500 条；浮层停止条常显于活跃/停止状态，按钮走 `actionButton()`；默认停止热键是 **Ctrl+Shift+E**（3.7.1 起，旧配置里的 `Esc` 读时迁移）。
+
+**3.8.0：热键与光晕是两个独立于 UIA worker 的 helper 进程。** 3.7.2 实测 `Ctrl+Shift+E` 其实按到了——热键进程 `Stop-Process -Force` 杀掉 worker，退出码正是 `4294967295`（`-1`）——但页面里的 `.ct-control-edge` 是网页浮层、只能框住 DSH 渲染区，`control.status()` 又不读 stop 文件，于是面板一直显示「接管中」，看起来像没中止。现在：
+
+- **热键**：`startHotkey()` 不再要求 worker 存活（`-KillPid 0` 表示没有要杀的 pid）；`windows-hotkey.ps1` 的 `-Mode auto` 先试 `RegisterHotKey`，失败（组合键被别的软件占用）自动退到 `SetWindowsHookEx(WH_KEYBOARD_LL)`，钩子回调在 C# 里直接写 stop 文件、杀 worker、`PostThreadMessage` 唤醒消息循环退出；`ready` 行回报 `mode: register|hook`，`computer_use status` 的 `hotkey: { running, pid, mode, error }` 照实回报。两条路径都用 `keybd_event` 注入真实按键验证过会写出 `{"at":…,"reason":"hotkey Ctrl+Shift+E"}`。
+- **光晕**：`ensureTakeover()` 在每次 mutating 动作写心跳 `<stateDir>/takeover.json`（`until` = 租约到期、`at`、`hotkey`），再确保 `windows-overlay.ps1` 存活。窗口覆盖整个虚拟屏幕（`SetProcessDpiAwarenessContext` 优先，逐级退回），按 `Screen.AllScreens` 每块屏画三圈渐变边（青→紫→粉→琥珀，中带旋转 + 呼吸），主屏底部写「AI 接管中 · 按 <热键> 中止」；`WS_EX_TRANSPARENT|NOACTIVATE|TOOLWINDOW` + `ShowActivated=False` 保证鼠标穿透、不抢焦点、不上 Alt+Tab。它自己盯 stop 文件、心跳 `until`、父进程 pid（以及可选 TTL），任一成立即关闭——三种关闭路径都已实机验证，不留孤儿窗口。WPF 不可用时只报 `error` 并降级。
+- **停止语义**：worker 退出、请求超时、`killWorker` 三条路径都用 `tagStop()` 打 `code: 'stopped'`，`run()` 返回 `{ ok: false, stopped: true, control }` 并停掉光晕/热键，不再报成崩溃；`control.status()` 消费 stop 文件，面板轮询就能翻成「AI 控制已停止」并给出恢复按钮。
+- **页面浮层边界**：`.ct-control-edge` 只给 `web_test` 租约；desktop 租约且 `computer.overlay.running` 为真时不画页面边缘（原生光晕负责整块屏幕），原生窗口没起来时才退回页面边缘。胶囊、按钮与审计不变。
 
 ### 第 28 条
 

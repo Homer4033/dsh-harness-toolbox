@@ -86,6 +86,21 @@ test('a stop file written by the hotkey helper wins without an in-process stop',
   rmSync(dir, { recursive: true, force: true })
 })
 
+test('a status read alone consumes the stop file the hotkey wrote', () => {
+  const dir = tempDir()
+  const control = createControl({ dir, now: () => 1000 })
+  control.acquire('desktop', 'session-a', { ttlMs: 5000 })
+  writeFileSync(control.stopPath, JSON.stringify({ at: 2000, reason: 'hotkey Ctrl+Shift+E' }), 'utf8')
+  // The panel polls status every couple of seconds; that read is what turns a
+  // helper stop into the visible stopped state, without any tool call.
+  const status = control.status()
+  assert.equal(status.stopped, true)
+  assert.equal(status.active, false)
+  assert.equal(status.reason, 'hotkey Ctrl+Shift+E')
+  assert.throws(() => control.assert('desktop', 'session-a'), /human stopped control/)
+  rmSync(dir, { recursive: true, force: true })
+})
+
 test('the audit trail is JSONL, read back newest-last, and bounded', () => {
   const dir = tempDir()
   const control = createControl({ dir, now: () => 1000 })

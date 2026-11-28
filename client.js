@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.7.2'
+    const PLUGIN_VERSION = '3.8.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -4975,13 +4975,19 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const hotkey = typeof control.stopHotkey === 'string' && control.stopHotkey ? control.stopHotkey : 'Ctrl+Shift+E'
       const scope = control.scope === 'desktop' ? t('controlDesktop') : t('controlWeb')
       const label = stopped ? t('controlStopped') : t('controlActive').replace('{scope}', scope)
+      // The in-page rim can only frame the DSH renderer. A desktop takeover is
+      // outlined by the native screen-wide glow instead, so the rim is kept as
+      // the fallback for the case where that native window is not running.
+      const computer = payload && payload.computer ? payload.computer : null
+      const nativeGlow = Boolean(computer && computer.overlay && computer.overlay.running === true)
+      const drawEdge = live && (control.scope !== 'desktop' || !nativeGlow)
       const layer = h('div', {
         key: 'control-layer',
         className: 'ct-control-layer ct-skin',
         'data-palette': appearance.palette,
         'data-motion': appearance.motion,
       },
-      live ? h('div', {
+      drawEdge ? h('div', {
         className: 'ct-control-edge',
         'data-state': 'active',
         'aria-hidden': 'true',

@@ -1071,7 +1071,9 @@ export function apply(ctx) {
   async function controlPayload() {
     const settings = readSettings(homeDir()).settings
     return {
-      control: control.status(),
+      // The floating pill reads the stop key from here: the lease itself knows
+      // nothing about settings.
+      control: { ...control.status(), stopHotkey: normalizeHotkey(settings.computer.stopHotkey) },
       computer: await computer.run({ action: 'status' }, {}),
       webTest: await webTester.status(''),
       settings: { computer: settings.computer, webTest: settings.webTest },
@@ -1100,6 +1102,7 @@ export function apply(ctx) {
           if (action === 'stop') {
             control.stop(body.reason || 'human takeover from panel')
             computer.stopHotkey()
+            computer.stopOverlay()
             computer.killWorker()
             await webTester.closeBrowser()
             sendJson(res, 200, await controlPayload())

@@ -3096,6 +3096,29 @@ test('the floating takeover pill shows a full-frame edge, the stop hotkey and th
   assert.deepEqual(buttons.map((node) => node.props['data-action']), ['controlResume', 'controlRelease'])
   assert.equal(nodes.some((node) => hasClass(node, 'ct-control-edge')), false, 'a stopped lease draws no edge')
   assert.equal(nodes.some((node) => hasClass(node, 'ct-control-hint')), false, 'no stop hint after the stop')
+
+  // A desktop lease is outlined by the native screen-wide glow; the in-page
+  // rim would only frame the DSH renderer and is kept as the fallback.
+  const desktopGlow = {
+    control: { active: true, scope: 'desktop', stopped: false, stopHotkey: 'Ctrl+Shift+E' },
+    computer: { overlay: { running: true }, worker: { running: true } },
+  }
+  plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([desktopGlow, false])))
+  nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
+  assert.equal(nodes.some((node) => hasClass(node, 'ct-control-edge')), false, 'the native glow replaces the in-page rim')
+  assert.ok(nodes.some((node) => hasClass(node, 'ct-control-pill')), 'the pill stays available in the page')
+
+  const desktopFallback = {
+    control: { active: true, scope: 'desktop', stopped: false, stopHotkey: 'Ctrl+Shift+E' },
+    computer: { overlay: { running: false } },
+  }
+  plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([desktopFallback, false])))
+  nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
+  assert.ok(nodes.some((node) => hasClass(node, 'ct-control-edge')), 'without the native window the rim is still drawn')
   assert.match(source, /\.ct-control-layer \{/)
   assert.match(source, /\.ct-control-edge \{/)
   assert.match(source, /\.ct-control-hint \{/)

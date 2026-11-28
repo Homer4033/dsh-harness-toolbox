@@ -13,7 +13,7 @@
  */
 
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import readline from 'node:readline'
 import { normalizeHotkey } from './control.js'
@@ -25,6 +25,7 @@ export const COMPUTER_ACTIONS = [
 
 const DEFAULT_LEASE_MINUTES = 10
 const WORKER_TIMEOUT_MS = 30_000
+const TAKE_HELPER_READY_MS = 4_000
 
 /**
  * Applications this lane refuses to drive, however the caller names them.
@@ -124,6 +125,11 @@ export class ComputerController {
     this.stopFile = options.stopFile || join(this.home, 'compression-tiers', 'control', 'stop')
     this.workerScript = join(this.pluginRoot, 'src', 'native', 'windows-uia.ps1')
     this.hotkeyScript = join(this.pluginRoot, 'src', 'native', 'windows-hotkey.ps1')
+    this.overlayScript = join(this.pluginRoot, 'src', 'native', 'windows-overlay.ps1')
+    // The overlay and the hotkey helper are separate processes on purpose:
+    // a blocked or killed UIA worker must not take the stop hint with it, and
+    // the screen-wide glow must outlive every single action of the lease.
+    this.leaseFile = join(this.stateDir, 'takeover.json')
     this.worker = null
     this.workerReady = false
     this.starting = null
@@ -134,6 +140,9 @@ export class ComputerController {
     this.hotkey = null
     this.hotkeyInfo = null
     this.hotkeyError = ''
+    this.overlay = null
+    this.overlayInfo = null
+    this.overlayError = ''
     this.closed = false
     this.lastWorker = null
   }
@@ -158,6 +167,59 @@ export class ComputerController {
     return this.platform === 'win32' && Boolean(resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists }))
   }
 
+  stopHotkeyName() {
+    return normalizeHotkey(this.settings().stopHotkey)
+  }
+
+  leaseMinutes() {
+    const value = Number(this.settings().leaseMinutes)
+    return Number.isInteger(value) && value >= 1 && value <= 60 ? value : DEFAULT_LEASE_MINUTES
+  }
+
+  /**
+   * Heartbeat the native overlay watches. The lease is extended on every
+   * mutating action, and the overlay must live exactly as long as the lease:
+   * writing the end time here keeps both processes agreeing without a second
+   * IPC channel.
+   */
+  writeLeaseFile(until) {
+    try {
+      mkdirSync(this.stateDir, { recursive: true })
+      const payload = JSON.stringify({
+        until: Number(until) || 0,
+        at: Date.now(),
+        hotkey: this.stopHotkeyName(),
+      })
+      const tmp = `${this.leaseFile}.${process.pid}.tmp`
+      writeFileSync(tmp, payload, 'utf8')
+      renameSync(tmp, this.leaseFile)
+    } catch (error) {
+      this.trace('computer:lease-file-failed', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  clearLeaseFile() {
+    try {
+      rmSync(this.leaseFile, { force: true })
+    } catch {
+      // It may never have existed.
+    }
+  }
+
+  /**
+   * One call per mutating action, after the lease was acquired: refresh the
+   * overlay heartbeat, then make sure both helper processes are alive — even
+   * when the UIA worker is not.
+   */
+  async ensureTakeover() {
+    if (this.platform !== 'win32') return
+    const status = this.controlOf().status()
+    const until = Number(status && status.expiresAt) || (Date.now() + this.leaseMinutes() * 60_000)
+    this.writeLeaseFile(until)
+    await this.startHotkey()
+    await this.startOverlay()
+  }
+
   async run(args = {}, exec) {
     const action = String(args.action || 'status').trim().toLowerCase()
     if (!COMPUTER_ACTIONS.includes(action)) {
@@ -171,8 +233,9 @@ export class ComputerController {
     if (action === 'stop') {
       this.controlOf().stop('computer_use stop')
       this.stopHotkey()
+      this.stopOverlay()
       this.killWorker()
-      return { ok: true, action, text: 'computer_use stopped. The worker is gone; a human can resume control from the panel.' }
+      return { ok: true, action, text: 'computer_use stopped. The worker and the takeover overlay are gone; a human can resume control from the panel.' }
     }
     const mutating = ['click', 'move', 'drag', 'type', 'key', 'scroll', 'window'].includes(action)
     try {
@@ -198,7 +261,30 @@ export class ComputerController {
       })
       return result
     } catch (error) {
-      this.controlOf().appendAudit({ scope: 'desktop', sessionId, action, target: '', ok: false, detail: error instanceof Error ? error.message : String(error) })
+      const stopped = error && error.code === 'stopped'
+      this.controlOf().appendAudit({
+        scope: 'desktop',
+        sessionId,
+        action,
+        target: '',
+        ok: false,
+        detail: stopped ? 'stopped by the stop hotkey' : (error instanceof Error ? error.message : String(error)),
+      })
+      if (stopped) {
+        this.stopHotkey()
+        this.stopOverlay()
+        this.clearLeaseFile()
+        return {
+          ok: false,
+          action,
+          stopped: true,
+          control: this.controlOf().status(),
+          text: [
+            `computer_use ${action} was stopped: the human pressed the stop hotkey.`,
+            'The UIA worker and the takeover overlay are gone; control stays stopped until a human resumes it from the panel.',
+          ].join('\n'),
+        }
+      }
       return { ok: false, action, text: `computer_use ${action} failed: ${error instanceof Error ? error.message : String(error)}` }
     }
   }
@@ -212,7 +298,7 @@ export class ComputerController {
   async execute(action, args, sessionId) {
     await this.ensureWorker()
     if (action !== 'probe' && action !== 'list_windows' && action !== 'snapshot' && action !== 'foreground' && action !== 'idle') {
-      await this.startHotkey()
+      await this.ensureTakeover()
     }
     switch (action) {
       case 'probe':
@@ -321,9 +407,15 @@ export class ComputerController {
         }
         for (const [, entry] of this.pending) {
           clearTimeout(entry.timer)
-          entry.reject(new Error(`UIA worker exited (${code})${this.stderr ? `: ${truncate(this.stderr, 400)}` : ''}`))
+          entry.reject(this.tagStop(new Error(`UIA worker exited (${code})${this.stderr ? `: ${truncate(this.stderr, 400)}` : ''}`)))
         }
         this.pending.clear()
+        // A worker that died on its own ends the takeover: the glow and the
+        // hotkey belong to a live lease, not to a dead helper.
+        if (this.worker === null) {
+          this.stopHotkey()
+          this.stopOverlay()
+        }
         if (!settled) {
           finish(new Error(`UIA worker exited before ready (${code})${this.stderr ? `: ${truncate(this.stderr, 400)}` : ''}`))
         }
@@ -348,7 +440,7 @@ export class ComputerController {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         this.killWorker()
-        reject(new Error(`UIA worker timed out: ${cmd}`))
+        reject(this.tagStop(new Error(`UIA worker timed out: ${cmd}`)))
       }, Math.max(1_000, timeoutMs))
       if (timer && typeof timer.unref === 'function') timer.unref()
       this.pending.set(id, { resolve, reject, timer, cmd })
@@ -362,26 +454,48 @@ export class ComputerController {
     })
   }
 
+  /** Mark an error as a human stop when the stop file exists. */
+  tagStop(error) {
+    if (error && existsSync(this.stopFile)) error.code = 'stopped'
+    return error
+  }
+
+  spawnHelper(script, args) {
+    const powershell = resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists })
+    if (!powershell) throw new Error('Windows PowerShell was not found')
+    if (!existsSync(script)) throw new Error(`missing helper script: ${script}`)
+    return spawn(powershell, [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass',
+      '-File', script,
+      ...args,
+    ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  }
+
+  /**
+   * The global stop hotkey, in its own process. It never depends on the UIA
+   * worker being alive: a worker blocked inside a UIA call is exactly the case
+   * where the human must still be able to stop the lane.
+   */
   async startHotkey() {
     if (this.platform !== 'win32') return
-    if (this.hotkey && this.hotkeyInfo && !this.hotkey.killed) return
-    const settings = this.settings()
-    const hotkey = normalizeHotkey(settings.stopHotkey)
-    if (!this.worker) return
-    const workerPid = this.worker.pid
-    const powershell = resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists })
-    if (!powershell || !existsSync(this.hotkeyScript)) return
+    if (this.hotkey && this.hotkey.exitCode === null && !this.hotkey.killed) return
+    const hotkey = this.stopHotkeyName()
+    const workerPid = this.worker && this.worker.exitCode === null ? this.worker.pid : 0
     this.stopHotkey()
     this.hotkeyError = ''
-    const proc = spawn(powershell, [
-      '-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass',
-      '-File', this.hotkeyScript,
-      '-StopFile', this.stopFile,
-      '-Hotkey', hotkey,
-      '-KillPid', String(workerPid),
-    ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    let proc
+    try {
+      proc = this.spawnHelper(this.hotkeyScript, [
+        '-StopFile', this.stopFile,
+        '-Hotkey', hotkey,
+        '-KillPid', String(workerPid),
+      ])
+    } catch (error) {
+      this.hotkeyError = error instanceof Error ? error.message : String(error)
+      return
+    }
     this.hotkey = proc
-    this.hotkeyInfo = { hotkey, pid: proc.pid, startedAt: Date.now() }
+    this.hotkeyInfo = { hotkey, pid: proc.pid, startedAt: Date.now(), mode: '' }
     await new Promise((resolve) => {
       let settled = false
       const finish = () => {
@@ -389,7 +503,7 @@ export class ComputerController {
         settled = true
         resolve()
       }
-      const timer = setTimeout(finish, 3_000)
+      const timer = setTimeout(finish, TAKE_HELPER_READY_MS)
       if (timer && typeof timer.unref === 'function') timer.unref()
       const lines = readline.createInterface({ input: proc.stdout })
       lines.on('line', (line) => {
@@ -398,7 +512,10 @@ export class ComputerController {
         try {
           const message = JSON.parse(text)
           if (message.type === 'ready') {
-            this.hotkeyInfo.ready = true
+            if (this.hotkeyInfo && this.hotkeyInfo.pid === proc.pid) {
+              this.hotkeyInfo.ready = true
+              this.hotkeyInfo.mode = String(message.mode || 'register')
+            }
             finish()
           } else if (message.type === 'error') {
             this.hotkeyError = String(message.error || 'hotkey registration failed')
@@ -411,10 +528,15 @@ export class ComputerController {
       proc.stderr.on('data', (chunk) => {
         this.hotkeyError = truncate(String(chunk), 300)
       })
-      proc.on('exit', () => {
+      proc.on('error', (error) => {
+        this.hotkeyError = `hotkey helper failed to start: ${error instanceof Error ? error.message : String(error)}`
+        finish()
+      })
+      proc.on('exit', (code) => {
         if (this.hotkey === proc) {
           this.hotkey = null
           this.hotkeyInfo = null
+          if (code && !this.hotkeyError) this.hotkeyError = `hotkey helper exited (${code})`
         }
         finish()
       })
@@ -430,6 +552,91 @@ export class ComputerController {
     }
   }
 
+  /**
+   * The screen-wide takeover glow. It is a topmost, click-through WPF window
+   * over the whole virtual screen, so the hint stays visible while the human
+   * works in another application — an in-page border only ever framed the DSH
+   * renderer. The window closes itself on the stop file or when the lease the
+   * heartbeat describes runs out; a missing WPF degrades to nothing and never
+   * blocks control.
+   */
+  async startOverlay() {
+    if (this.platform !== 'win32') return
+    if (this.overlay && this.overlay.exitCode === null && !this.overlay.killed) return
+    this.stopOverlay()
+    this.overlayError = ''
+    let proc
+    try {
+      proc = this.spawnHelper(this.overlayScript, [
+        '-StopFile', this.stopFile,
+        '-LeaseFile', this.leaseFile,
+        '-Hotkey', this.stopHotkeyName(),
+        '-Label', `AI 接管中 · 按 ${this.stopHotkeyName()} 中止`,
+        '-ParentPid', String(process.pid),
+      ])
+    } catch (error) {
+      this.overlayError = error instanceof Error ? error.message : String(error)
+      return
+    }
+    this.overlay = proc
+    this.overlayInfo = { pid: proc.pid, startedAt: Date.now(), mode: '' }
+    await new Promise((resolve) => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        resolve()
+      }
+      const timer = setTimeout(finish, TAKE_HELPER_READY_MS)
+      if (timer && typeof timer.unref === 'function') timer.unref()
+      const lines = readline.createInterface({ input: proc.stdout })
+      lines.on('line', (line) => {
+        const text = String(line || '').trim()
+        if (!text) return
+        try {
+          const message = JSON.parse(text)
+          if (message.type === 'ready') {
+            if (this.overlayInfo && this.overlayInfo.pid === proc.pid) {
+              this.overlayInfo.ready = true
+              this.overlayInfo.mode = String(message.mode || 'wpf')
+              this.overlayInfo.bounds = message.bounds || null
+            }
+            finish()
+          } else if (message.type === 'error') {
+            this.overlayError = String(message.error || 'overlay failed')
+            finish()
+          }
+        } catch {
+          // ignore non-JSON diagnostics
+        }
+      })
+      proc.stderr.on('data', (chunk) => {
+        this.overlayError = truncate(String(chunk), 300)
+      })
+      proc.on('error', (error) => {
+        this.overlayError = `overlay failed to start: ${error instanceof Error ? error.message : String(error)}`
+        finish()
+      })
+      proc.on('exit', (code) => {
+        if (this.overlay === proc) {
+          this.overlay = null
+          this.overlayInfo = null
+          if (code && !this.overlayError) this.overlayError = `overlay exited (${code})`
+        }
+        finish()
+      })
+    })
+  }
+
+  stopOverlay() {
+    const proc = this.overlay
+    this.overlay = null
+    this.overlayInfo = null
+    if (proc && !proc.killed) {
+      try { proc.kill() } catch { /* already gone */ }
+    }
+  }
+
   killWorker() {
     const proc = this.worker
     this.worker = null
@@ -437,11 +644,12 @@ export class ComputerController {
     this.starting = null
     for (const [, entry] of this.pending) {
       clearTimeout(entry.timer)
-      entry.reject(new Error('UIA worker is stopping'))
+      entry.reject(this.tagStop(new Error('UIA worker is stopping')))
     }
     this.pending.clear()
     if (!proc) return
     this.stopHotkey()
+    this.stopOverlay()
     try {
       if (this.platform === 'win32') {
         spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
@@ -782,14 +990,19 @@ export class ComputerController {
     const settings = this.settings()
     const supported = this.supported()
     const running = Boolean(this.worker && this.worker.exitCode === null)
+    const hotkeyRunning = Boolean(this.hotkey && this.hotkey.exitCode === null)
+    const overlayRunning = Boolean(this.overlay && this.overlay.exitCode === null)
+    const hotkeyMode = (this.hotkeyInfo && this.hotkeyInfo.mode) || ''
+    const overlayMode = (this.overlayInfo && this.overlayInfo.mode) || ''
     const text = [
       `computer_use ${supported ? (running ? 'worker ready' : 'idle') : 'unsupported'}`,
       `platform: ${this.platform}`,
       `powershell: ${supported ? resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists }) : '—'}`,
       `worker: ${running ? `pid ${this.worker.pid}` : 'stopped'}`,
       `stopHotkey: ${normalizeHotkey(settings.stopHotkey)}`,
+      `hotkey: ${hotkeyRunning ? `${hotkeyMode || 'starting'} (pid ${this.hotkey.pid})` : 'not running'}${this.hotkeyError ? ` · ${this.hotkeyError}` : ''}`,
+      `overlay: ${overlayRunning ? `${overlayMode || 'starting'} (pid ${this.overlay.pid})` : 'not running'}${this.overlayError ? ` · ${this.overlayError}` : ''}`,
       `control: ${control.active ? `active (${control.scope})` : 'idle'}${control.stopped ? ' · stopped' : ''}`,
-      this.hotkeyError ? `hotkey error: ${this.hotkeyError}` : '',
     ].filter(Boolean).join('\n')
     return {
       ok: supported,
@@ -799,8 +1012,10 @@ export class ComputerController {
       powershell: supported ? resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists }) : '',
       worker: running ? { running: true, pid: this.worker.pid, startedAt: this.lastWorker?.startedAt || 0 } : { running: false },
       stopHotkey: normalizeHotkey(settings.stopHotkey),
-      hotkey: this.hotkeyInfo,
+      hotkey: { running: hotkeyRunning, pid: hotkeyRunning ? this.hotkey.pid : 0, mode: hotkeyMode, error: this.hotkeyError },
       hotkeyError: this.hotkeyError,
+      overlay: { running: overlayRunning, pid: overlayRunning ? this.overlay.pid : 0, mode: overlayMode, error: this.overlayError },
+      overlayError: this.overlayError,
       control,
       sessionId: sessionId || '',
       text,
@@ -810,7 +1025,9 @@ export class ComputerController {
   async dispose() {
     this.closed = true
     this.stopHotkey()
+    this.stopOverlay()
     this.killWorker()
+    this.clearLeaseFile()
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         rmSync(this.shotsDir, { recursive: true, force: true })

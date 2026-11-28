@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import {
   COMPUTER_ACTIONS,
   ComputerController,
@@ -53,6 +55,8 @@ function fakeController(options = {}) {
   controller.ensureWorker = async () => {}
   controller.startHotkey = async () => {}
   controller.stopHotkey = () => {}
+  controller.startOverlay = async () => {}
+  controller.stopOverlay = () => {}
   controller.killWorker = () => {}
   controller.request = options.request || (async (cmd) => {
     if (cmd === 'ping') return { ok: true, powershell: '5.1', screen: { width: 1920, height: 1080 } }
@@ -368,7 +372,166 @@ test('status does not start the worker and reports the configured hotkey', async
   assert.equal(status.ok, true)
   assert.equal(status.worker.running, false)
   assert.equal(status.stopHotkey, 'Esc')
+  assert.equal(status.hotkey.running, false)
+  assert.equal(status.overlay.running, false)
   assert.match(status.text, /worker: stopped/)
   await controller.dispose()
   rmSync(home, { recursive: true, force: true })
+})
+
+/** A child process stand-in for the two takeover helpers. */
+function fakeProc() {
+  const proc = new EventEmitter()
+  proc.pid = 4100 + Math.floor(Math.random() * 1000)
+  proc.exitCode = null
+  proc.killed = false
+  proc.stdout = new PassThrough()
+  proc.stderr = new PassThrough()
+  proc.kill = () => {
+    proc.killed = true
+    proc.exitCode = 0
+    return true
+  }
+  return proc
+}
+
+function takeoverController(options = {}) {
+  const home = tempHome()
+  const spawned = []
+  const controller = new ComputerController({
+    home,
+    platform: 'win32',
+    pluginRoot: 'D:/DSH插件/压缩上下文',
+    exists: () => true,
+    env: { SystemRoot: 'C:\\Windows' },
+    readSettings: () => ({ computer: { stopHotkey: 'Ctrl+Shift+E', leaseMinutes: 10 } }),
+    control: options.control || fakeControl(),
+  })
+  controller.spawnHelper = (script, args) => {
+    const proc = fakeProc()
+    spawned.push({ script, args, proc })
+    return proc
+  }
+  return { controller, spawned, home }
+}
+
+test('the stop hotkey runs without a worker and falls back to the hook mode', async () => {
+  const { controller, spawned, home } = takeoverController()
+  const promise = controller.startHotkey()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(spawned.length, 1)
+  const { script, args } = spawned[0]
+  assert.match(script, /windows-hotkey\.ps1$/)
+  assert.ok(args.includes('-StopFile'))
+  assert.equal(args[args.indexOf('-Hotkey') + 1], 'Ctrl+Shift+E')
+  // No worker pid is known yet: the helper must still start and stop the lane.
+  assert.equal(args[args.indexOf('-KillPid') + 1], '0')
+  spawned[0].proc.stdout.write('{"type":"ready","mode":"hook","hotkey":"Ctrl+Shift+E"}\n')
+  await promise
+  assert.equal(controller.hotkeyInfo.ready, true)
+  assert.equal(controller.hotkeyInfo.mode, 'hook')
+  const status = await controller.run({ action: 'status' }, exec())
+  assert.equal(status.hotkey.running, true)
+  assert.equal(status.hotkey.mode, 'hook')
+  assert.match(status.text, /hotkey: hook/)
+  assert.equal(status.overlay.running, false)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('the screen-wide glow is its own helper and reports what it became', async () => {
+  const { controller, spawned, home } = takeoverController()
+  const promise = controller.startOverlay()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(spawned.length, 1)
+  const { script, args } = spawned[0]
+  assert.match(script, /windows-overlay\.ps1$/)
+  for (const flag of ['-StopFile', '-LeaseFile', '-Hotkey', '-ParentPid', '-Label']) {
+    assert.ok(args.includes(flag), `the overlay needs ${flag}`)
+  }
+  assert.match(args[args.indexOf('-Label') + 1], /接管中/)
+  assert.match(args[args.indexOf('-Label') + 1], /Ctrl\+Shift\+E/)
+  spawned[0].proc.stdout.write('{"type":"ready","mode":"wpf","screens":1,"bounds":{"x":0,"y":0,"width":1920,"height":1080}}\n')
+  await promise
+  assert.equal(controller.overlayInfo.ready, true)
+  assert.equal(controller.overlayInfo.mode, 'wpf')
+  const status = await controller.run({ action: 'status' }, exec())
+  assert.equal(status.overlay.running, true)
+  assert.match(status.text, /overlay: wpf/)
+  await controller.dispose()
+  assert.equal(controller.overlay, null)
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('the takeover heartbeat follows the lease end', async () => {
+  const control = fakeControl()
+  control.status = () => ({ active: true, stopped: false, scope: 'desktop', expiresAt: 987654321 })
+  const { controller, home } = takeoverController({ control })
+  controller.startHotkey = async () => {}
+  controller.startOverlay = async () => {}
+  await controller.ensureTakeover()
+  const lease = JSON.parse(readFileSync(controller.leaseFile, 'utf8'))
+  assert.equal(lease.until, 987654321)
+  assert.equal(lease.hotkey, 'Ctrl+Shift+E')
+  assert.equal(existsSync(controller.leaseFile), true)
+  await controller.dispose()
+  assert.equal(existsSync(controller.leaseFile), false, 'dispose removes the heartbeat')
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('stop tears down the worker, the hotkey and the overlay', async () => {
+  const { controller, home } = fakeController()
+  // The shared harness stubs the teardown helpers; this test wants the real ones.
+  controller.stopHotkey = ComputerController.prototype.stopHotkey
+  controller.stopOverlay = ComputerController.prototype.stopOverlay
+  controller.hotkey = { exitCode: null, pid: 11, killed: false, kill() { this.killed = true } }
+  controller.overlay = { exitCode: null, pid: 12, killed: false, kill() { this.killed = true } }
+  const overlay = controller.overlay
+  const result = await controller.run({ action: 'stop' }, exec())
+  assert.equal(result.ok, true)
+  assert.equal(controller.overlay, null)
+  assert.equal(controller.hotkey, null)
+  assert.equal(overlay.killed, true)
+  assert.match(result.text, /overlay/)
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('a worker killed by the stop hotkey is reported as a stop, not a crash', async () => {
+  const { controller, home } = fakeController()
+  controller.request = async () => {
+    const error = new Error('UIA worker exited (4294967295)')
+    error.code = 'stopped'
+    throw error
+  }
+  const result = await controller.run({ action: 'wait', ms: 30000 }, exec())
+  assert.equal(result.ok, false)
+  assert.equal(result.stopped, true)
+  assert.match(result.text, /stop hotkey/)
+  assert.match(result.text, /resume/i)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('the native helpers cover every screen and keep a hook fallback', () => {
+  const overlay = readFileSync(new URL('../src/native/windows-overlay.ps1', import.meta.url), 'utf8')
+  assert.match(overlay, /Topmost="True"/)
+  assert.match(overlay, /AllowsTransparency="True"/)
+  assert.match(overlay, /SetWindowPos/)
+  assert.match(overlay, /WS_EX|0x08000000/)
+  assert.match(overlay, /0x00000020/)
+  assert.match(overlay, /GradientStop/)
+  assert.match(overlay, /AllScreens/)
+  assert.match(overlay, /Test-Path -LiteralPath \$StopFile/)
+  assert.match(overlay, /LeaseFile/)
+  assert.match(overlay, /ParentPid/)
+  const hotkey = readFileSync(new URL('../src/native/windows-hotkey.ps1', import.meta.url), 'utf8')
+  assert.match(hotkey, /RegisterHotKey/)
+  assert.match(hotkey, /SetWindowsHookEx/)
+  assert.match(hotkey, /CallNextHookEx/)
+  assert.match(hotkey, /mode = \$used/)
+  assert.match(hotkey, /'hook'/)
+  const source = readFileSync(new URL('../src/computer.js', import.meta.url), 'utf8')
+  assert.match(source, /windows-overlay\.ps1/)
+  assert.match(source, /ensureTakeover/)
+  assert.match(source, /'-LeaseFile', this\.leaseFile/)
 })
