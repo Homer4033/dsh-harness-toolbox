@@ -1499,12 +1499,24 @@ export class WebTester {
     if (typeof args.selector === 'string' && args.selector) {
       const found = await this.evaluate(elementCenterScript(args.selector))
       if (!found || !found.ok) throw new Error(found && found.error ? found.error : 'selector not found')
-      const box = await this.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(args.selector)}); if (!el) return null; el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`)
+      // Chrome's capture clip is in page coordinates, so the viewport-relative
+      // box has to be offset by the current scroll. Without that, a screenshot
+      // of an element taken after scrolling captures whatever sits at the same
+      // distance from the top of the document instead of the element (3.6.2).
+      const box = await this.evaluate(`(() => {
+        const el = document.querySelector(${JSON.stringify(args.selector)})
+        if (!el) return null
+        el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+        const r = el.getBoundingClientRect()
+        return { x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height }
+      })()`)
       if (!box || box.width <= 0 || box.height <= 0) throw new Error(`element has no box: ${args.selector}`)
       clip = { x: Math.max(0, box.x), y: Math.max(0, box.y), width: box.width, height: box.height, scale: 1 }
       target = args.selector
     }
-    const params = { format: 'png', fromSurface: true, captureBeyondViewport: fullPage && !clip }
+    // A clipped capture has to reach past the viewport: an element can be
+    // taller than the window, and Chrome refuses to grow the surface otherwise.
+    const params = { format: 'png', fromSurface: true, captureBeyondViewport: fullPage || Boolean(clip) }
     if (clip) params.clip = clip
     // With `fromSurface: true` the compositor can leave never-painted tiles
     // transparent, which decodes as black in the PNG. Pin the default backdrop

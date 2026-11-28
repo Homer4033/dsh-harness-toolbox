@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.6.2 — 2026-11-29
+
+- **修 `web_test` 的元素截图在滚动后截错位置**（对照 Trae 的截图实现时现场复现）：`screenshot` 按 `selector` 裁剪时把 `getBoundingClientRect()` 的**视口坐标**直接当成了 `Page.captureScreenshot` 的 `clip`，而 Chrome 的 clip 是**页面坐标**。先在 5000px 页面上滚动再截 `#t`，实际落盘的是文档同偏移处的另一块（实测全红，目标本应是绿色），并且高于视口的元素不会被完整捕获。
+- **修法**：`src/web-test.js` 的 clip 改为 `rect.left + window.scrollX` / `rect.top + window.scrollY`（页面坐标），并对裁剪截图统一带 `captureBeyondViewport: true`，使高元素也能越过视口完整落盘；视口截图仍不带 clip、不放大成整页。思路对照 Trae 的截图实现（Electron `webContents.debugger` + `Page.captureScreenshot`，clip 同样把 `window.scrollX/Y` 加进 `getBoundingClientRect()`）。
+- **实测**：滚动 2400px 后截 `#t` → 300×200 全绿（修前全红）；1500px 高的渐变元素 → 300×1500，顶部洋红、底部青色，完整无裁切。
+- **测试**：`test/web-test.test.js` 新增「an element screenshot clips in page coordinates and reaches past the viewport」——断言 `Page.captureScreenshot` 的 `clip` 是页面坐标、裁剪截图 `captureBeyondViewport: true`、视口截图无 clip 且不放大；400 → **401**。
+- 文档：[FACTS.md](FACTS.md)（Web 测试元素截图坐标）、[VERIFY.md](VERIFY.md)（按改动面断言）、README 中英；版本 3.6.2。
+
 ## 3.6.1 — 2026-11-29
 
 - **修 3.6.0 的 `memory_dream action:'review'` 在真实宿主里直接失败**（装好 3.6.0、重启 DSH 后现场发现）：调用返回 `tool "memory_dream" returned invalid output: value is not lossless JSON`。原因是 review 行里按提案类型缺省的字段写成了 `undefined`——合并提案有 `importance: undefined` 与 `ageDays: undefined`，退役提案有 `similarity: undefined`——宿主的工具层会对结果做一次严格 JSON 往返校验，`undefined` 键在往返中消失，于是整次调用被判为无效；`propose` / `decide` / `reconcile` / `search` / `write` 当场都正常。

@@ -305,6 +305,47 @@ test('console and network entries stay with the page that produced them', async 
   rmSync(home, { recursive: true, force: true })
 })
 
+test('an element screenshot clips in page coordinates and reaches past the viewport', async () => {
+  const { tester, home } = pageTester()
+  try {
+    const sent = []
+    // A 1x1 transparent PNG is enough: only the request matters here.
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    tester.pageSession = 'page-1'
+    tester.evaluate = async (expression) => {
+      const text = String(expression)
+      if (text.includes('window.scrollX')) return { x: 40, y: 2140, width: 300, height: 200 }
+      if (text.includes('getBoundingClientRect')) return { ok: true, x: 190, y: 2240, width: 300, height: 200 }
+      return null
+    }
+    tester.cdp = {
+      send: async (method, params) => {
+        sent.push({ method, params })
+        if (method === 'Page.captureScreenshot') return { data: png }
+        return {}
+      },
+    }
+    const shot = await tester.screenshot({ selector: '#target' })
+    const request = sent.find((call) => call.method === 'Page.captureScreenshot')
+    assert.ok(request, 'the capture request is sent')
+    // `getBoundingClientRect` is viewport-relative; the clip is not. The page
+    // offset must be part of the clip or a scrolled element captures the wrong
+    // slice of the document (fixed in 3.6.2, reference: Trae's screenshot clip).
+    assert.deepEqual(request.params.clip, { x: 40, y: 2140, width: 300, height: 200, scale: 1 })
+    assert.equal(request.params.captureBeyondViewport, true, 'a tall element has to reach past the viewport')
+    assert.equal(shot.ok, true)
+    assert.equal(shot.target, '#target')
+    assert.ok(shot.bytes > 0)
+    sent.length = 0
+    await tester.screenshot({})
+    const viewport = sent.find((call) => call.method === 'Page.captureScreenshot')
+    assert.equal(viewport.params.clip, undefined, 'a viewport shot has no clip')
+    assert.equal(viewport.params.captureBeyondViewport, false, 'a viewport shot must not grow into a full page')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
 test('the live headless browser path: click, fill, read, screenshot, no cursor move', { skip: process.env.CT_WEB_LIVE !== '1' }, async (t) => {
   const home = mkdtempSync(join(tmpdir(), 'ct-web-live-'))
   const control = fakeControl()
