@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.7.1'
+    const PLUGIN_VERSION = '3.7.2'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -7931,6 +7931,81 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       return style
     }
 
+    /**
+     * Compare the boxes of several panel elements. Each edge/axis reports the
+     * most common value as the expected one and lists every element more than
+     * `tolerance` pixels away. This is the "are these rows aligned?" check:
+     * it reads geometry only, nothing is clicked and nothing moves.
+     */
+    function appTestAlign(root, selectors, tolerance) {
+      const rows = selectors.map(function (selector) {
+        let element = selector === APP_TEST_ROOT ? root : null
+        if (!element) {
+          try {
+            element = root.querySelector(selector)
+          } catch {
+            throw new Error('invalid selector: ' + selector)
+          }
+        }
+        if (!element) throw new Error('selector not found inside the panel: ' + selector)
+        if (element !== root && !root.contains(element)) throw new Error('selector escapes the panel root')
+        const box = appTestBox(element)
+        if (!box) throw new Error('element has no box: ' + selector)
+        return {
+          selector: selector,
+          tag: String(element.tagName || '').toLowerCase(),
+          box: box,
+          edges: {
+            left: box.x,
+            right: box.x + box.width,
+            top: box.y,
+            bottom: box.y + box.height,
+            centerX: box.x + box.width / 2,
+            centerY: box.y + box.height / 2,
+            width: box.width,
+            height: box.height,
+          },
+        }
+      })
+      const EDGES = ['left', 'right', 'top', 'bottom', 'centerX', 'centerY', 'width', 'height']
+      const alignment = {}
+      const deviations = []
+      for (const edge of EDGES) {
+        const values = rows.map(function (row) { return { selector: row.selector, value: Math.round(row.edges[edge] * 10) / 10 } })
+        const counts = new Map()
+        for (const row of values) counts.set(row.value, (counts.get(row.value) || 0) + 1)
+        let expected = values[0].value
+        let best = 0
+        for (const [value, count] of counts.entries()) {
+          if (count > best) {
+            best = count
+            expected = value
+          }
+        }
+        const outliers = values
+          .filter(function (row) { return Math.abs(row.value - expected) > tolerance })
+          .map(function (row) { return { selector: row.selector, value: row.value, delta: Math.round((row.value - expected) * 10) / 10 } })
+        alignment[edge] = { aligned: outliers.length === 0, expected: expected, outliers: outliers }
+        for (const outlier of outliers) deviations.push({ edge: edge, expected: expected, ...outlier })
+      }
+      const lines = ['对齐（容差 ' + tolerance + 'px）：']
+      for (const edge of EDGES) {
+        const row = alignment[edge]
+        lines.push(row.aligned
+          ? '- ' + edge + '：✓ ' + row.expected + 'px'
+          : '- ' + edge + '：✗ 期望 ' + row.expected + 'px；' + row.outliers.map(function (item) { return item.selector + ' 偏 ' + item.delta + 'px' }).join('，'))
+      }
+      for (const row of rows) lines.push('- ' + row.selector + ' @' + row.box.x + ',' + row.box.y + ' ' + row.box.width + 'x' + row.box.height)
+      return {
+        ok: true,
+        tolerance: tolerance,
+        boxes: rows.map(function (row) { return { selector: row.selector, tag: row.tag, box: row.box } }),
+        alignment: alignment,
+        deviations: deviations,
+        text: lines.join('\n'),
+      }
+    }
+
     function appTestClick(element) {
       if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ block: 'center', inline: 'nearest' })
       if (typeof element.click === 'function') element.click()
@@ -8023,6 +8098,13 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           entries: entries,
           text: entries.length ? entries.map(function (entry) { return '[' + entry.level + '] ' + entry.text }).join('\n') : '没有捕获到客户端错误或警告。',
         }
+      }
+      if (action === 'align') {
+        const selectors = Array.isArray(args.selectors) ? args.selectors.filter(function (item) { return typeof item === 'string' && item.trim() }) : []
+        if (selectors.length < 2) throw new Error('align needs at least two selectors')
+        const requested = Number(args.tolerance)
+        const tolerance = Number.isFinite(requested) ? Math.min(Math.max(requested, 0), 8) : 1
+        return appTestAlign(root, selectors, tolerance)
       }
       const selector = typeof args.selector === 'string' && args.selector ? args.selector : (action === 'snapshot' ? APP_TEST_ROOT : '')
       if (!selector) throw new Error(action + ' needs a selector')

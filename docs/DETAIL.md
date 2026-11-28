@@ -80,7 +80,7 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `memory_reconcile` | read-only health check: overdue promises, index budget, evidence drift, expired entries, duplicates, conflicts, quarantine |
 | `memory_dream` | proposal-first consolidation: `propose` only writes merge / retire / conflict proposals (no entry changes), `review` lists the open ones, `decide` writes the tombstones |
 | `web_test` | headless CDP web testing: open / snapshot refs / hit-tested click, hover, drag / fill, select / scroll, back-forward-reload / read / screenshot / wait / eval / console / network; the real mouse does not move and every session gets its own page |
-| `app_test` | in-page rendering probe: drives this plugin's own panel inside the DSH page (open / snapshot / read / styles / click / fill / wait / console), no mouse and no other host UI |
+| `app_test` | in-page rendering probe: drives this plugin's own panel inside the DSH page (open / snapshot / read / styles / click / fill / wait / align / console), `align` reports edge drift, no mouse and no other host UI |
 | `computer_use` | Windows UIA desktop control: list windows with process names / snapshot / element click, hover, drag, set value, key / scroll / window minimize, maximize, restore, close / screenshot / wait; protected applications are refused and the stop key interrupts |
 
 Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to `Esc`, a stopped turn must not retry, and only the panel can resume; every action is audited. See [WEB-COMPUTER.md](WEB-COMPUTER.md).

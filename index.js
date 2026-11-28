@@ -681,10 +681,12 @@ export function apply(ctx) {
   // queues one command; the page executes it inside `.ct-page` and posts back.
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'app_test',
-    description: 'Verify and drive this plugin\'s own rendered panel inside the running DSH window: no separate browser, no authentication workaround and no real mouse. The plugin\'s browser half holds a local long-poll, executes one command in the live page and returns DOM outlines, text, boxes and computed styles. Start with `open` to bring the panel up, then `snapshot` / `read` / `styles` / `click` / `fill` / `wait`; `console` returns client errors and `status` says whether the page is listening. Selectors are confined to the plugin panel (`.ct-page`); this is rendering verification for this plugin, not general host control.',
+    description: 'Verify and drive this plugin\'s own rendered panel inside the running DSH window: no separate browser, no authentication workaround and no real mouse. The plugin\'s browser half holds a local long-poll, executes one command in the live page and returns DOM outlines, text, boxes and computed styles. Start with `open` to bring the panel up, then `snapshot` / `read` / `styles` / `click` / `fill` / `wait` / `align`; `console` returns client errors and `status` says whether the page is listening. `align` compares the boxes of two or more selectors and names the edge that is off and by how many pixels. Selectors are confined to the plugin panel (`.ct-page`); this is rendering verification for this plugin, not general host control.',
     parameters: {
       action: { type: 'string', description: `One of ${APP_TEST_ACTIONS.join(', ')}, plus open and status.` },
       selector: { type: 'string', description: 'CSS selector inside the plugin panel; defaults to `.ct-page` for snapshot.' },
+      selectors: { type: 'array', items: { type: 'string' }, description: 'align: two or more CSS selectors inside the panel to compare.' },
+      tolerance: { type: 'number', description: 'align: allowed pixel drift per edge (0-8, default 1).' },
       value: { type: 'string', description: 'fill: text to write into an input or textarea.' },
       maxNodes: { type: 'number', description: 'snapshot: node budget (10-600, default 300).' },
       depth: { type: 'number', description: 'snapshot: maximum depth (1-20, default 8).' },

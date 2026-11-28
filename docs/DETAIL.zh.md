@@ -80,7 +80,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
 | `memory_dream` | 提案制整理：`propose` 只写合并 / 退役 / 矛盾提案（不改条目），`review` 看 open 提案，`decide` 批准才落 tombstone |
 | `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 命中测试后点击、悬停、拖拽 / 填表、选下拉 / 滚动、前进后退刷新 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标，按会话分页 |
-| `app_test` | 应用内渲染自检：在 DSH 页面里驱动本插件自己的面板（open / snapshot / read / styles / click / fill / wait / console），不移动鼠标、不碰宿主其它 UI |
+| `app_test` | 应用内渲染自检：在 DSH 页面里驱动本插件自己的面板（open / snapshot / read / styles / click / fill / wait / align / console），`align` 报出元素对齐偏差；不移动鼠标、不碰宿主其它 UI |
 | `computer_use` | Windows UIA 电脑控制：列窗口（带进程名）/ snapshot / 按元素点击、悬停、拖拽、赋值、按键 / 滚动 / 窗口最小化、最大化、还原、关闭 / 截图 / 等待；受保护应用直接拒绝，停止键随时中断 |
 
 两条实时操作面共用一个控制租约：面板「电脑」页或右下角浮层可以停止，停止键默认 `Esc`，停止后本轮不得重试，恢复只允许在面板点「恢复」；每个动作写审计。详见 [WEB-COMPUTER.md](WEB-COMPUTER.md)。

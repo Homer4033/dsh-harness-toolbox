@@ -15,7 +15,7 @@
  */
 
 /** The only actions the page driver accepts. `status` is host-only. */
-export const APP_TEST_ACTIONS = ['open', 'snapshot', 'read', 'styles', 'click', 'fill', 'wait', 'console']
+export const APP_TEST_ACTIONS = ['open', 'snapshot', 'read', 'styles', 'click', 'fill', 'wait', 'align', 'console']
 /** Long-poll ceiling; the client reconnects immediately after a timeout. */
 export const APP_TEST_MAX_WAIT_MS = 25_000
 export const APP_TEST_DEFAULT_WAIT_MS = 20_000
@@ -60,6 +60,15 @@ export function normalizeAppTestCommand(input) {
     args.depth = clampInt(source.depth, 1, 20, 8)
   }
   if (action === 'wait') args.waitMs = clampInt(source.waitMs, 100, 8_000, 3_000)
+  if (action === 'align') {
+    const list = Array.isArray(source.selectors) ? source.selectors : []
+    args.selectors = list
+      .filter((item) => typeof item === 'string' && item.trim())
+      .map((item) => item.trim().slice(0, 300))
+      .slice(0, 20)
+    if (args.selectors.length < 2) throw appTestError(400, 'align needs at least two selectors')
+    args.tolerance = clampInt(source.tolerance, 0, 8, 1)
+  }
   if (action === 'click' || action === 'fill' || action === 'read' || action === 'styles') {
     const selector = args.selector || ''
     if (selector !== APP_TEST_ROOT_SELECTOR && !selector) {

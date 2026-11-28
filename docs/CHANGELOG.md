@@ -2,6 +2,13 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.7.2 — 2026-11-29
+
+- **`app_test` 新增 `align`**（用户：「加入『看元素是否对齐』」）：传 2–20 个面板内选择器（或 `.ct-page` 本身）与容差（0–8px，默认 1），页面按 `left / right / top / bottom / centerX / centerY / width / height` 八个轴取众数作为期望值，列出超过容差的元素与像素偏差；返回 `boxes`、`alignment`、`deviations` 与可读文本，纯几何读取，不点击不移动。
+- 工具 schema 增加 `selectors`（数组）与 `tolerance`；`normalizeAppTestCommand` 校验至少两个选择器、去空、截断与钳位；`APP_TEST_ACTIONS` 变为 open / snapshot / read / styles / click / fill / wait / align / console。客户端执行器同样只允许 `.ct-page` 内的选择器，找不到或越界直接拒绝。
+- 测试：`test/app-test.test.js` 覆盖 align 参数归一与「少于两个选择器」400；`test/client.test.js` 用两个假盒模型断言 `left` 偏差、`deviations` 与文本行。
+- 契约与文档：AGENTS 第 25 条、FACTS、VERIFY、README 中英、DETAIL 中英同步。版本 3.7.2。
+
 ## 3.7.1 — 2026-11-29
 
 - **接管提示对齐 Trae**（用户：「加全屏边缘接管提示 + 中止快捷键文案，快捷键改组合快捷键 ctrl+shift+e」）：接管浮层 `.ct-control-layer` 改为铺满视口（`inset: 0`、`pointer-events: none`），接管中画一圈 `.ct-control-edge`（2px business accent 边框 + 内发光，停止后不画），胶囊里新增 `.ct-control-hint`「按 <热键> 中止」；热键取自 `control.stopHotkey`。胶囊改为绝对定位到右下，按钮与审计逻辑不动。

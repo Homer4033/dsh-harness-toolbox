@@ -10,7 +10,7 @@ import {
 } from '../src/app-test.js'
 
 test('the app-test surface is a bounded command set', () => {
-  assert.deepEqual(APP_TEST_ACTIONS, ['open', 'snapshot', 'read', 'styles', 'click', 'fill', 'wait', 'console'])
+  assert.deepEqual(APP_TEST_ACTIONS, ['open', 'snapshot', 'read', 'styles', 'click', 'fill', 'wait', 'align', 'console'])
   assert.equal(APP_TEST_ROOT_SELECTOR, '.ct-page')
 })
 
@@ -23,6 +23,10 @@ test('command arguments are validated and clamped', () => {
   assert.equal(normalizeAppTestCommand({ action: 'snapshot' }).args.maxNodes, 300)
   assert.equal(normalizeAppTestCommand({ action: 'wait', selector: '.x', waitMs: 99_999 }).args.waitMs, 8_000)
   assert.equal(normalizeAppTestCommand({ action: 'fill', selector: '#i', value: 'hi' }).args.value, 'hi')
+  const align = normalizeAppTestCommand({ action: 'align', selectors: ['.a', ' .b ', ''], tolerance: 99 })
+  assert.deepEqual(align.args.selectors, ['.a', '.b'])
+  assert.equal(align.args.tolerance, 8)
+  assert.throws(() => normalizeAppTestCommand({ action: 'align', selectors: ['.a'] }), (error) => error.status === 400)
   assert.throws(() => normalizeAppTestCommand({ action: 'status' }), (error) => error.status === 400)
   assert.throws(() => normalizeAppTestCommand({ action: 'click' }), (error) => error.status === 400)
   assert.throws(() => normalizeAppTestCommand({ action: 'fill', selector: '#i' }), (error) => error.status === 400)

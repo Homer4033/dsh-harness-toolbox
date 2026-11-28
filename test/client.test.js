@@ -3172,6 +3172,25 @@ test('the in-page probe drives the panel without a mouse and refuses escapes', a
   assert.match(snapshot.text, /div\.ct-page/)
   assert.match(snapshot.text, /button\.ct-btn "生成提案"/)
   assert.equal(snapshot.tree.box.width, 100)
+  // align compares real boxes and names the edge that drifts
+  const meta = appTestElement({
+    tagName: 'SPAN',
+    className: 'ct-meta',
+    getBoundingClientRect: () => ({ left: 40, top: 50, width: 60, height: 20 }),
+  })
+  page.root.querySelector = (selector) => {
+    if (selector === '.ct-meta') return meta
+    if (selector === '.ct-btn') return page.button
+    return null
+  }
+  page.root.contains = (node) => node === page.button || node === meta
+  const aligned = await probe.run({ action: 'align', args: { selectors: ['.ct-btn', '.ct-meta'], tolerance: 1 } }, { layout: {} }, null)
+  assert.equal(aligned.alignment.left.aligned, false)
+  assert.equal(aligned.alignment.left.expected, 10)
+  assert.ok(aligned.deviations.some((item) => item.edge === 'left' && item.selector === '.ct-meta' && item.delta === 30))
+  assert.equal(aligned.alignment.centerX.aligned, false)
+  assert.equal(aligned.boxes.length, 2)
+  assert.match(aligned.text, /left：✗/)
   // anything the panel does not contain is refused
   const outsider = appTestElement({ tagName: 'A', className: 'host' })
   page.root.querySelector = () => outsider
