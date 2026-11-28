@@ -21,6 +21,7 @@ import {
   memoryStatus,
   normalizeScope,
   proposalsText,
+  proposalReviewRows,
   readMemory,
   readProposals,
   rebuildIndex,
@@ -366,6 +367,42 @@ test('similarity v2 blends bigrams, words and containment but never merges diffe
   assert.ok(numbers.score < NEAR_DUPLICATE, 'different numbers are different claims')
   // The honest limit of a lexical matcher: reordered CJK characters are not a paraphrase.
   assert.ok(similarityV2('先剪影再上色', '先上色再剪影').score < DREAM_MERGE_THRESHOLD)
+})
+
+test('review rows are JSON-lossless for the tool layer', () => {
+  const project = tempProject()
+  try {
+    writeMemory(project, { kind: 'fact', claim: '美术命名一律小写加下划线' }, { now: NOW })
+    writeMemory(project, { kind: 'fact', claim: '美术命名一律小写加下划线（重复）', force: true }, { now: NOW })
+    writeMemory(project, { kind: 'episode', claim: '一次性的排查经验：重启就好' }, { now: new Date('2024-01-01T00:00:00.000Z') })
+    dream(project, { now: NOW })
+    const rows = proposalReviewRows(readProposals(project).open)
+    assert.equal(rows.length, 2)
+    // The host round-trips a tool result through JSON. 3.6.0 shipped undefined
+    // numbers here, which the host refused as "not lossless JSON".
+    assert.deepEqual(JSON.parse(JSON.stringify(rows)), rows, 'the host must be able to round-trip the rows')
+    for (const row of rows) {
+      for (const [field, value] of Object.entries(row)) assert.notEqual(value, undefined, `${row.id} field ${field} is undefined`)
+      assert.equal(typeof row.id, 'string')
+      assert.ok(Array.isArray(row.claims))
+      assert.ok(Array.isArray(row.drop))
+      assert.equal(typeof row.key, 'string')
+    }
+    const merge = rows.find((row) => row.kind === 'merge')
+    assert.ok(merge.similarity, 'a merge carries its similarity')
+    assert.equal(typeof merge.similarity.score, 'number')
+    assert.equal(merge.importance, null)
+    const retire = rows.find((row) => row.kind === 'retire')
+    assert.equal(retire.similarity, null, 'a retirement has no similarity')
+    assert.equal(typeof retire.importance, 'number')
+    assert.equal(typeof retire.ageDays, 'number')
+    assert.equal(retire.reason, 'low-importance')
+    assert.equal(typeof merge.claims[0].claim, 'string')
+    assert.deepEqual(proposalReviewRows(null), [])
+    assert.deepEqual(proposalReviewRows([]), [])
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
 })
 
 test('the write gate treats a claim contained in a longer one as a near duplicate', () => {

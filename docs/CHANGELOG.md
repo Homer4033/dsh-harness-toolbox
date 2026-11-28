@@ -2,6 +2,13 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.6.1 — 2026-11-29
+
+- **修 3.6.0 的 `memory_dream action:'review'` 在真实宿主里直接失败**（装好 3.6.0、重启 DSH 后现场发现）：调用返回 `tool "memory_dream" returned invalid output: value is not lossless JSON`。原因是 review 行里按提案类型缺省的字段写成了 `undefined`——合并提案有 `importance: undefined` 与 `ageDays: undefined`，退役提案有 `similarity: undefined`——宿主的工具层会对结果做一次严格 JSON 往返校验，`undefined` 键在往返中消失，于是整次调用被判为无效；`propose` / `decide` / `reconcile` / `search` / `write` 当场都正常。
+- **修法**：新增 `src/memory.js` 的 `proposalReviewRows()` 作为 review 行的唯一来源——每个字段恒定存在、缺失的数值写 `null`、`similarity` 要么是完整对象要么是 `null`，行内只放可 JSON 往返的值；`index.js` 的 `review` 分支改用它，不再自己拼对象。顺手补上对筛选有用的 `key` / `drop` / `reason`。
+- **测试**：`test/memory.test.js` 新增「review rows are JSON-lossless」——同时造出合并与退役两种提案，断言 `JSON.parse(JSON.stringify(rows))` 与原值相等、每个字段都不为 `undefined`、退役行的 `similarity` 是 `null` 而 `importance` / `ageDays` 是数字；399 → **400**。
+- 文档：[FACTS.md](FACTS.md)（review 行唯一来源）、[VERIFY.md](VERIFY.md)（JSON-lossless 断言）、README 中英；版本 3.6.1。
+
 ## 3.6.0 — 2026-11-29
 
 - **做梦改成提案制**（用户：「做梦改成『提案制』和矛盾处理一起由 AI 来筛选吧。遗忘策略、重复识别加强。知识提炼先不做」）：`dream()` 不再写 tombstone。每轮只往 `<项目>/memory/proposals.jsonl` 追加 `merge` / `retire` / `conflict` 三类提案（`{ v:1, id, kind, key, at, by, payload }`），同一组目标只提一次（open / 已接受 / 已驳回都算提过，目标集合变化才会重新提）。新增 `readProposals()`（状态记录按最后一条折叠，与 tombstone 语义一致）、`decideProposals()`（**唯一**会把提案变成 tombstone 的函数，`by: 'agent' | 'human'`，冲突必须给 `keep`、默认用提案里的 `suggestKeep`；目标已被别的路径取代时按 `stale` 跳过而不是整批失败）、`proposalsText()`。没有 `autoApply` 开关：定时批次、`memory_dream` 的默认动作与面板「生成提案」都只写提案。

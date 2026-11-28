@@ -14,7 +14,7 @@ import { COMPONENT_IDS, componentBinDirs, componentDownloadRunning, componentSta
 import { COMPONENT_ORDER, componentRows } from './src/component-rows.js'
 import { MODEL_IDS, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
-import { decideProposals, dream, memoryStatus, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
+import { decideProposals, dream, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
 import { BACKUP_CHECK_MS, backupDue, backupStatus, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
@@ -820,20 +820,7 @@ export function apply(ctx) {
             open: queue.open.length,
             accepted: queue.accepted.length,
             rejected: queue.rejected.length,
-            proposals: queue.open.slice(0, 50).map((proposal) => {
-              const payload = proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {}
-              return {
-                id: proposal.id,
-                kind: proposal.kind,
-                at: proposal.at || '',
-                claims: Array.isArray(payload.claims) ? payload.claims : [],
-                keep: payload.keep || '',
-                suggestKeep: payload.suggestKeep || '',
-                importance: payload.importance,
-                ageDays: payload.ageDays,
-                similarity: payload.similarity,
-              }
-            }),
+            proposals: proposalReviewRows(queue.open),
             text: proposalsText(queue.open),
           }
         }

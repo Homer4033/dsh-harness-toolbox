@@ -1041,6 +1041,50 @@ export function proposalsText(proposals) {
   return lines.join('\n')
 }
 
+/**
+ * JSON-safe rows for the `memory_dream` review action.
+ *
+ * The host round-trips a tool result through JSON and refuses anything it
+ * cannot reproduce exactly. 3.6.0's review rows carried `undefined` numbers
+ * (`importance` on a merge, `similarity` on a retirement), so the whole tool
+ * call failed with "value is not lossless JSON". Absent numbers are `null` here
+ * and every field is always present.
+ */
+export function proposalReviewRows(proposals, limit = 50) {
+  const list = Array.isArray(proposals) ? proposals : []
+  const requested = Number(limit)
+  const max = Number.isFinite(requested) ? Math.min(Math.max(Math.round(requested), 1), 200) : 50
+  return list.slice(0, max).map((proposal) => {
+    const payload = proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {}
+    const claims = Array.isArray(payload.claims) ? payload.claims : []
+    const similarity = payload.similarity && typeof payload.similarity === 'object' ? payload.similarity : null
+    return {
+      id: typeof proposal.id === 'string' ? proposal.id : '',
+      kind: typeof proposal.kind === 'string' ? proposal.kind : '',
+      key: typeof proposal.key === 'string' ? proposal.key : '',
+      at: typeof proposal.at === 'string' ? proposal.at : '',
+      claims: claims.map((row) => ({
+        id: typeof row.id === 'string' ? row.id : '',
+        kind: typeof row.kind === 'string' ? row.kind : '',
+        claim: typeof row.claim === 'string' ? row.claim : '',
+      })),
+      keep: typeof payload.keep === 'string' ? payload.keep : '',
+      drop: Array.isArray(payload.drop) ? payload.drop.filter((id) => typeof id === 'string') : [],
+      suggestKeep: typeof payload.suggestKeep === 'string' ? payload.suggestKeep : '',
+      reason: typeof payload.reason === 'string' ? payload.reason : '',
+      importance: Number.isFinite(payload.importance) ? payload.importance : null,
+      ageDays: Number.isFinite(payload.ageDays) ? payload.ageDays : null,
+      similarity: similarity === null ? null : {
+        score: Number(similarity.score) || 0,
+        chars: Number(similarity.chars) || 0,
+        tokens: Number(similarity.tokens) || 0,
+        containment: Number(similarity.containment) || 0,
+        numericConflict: similarity.numericConflict === true,
+      },
+    }
+  })
+}
+
 function tombstoneEntry(projectRoot, id, options) {
   appendRecord(projectRoot, ENTRIES_FILE, {
     type: 'tombstone',
