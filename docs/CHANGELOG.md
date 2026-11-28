@@ -2,6 +2,12 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.8.1 — 2026-11-29
+
+- **修 3.8.0 的发布产物与 tag 不一致**：npm 上的 `dsh-harness-toolbox@3.8.0`（staged tarball shasum `5bd1afed`）是在两个后续提交（`9be5526`、`53cc5e9`）之前构建的，与 `v3.8.0` 指向的 `53cc5e9` 不同，所以发布出去的文件少了三处修复：热键首次写 stop 文件前自建父目录、光晕三圈改为 52 / 24 / 3px 与 0.14 / 0.34 / 0.95、停止后再次动作返回 `stopped: true`。3.8.1 与 tag `v3.8.1` 完全一致，功能上等同 3.8.0 的仓库状态。
+- **装好 3.8.0 并重启 DSH 后的实机复验**：`computer_use move` 建租约 → `status` 报 `hotkey: register (pid …)` / `overlay: wpf (pid …)`；抓屏可见整块屏幕四周渐变光晕与原生胶囊「AI 接管中 · 按 Ctrl+Shift+E 中止」，页面右下浮层显示「AI 正在控制电脑」且**不再画页面边缘**（原生光晕接管）；注入真实 `Ctrl+Shift+E` 后 `status` 变为 `control: idle · stopped`、热键与光晕进程退出、`EnumWindows` 已查不到 `DSH takeover` 窗口；随后 `move` 被拒（「a human stopped control; resume it from the panel…」）；在面板「电脑」页点「恢复」后回到 `control: idle`。审计尾同时留下成功 `move (60,60)` 与被拒 `move` 两条。
+- 版本 3.8.1；测试仍 424。
+
 ## 3.8.0 — 2026-11-29
 
 - **现场复盘：上一版的热键其实按到了，只是没人看见**（用户：「Ctrl+Shift+E 没看到中止，而且你这个全屏周边亮起是全屏 DSH 窗口，操作别的软件不是没了吗?周边亮起应该还有渐变不是单独一个框」）。3.7.2 实测 `computer_use wait` 返回 `UIA worker exited (4294967295)`：`4294967295` 就是 `-1`，正是热键进程 `Stop-Process -Force` 杀掉 worker 的退出码。也就是说热键生效了，但 ① 页面里的 `.ct-control-edge` 是 `position: fixed` 的网页浮层，只能框住 DSH 渲染区；② `control.status()` 从不读热键写的 stop 文件，面板继续显示「接管中」；③ 工具把被杀的 worker 报成崩溃。三处都不给反馈，于是看起来像「没中止」。
