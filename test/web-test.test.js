@@ -10,6 +10,7 @@ import {
   parseKeyCombo,
   resolveBrowser,
   safeTargetUrl,
+  snapshotLines,
 } from '../src/web-test.js'
 
 function fakeControl() {
@@ -29,11 +30,49 @@ function exec(sessionId = 'session-web-test') {
 }
 
 test('web_test exposes a small, explicit action surface', () => {
-  for (const action of ['open', 'click', 'fill', 'press', 'read', 'screenshot', 'wait', 'eval', 'status', 'stop', 'close']) {
+  for (const action of ['open', 'snapshot', 'click', 'fill', 'press', 'read', 'screenshot', 'wait', 'eval', 'status', 'stop', 'close']) {
     assert.ok(WEB_ACTIONS.includes(action), `missing web action ${action}`)
   }
   assert.ok(WEB_ACTIONS.includes('console'))
   assert.ok(WEB_ACTIONS.includes('network'))
+})
+
+test('the accessibility snapshot turns AX nodes into refs an agent can act on', () => {
+  const nodes = [
+    { nodeId: '1', role: { value: 'RootWebArea' }, name: { value: 'Demo' }, backendDOMNodeId: 1 },
+    { nodeId: '2', parentId: '1', role: { value: 'button' }, name: { value: 'Go' }, backendDOMNodeId: 2 },
+    { nodeId: '3', parentId: '1', ignored: true, role: { value: 'none' }, backendDOMNodeId: 3 },
+    {
+      nodeId: '4',
+      parentId: '3',
+      role: { value: 'textbox' },
+      name: { value: 'Name' },
+      value: { value: 'hi' },
+      backendDOMNodeId: 4,
+      properties: [{ name: 'disabled', value: { value: true } }],
+    },
+  ]
+  const out = snapshotLines(nodes, 10)
+  assert.equal(out.count, 3)
+  assert.deepEqual([...out.refs.keys()], ['e1', 'e2', 'e3'])
+  assert.equal(out.refs.get('e2'), 2)
+  assert.match(out.text, /- button "Go" \[ref=e2\]/)
+  assert.match(out.text, /textbox "Name" \[ref=e3\] value="hi" disabled/)
+  // The ignored container still contributes depth, so its child is one level in.
+  assert.match(out.text, /\n    - textbox/)
+})
+
+test('the accessibility snapshot truncates at maxNodes and says so', () => {
+  const nodes = Array.from({ length: 8 }, (_, index) => ({
+    nodeId: String(index + 1),
+    role: { value: 'button' },
+    name: { value: `B${index + 1}` },
+    backendDOMNodeId: index + 1,
+  }))
+  const out = snapshotLines(nodes, 3)
+  assert.equal(out.count, 3)
+  assert.equal(out.refs.size, 3)
+  assert.match(out.text, /truncated at 3 nodes/)
 })
 
 test('key combos map to CDP key/code/vk and modifiers', () => {
@@ -131,6 +170,42 @@ test('the live headless browser path: click, fill, read, screenshot, no cursor m
   const shot = await tester.run({ action: 'screenshot' }, exec())
   assert.equal(shot.ok, true)
   assert.equal(images.length, 1)
+  await tester.run({ action: 'stop' }, exec())
+  await tester.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('the live snapshot path: refs drive click, fill and read, and go stale on navigation', { skip: process.env.CT_WEB_LIVE !== '1' }, async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ct-web-refs-'))
+  const tester = new WebTester({
+    home,
+    readSettings: () => ({ webTest: { headless: true, timeoutMs: 20000 } }),
+    control: fakeControl(),
+    saveImage: async () => null,
+  })
+  const html = '<title>Refs</title><label for="i">Name</label><input id="i"/><button id="b" onclick="window.__c=(window.__c||0)+1">Go</button>'
+  const opened = await tester.run({ action: 'open', url: 'data:text/html,' + encodeURIComponent(html) }, exec())
+  assert.equal(opened.ok, true)
+  const snapshot = await tester.run({ action: 'snapshot' }, exec())
+  assert.equal(snapshot.ok, true)
+  assert.ok(snapshot.refs > 0)
+  const buttonRef = (snapshot.text.match(/button "Go" \[ref=(e\d+)\]/) || [])[1]
+  const inputRef = (snapshot.text.match(/textbox "Name" \[ref=(e\d+)\]/) || [])[1]
+  assert.ok(buttonRef, `snapshot did not expose the button ref:\n${snapshot.text}`)
+  assert.ok(inputRef, `snapshot did not expose the input ref:\n${snapshot.text}`)
+  const clicked = await tester.run({ action: 'click', ref: buttonRef }, exec())
+  assert.equal(clicked.ok, true)
+  const filled = await tester.run({ action: 'fill', ref: inputRef, value: 'refs' }, exec())
+  assert.equal(filled.ok, true)
+  const read = await tester.run({ action: 'read', ref: inputRef }, exec())
+  assert.equal(read.ok, true)
+  const value = await tester.run({ action: 'eval', expression: '({ c: window.__c, v: document.getElementById("i").value })' }, exec())
+  assert.match(value.value, /"c": 1/)
+  assert.match(value.value, /"v": "refs"/)
+  await tester.run({ action: 'open', url: 'data:text/html,<title>Next</title>' }, exec())
+  const stale = await tester.run({ action: 'click', ref: buttonRef }, exec())
+  assert.equal(stale.ok, false)
+  assert.match(stale.text, /unknown ref/)
   await tester.run({ action: 'stop' }, exec())
   await tester.dispose()
   rmSync(home, { recursive: true, force: true })

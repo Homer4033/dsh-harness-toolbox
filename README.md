@@ -277,12 +277,12 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 
 3.0.0 新增两条实时操作面，共用一个控制租约、急停与审计：
 
-- **`web_test`（默认不抢鼠标）**：在一个一次性 profile 的无头 Chromium 里打开网页，用 CDP 点击、填表、按键、读取、等待、执行表达式、截图，并查看 console / network。页面输入走浏览器自己的输入管线，**真实光标与前台窗口不会移动**；`open` 只接受 http(s)、`about:blank`、`data:text/html`，浏览器空闲 10 分钟自动关闭。截图写 `<DSH home>/compression-tiers/web-test/shots/`，有 `attachments` 服务时同时作为图片块返回。
+- **`web_test`（默认不抢鼠标）**：在一个一次性 profile 的无头 Chromium 里打开网页，用 `snapshot` 拿带 `ref` 的无障碍树，再按 `ref` 点击 / 填表 / 按键 / 读取，也可以等待、执行表达式、截图、查看 console / network。页面输入走浏览器自己的输入管线，**真实光标与前台窗口不会移动**；`open` 只接受 http(s)、`about:blank`、`data:text/html`，浏览器空闲 10 分钟自动关闭。截图写 `<DSH home>/compression-tiers/web-test/shots/`，有 `attachments` 服务时同时作为图片块返回。
 - **`computer_use`（Windows）**：通过 UI Automation 列窗口、读控件树、按元素 id 点击 / 赋值 / 按键；没有可寻址元素时才用真实鼠标键盘。worker 是独立的 Windows PowerShell 5.1 进程，元素 id 只对最近一次 snapshot 有效，DSH 自己的窗口会被 pid 拒绝。截图用 `PrintWindow`，失败才回退屏幕捕获。
 - **人类接管**：面板「电脑」页或右下角浮层可以随时停止；停止快捷键默认 `Esc`（可在面板改成 `Ctrl+Alt+Q` 这类组合）。停止会同时清租约、关闭 Web 浏览器、结束 UIA worker，本轮不得重试；恢复只允许在面板点「恢复」，agent 没有 resume 动作。每个动作写一行审计（最多 500 条）。
 - **设置**：`settings.json` 的 `computer.stopHotkey` / `computer.leaseMinutes` / `computer.audit` 与 `webTest.headless` / `webTest.timeoutMs`；面板「电脑」页可改停止键与租约分钟。
 - **限制**：只做 Windows 桌面；不做 macOS / Linux、虚拟机 / 远程桌面隔离、OCR 或视觉定位；Web 测试一次一个页面，暂不支持多标签、iframe 切换、上传下载。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
-- **验证状态**：`npm test` 覆盖租约、Web 纯函数与电脑控制格式化；本机已实测 headless CDP 的点击 / 填表 / 截图不移动光标、UIA 只读与离屏测试窗口的 Invoke / SetValue。**面板与浮层尚未在装好的 DSH 窗口里复验，视觉按「渲染未验证」记录。**
+- **验证状态**：`npm test` 覆盖租约、Web 纯函数（含无障碍树取 ref）与电脑控制格式化；本机已实测 headless 的 `snapshot` → `ref` 点击 / 填表 / 读回、导航后旧 ref 失效、截图不移动光标，以及 UIA 只读与离屏测试窗口的 Invoke / SetValue。**面板与浮层尚未在装好的 DSH 窗口里复验，视觉按「渲染未验证」记录。**
 
 ### 十个智能体工具
 
@@ -296,7 +296,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 | `memory_search` | 按词与字符二元组检索记忆，可按 kind / scope 过滤，默认排除隔离区 |
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
 | `memory_dream` | 离线归并近重复、退役过期条目、重建索引；默认只预览 |
-| `web_test` | 无头 CDP Web 测试：打开 / 点击 / 填表 / 按键 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标 |
+| `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 按 ref 点击、填表、按键 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标 |
 | `computer_use` | Windows UIA 电脑控制：列窗口 / snapshot / 按元素点击 / 赋值 / 按键 / 滚动 / 截图 / 等待；允许前台输入，停止键随时中断 |
 
 主动压缩永远让位于真人输入：你开口，排队就作废；正在跑的压缩不中断，但结束后不再注入续跑消息。多仓库场景由智能体在各自会话里调用 `github_push`——插件没有仓库列表，也没有推送按钮。记忆工具只写当前会话工作目录下 `<cwd>/memory/`，没有工作目录时直接拒绝。

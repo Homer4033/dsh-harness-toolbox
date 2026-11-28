@@ -132,7 +132,12 @@ public static class WcuNative
             INPUT up = down;
             up.u.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
             INPUT[] inputs = new INPUT[] { down, up };
-            SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
+            uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
+            if (sent != (uint)inputs.Length)
+            {
+                int error = Marshal.GetLastWin32Error();
+                throw new System.InvalidOperationException("SendInput failed (Win32 " + error + "); the target may be elevated or the desktop is locked");
+            }
         }
     }
 
@@ -145,7 +150,12 @@ public static class WcuNative
         INPUT up = down;
         up.u.ki.dwFlags = (extended ? KEYEVENTF_EXTENDEDKEY : 0) | KEYEVENTF_KEYUP;
         INPUT[] inputs = new INPUT[] { down, up };
-        SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
+        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
+        if (sent != (uint)inputs.Length)
+        {
+            int error = Marshal.GetLastWin32Error();
+            throw new System.InvalidOperationException("SendInput failed (Win32 " + error + "); the target may be elevated or the desktop is locked");
+        }
     }
 
     public static void Click(int x, int y, string button, int count)

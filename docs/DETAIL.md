@@ -74,7 +74,7 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `memory_search` | term / CJK-bigram search, filterable by kind and scope |
 | `memory_reconcile` | read-only health check: overdue promises, index budget, evidence drift, expired entries, duplicates, conflicts, quarantine |
 | `memory_dream` | merges near-duplicates offline, retires expired entries, rebuilds `MEMORY.md`; preview by default |
-| `web_test` | headless CDP web testing: open / click / fill / press / read / screenshot / wait / eval / console / network; the real mouse does not move |
+| `web_test` | headless CDP web testing: open / snapshot refs / click / fill / press / read / screenshot / wait / eval / console / network; the real mouse does not move |
 | `computer_use` | Windows UIA desktop control: list windows / snapshot / element click / set value / key / scroll / screenshot / wait; foreground input is allowed and the stop key interrupts |
 
 Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to `Esc`, a stopped turn must not retry, and only the panel can resume; every action is audited. See [WEB-COMPUTER.md](WEB-COMPUTER.md).

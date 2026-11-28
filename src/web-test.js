@@ -18,7 +18,7 @@ import { basename, join } from 'node:path'
 import { CdpConnection, CdpError, sleep } from './cdp.js'
 
 export const WEB_ACTIONS = [
-  'open', 'navigate', 'click', 'fill', 'type', 'press', 'read',
+  'open', 'navigate', 'snapshot', 'click', 'fill', 'type', 'press', 'read',
   'screenshot', 'wait', 'eval', 'console', 'network', 'status', 'stop', 'close',
 ]
 
@@ -170,6 +170,70 @@ function truncate(text, max = MAX_TEXT) {
   return `${value.slice(0, max)}\n… [truncated ${value.length - max} chars]`
 }
 
+/**
+ * Turn `Accessibility.getFullAXTree` nodes into the YAML-ish, ref-carrying
+ * snapshot that agents act on. Refs are assigned only to nodes with a
+ * `backendDOMNodeId`; `execute`/`click`/`fill` resolve them through
+ * `DOM.resolveNode`, so a ref is an element handle, not a selector guess.
+ */
+export function snapshotLines(nodes, maxNodes = 400) {
+  const list = Array.isArray(nodes) ? nodes : []
+  const byId = new Map()
+  for (const node of list) {
+    if (node && node.nodeId !== undefined) byId.set(node.nodeId, node)
+  }
+  const axValue = (value) => (value && value.value !== undefined && value.value !== null ? String(value.value) : '')
+  const depthOf = (node) => {
+    let depth = 0
+    let current = node
+    while (current && current.parentId !== undefined && depth < 64) {
+      const parent = byId.get(current.parentId)
+      if (!parent) break
+      current = parent
+      depth += 1
+    }
+    return depth
+  }
+  const stateProps = new Set(['checked', 'disabled', 'expanded', 'selected', 'pressed', 'readonly', 'required', 'multiselectable'])
+  const lines = []
+  const refs = new Map()
+  let count = 0
+  let truncated = false
+  for (const node of list) {
+    if (!node || node.ignored === true) continue
+    const role = axValue(node.role)
+    if (!role) continue
+    if (count >= maxNodes) {
+      truncated = true
+      break
+    }
+    const indent = '  '.repeat(Math.min(depthOf(node), 12))
+    let line = `${indent}- ${role}`
+    const name = compact(axValue(node.name), 120)
+    if (name) line += ` ${JSON.stringify(name)}`
+    if (Number.isInteger(node.backendDOMNodeId) && refs.size < 500) {
+      const ref = `e${refs.size + 1}`
+      refs.set(ref, node.backendDOMNodeId)
+      line += ` [ref=${ref}]`
+    }
+    const value = compact(axValue(node.value), 120)
+    if (value) line += ` value=${JSON.stringify(value)}`
+    const description = compact(axValue(node.description), 120)
+    if (description) line += ` description=${JSON.stringify(description)}`
+    for (const prop of Array.isArray(node.properties) ? node.properties : []) {
+      if (!prop || !prop.name) continue
+      const propValue = prop.value && prop.value.value
+      if (stateProps.has(prop.name) && propValue === true) line += ` ${prop.name}`
+      else if (prop.name === 'level' && propValue !== undefined) line += ` level=${propValue}`
+      else if (prop.name === 'url' && propValue) line += ` url=${JSON.stringify(compact(String(propValue), 120))}`
+    }
+    lines.push(line)
+    count += 1
+  }
+  if (truncated) lines.push(`... truncated at ${maxNodes} nodes; call snapshot again after narrowing the page`)
+  return { text: lines.join('\n'), refs, count }
+}
+
 function compact(value, max = 500) {
   const text = typeof value === 'string' ? value : String(value == null ? '' : value)
   return text.length <= max ? text : `${text.slice(0, max)}…`
@@ -267,8 +331,10 @@ export class WebTester {
     this.browser = null
     this.cdp = null
     this.proc = null
+    this.spawnError = null
     this.profileDir = ''
     this.pageSession = ''
+    this.axRefs = new Map()
     this.consoleEvents = []
     this.networkEvents = []
     this.queue = Promise.resolve()
@@ -342,6 +408,9 @@ export class WebTester {
       case 'open':
       case 'navigate':
         result = await this.open(args, timeoutMs)
+        break
+      case 'snapshot':
+        result = await this.snapshot(args)
         break
       case 'click':
         result = await this.click(args)
@@ -420,6 +489,10 @@ export class WebTester {
     this.trace('web:browser', `${browser.name} ${headless ? 'headless' : 'headed'}`)
     const proc = spawn(browser.path, args, { stdio: 'ignore', windowsHide: true })
     this.proc = proc
+    this.spawnError = null
+    proc.on('error', (error) => {
+      if (this.proc === proc) this.spawnError = error
+    })
     proc.on('exit', () => {
       if (this.proc === proc) {
         this.proc = null
@@ -428,19 +501,13 @@ export class WebTester {
       }
     })
     const activePort = join(this.profileDir, 'DevToolsActivePort')
-    const started = await this.waitForFile(activePort, 20_000)
-    if (!started) {
+    const startup = await this.waitForStartup(activePort, 20_000)
+    if (!startup) {
       this.killBrowser()
       throw new Error('the browser did not expose a CDP port')
     }
-    const [portLine] = readFileSync(activePort, 'utf8').split(/\r?\n/)
-    const port = Number(portLine)
-    if (!Number.isInteger(port) || port <= 0) {
-      this.killBrowser()
-      throw new Error(`invalid DevTools port: ${portLine}`)
-    }
+    const { port, version } = startup
     try {
-      const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()
       this.browser = { ...browser, headless, port, version }
       this.cdp = await CdpConnection.open(version.webSocketDebuggerUrl, { timeoutMs: 15_000 })
       this.cdp.onClose = () => {
@@ -471,6 +538,7 @@ export class WebTester {
       await this.cdp.send('Runtime.enable', {}, this.pageSession)
       await this.cdp.send('Log.enable', {}, this.pageSession)
       await this.cdp.send('Network.enable', {}, this.pageSession)
+      await this.cdp.send('DOM.enable', {}, this.pageSession)
       await this.cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, this.pageSession)
       await this.cdp.send('Emulation.setDeviceMetricsOverride', {
         width: 1280, height: 800, deviceScaleFactor: 1, mobile: false,
@@ -481,17 +549,34 @@ export class WebTester {
     }
   }
 
-  async waitForFile(path, timeoutMs) {
+  async waitForStartup(activePort, timeoutMs) {
     const started = Date.now()
     while (Date.now() - started < timeoutMs) {
-      if (existsSync(path)) return true
-      await sleep(50)
+      if (this.spawnError) {
+        const error = this.spawnError
+        this.spawnError = null
+        throw new Error(`browser failed to start: ${error.message}`)
+      }
+      if (existsSync(activePort)) {
+        let port = 0
+        try {
+          port = Number(readFileSync(activePort, 'utf8').split(/\r?\n/)[0].trim())
+        } catch { /* the browser may still be replacing the file */ }
+        if (Number.isInteger(port) && port > 0) {
+          try {
+            const response = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(2_000) })
+            if (response.ok) return { port, version: await response.json() }
+          } catch { /* the port file can land before the listener answers */ }
+        }
+      }
+      await sleep(100)
     }
-    return false
+    return null
   }
 
   async open(args, timeoutMs) {
     const url = safeTargetUrl(args.url)
+    this.axRefs.clear()
     const load = this.cdp.waitFor('Page.loadEventFired', { sessionId: this.pageSession, timeoutMs }).catch(() => null)
     const navigation = await this.cdp.send('Page.navigate', { url }, this.pageSession)
     if (navigation.errorText) throw new Error(`navigation failed: ${navigation.errorText}`)
@@ -515,6 +600,56 @@ export class WebTester {
     })
   }
 
+  async snapshot(args) {
+    const maxNodes = Number(args.maxNodes) > 0 ? Math.min(1000, Number(args.maxNodes)) : 400
+    const tree = await this.cdp.send('Accessibility.getFullAXTree', {}, this.pageSession)
+    const built = snapshotLines(tree && tree.nodes, maxNodes)
+    this.axRefs = built.refs
+    const info = await this.pageInfo()
+    const body = truncate(built.text, MAX_TEXT)
+    return this.result('snapshot', {
+      target: 'accessibility tree',
+      refs: built.refs.size,
+      value: body,
+      text: `web snapshot\nurl: ${info.url}\ntitle: ${info.title}\nnodes: ${built.count}\nrefs: ${built.refs.size}\n---\n${body}`,
+    })
+  }
+
+  normalizeRef(ref) {
+    const raw = String(ref === undefined || ref === null ? '' : ref).trim().toLowerCase().replace(/^@/, '')
+    if (!raw) throw new Error('empty ref')
+    return /^\d+$/.test(raw) ? `e${raw}` : raw
+  }
+
+  refNodeId(ref) {
+    const key = this.normalizeRef(ref)
+    const backendNodeId = this.axRefs.get(key)
+    if (!Number.isInteger(backendNodeId)) throw new Error(`unknown ref ${ref}; run snapshot again`)
+    return backendNodeId
+  }
+
+  async resolveRefObject(ref) {
+    const backendNodeId = this.refNodeId(ref)
+    let resolved
+    try {
+      resolved = await this.cdp.send('DOM.resolveNode', { backendNodeId }, this.pageSession)
+    } catch {
+      throw new Error(`ref ${ref} is stale; run snapshot again`)
+    }
+    const objectId = resolved && resolved.object && resolved.object.objectId
+    if (!objectId) throw new Error(`ref ${ref} is stale; run snapshot again`)
+    return objectId
+  }
+
+  async focusRef(ref) {
+    const objectId = await this.resolveRefObject(ref)
+    await this.cdp.send('Runtime.callFunctionOn', {
+      objectId,
+      functionDeclaration: 'function(){ this.scrollIntoView({block:"center",inline:"center",behavior:"instant"}); if (typeof this.focus === "function") this.focus(); }',
+    }, this.pageSession)
+    return objectId
+  }
+
   async click(args) {
     let point
     let target
@@ -524,13 +659,24 @@ export class WebTester {
     } else if (typeof args.selector === 'string' && args.selector) {
       point = await this.centerOfSelector(args.selector)
       target = args.selector
+    } else if (args.ref) {
+      const objectId = await this.focusRef(args.ref)
+      const box = await this.cdp.send('Runtime.callFunctionOn', {
+        objectId,
+        functionDeclaration: 'function(){ const r = this.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width, height: r.height }; }',
+        returnByValue: true,
+      }, this.pageSession)
+      const rect = box && box.result && box.result.value
+      if (!rect || rect.width <= 0 || rect.height <= 0) throw new Error(`ref ${args.ref} has no visible box; run snapshot again`)
+      point = { x: rect.x, y: rect.y }
+      target = `ref:${args.ref}`
     } else if (typeof args.text === 'string' && args.text) {
       const found = await this.evaluate(elementByTextScript(args.text))
       if (!found || !found.ok) throw new Error(found && found.error ? found.error : 'text not found')
       point = { x: found.x, y: found.y }
       target = `text:${compact(args.text, 80)}`
     } else {
-      throw new Error('click needs selector, text or x/y')
+      throw new Error('click needs ref, selector, text or x/y')
     }
     const button = args.button === 'right' ? 'right' : (args.button === 'middle' ? 'middle' : 'left')
     const count = Math.max(1, Math.min(3, Number(args.clickCount) || 1))
@@ -556,35 +702,56 @@ export class WebTester {
   }
 
   async fill(args) {
-    if (typeof args.selector !== 'string' || !args.selector) throw new Error('fill needs selector')
     const value = args.value === undefined || args.value === null ? '' : String(args.value)
-    const focused = await this.evaluate(focusScript(args.selector))
-    if (!focused || !focused.ok) throw new Error(focused && focused.error ? focused.error : 'selector not found')
+    let target
+    let objectId = ''
+    if (args.ref) {
+      objectId = await this.focusRef(args.ref)
+      target = `ref:${args.ref}`
+    } else if (typeof args.selector === 'string' && args.selector) {
+      const focused = await this.evaluate(focusScript(args.selector))
+      if (!focused || !focused.ok) throw new Error(focused && focused.error ? focused.error : 'selector not found')
+      target = args.selector
+    } else {
+      throw new Error('fill needs ref or selector')
+    }
     if (value === '') {
-      await this.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(args.selector)}); if (!el) return false; if ('value' in el) el.value = ''; else el.textContent = ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`)
+      if (objectId) {
+        await this.cdp.send('Runtime.callFunctionOn', {
+          objectId,
+          functionDeclaration: 'function(){ if ("value" in this) { this.value = ""; } else { this.textContent = ""; } this.dispatchEvent(new Event("input", { bubbles: true })); this.dispatchEvent(new Event("change", { bubbles: true })); }',
+        }, this.pageSession)
+      } else {
+        await this.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(args.selector)}); if (!el) return false; if ('value' in el) el.value = ''; else el.textContent = ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`)
+      }
     } else {
       await this.cdp.send('Input.insertText', { text: value }, this.pageSession)
     }
     await sleep(80)
     if (args.submit === true) await this.press({ key: 'Enter' })
     return this.result('fill', {
-      target: args.selector,
-      text: `web fill ${args.selector}\nvalue: ${compact(value, 200)}${args.submit === true ? '\nsubmitted with Enter' : ''}`,
+      target,
+      text: `web fill ${target}\nvalue: ${compact(value, 200)}${args.submit === true ? '\nsubmitted with Enter' : ''}`,
     })
   }
 
   async type(args) {
     const text = args.text === undefined || args.text === null ? '' : String(args.text)
     if (!text) throw new Error('type needs text')
-    if (typeof args.selector === 'string' && args.selector) {
+    let target = 'focused element'
+    if (args.ref) {
+      await this.focusRef(args.ref)
+      target = `ref:${args.ref}`
+    } else if (typeof args.selector === 'string' && args.selector) {
       const focused = await this.evaluate(focusScript(args.selector))
       if (!focused || focused.ok !== true) throw new Error(focused && focused.error ? focused.error : `selector not found: ${args.selector}`)
+      target = args.selector
     }
     await this.cdp.send('Input.insertText', { text }, this.pageSession)
     await sleep(60)
     return this.result('type', {
-      target: args.selector || 'focused element',
-      text: `web type ${compact(text, 200)}\ninto: ${args.selector || 'focused element'}`,
+      target,
+      text: `web type ${compact(text, 200)}\ninto: ${target}`,
     })
   }
 
@@ -620,7 +787,15 @@ export class WebTester {
     const format = String(args.format || 'text').toLowerCase()
     const selector = typeof args.selector === 'string' && args.selector ? args.selector : ''
     let value
-    if (format === 'url') {
+    if (args.ref) {
+      const objectId = await this.resolveRefObject(args.ref)
+      const result = await this.cdp.send('Runtime.callFunctionOn', {
+        objectId,
+        functionDeclaration: format === 'html' ? 'function(){ return this.outerHTML; }' : 'function(){ return this.innerText; }',
+        returnByValue: true,
+      }, this.pageSession)
+      value = result && result.result ? result.result.value : ''
+    } else if (format === 'url') {
       value = await this.evaluate('location.href')
     } else if (format === 'title') {
       value = await this.evaluate('document.title')
@@ -635,10 +810,11 @@ export class WebTester {
     }
     const text = value === null || value === undefined ? '' : String(value)
     const info = await this.pageInfo()
+    const target = args.ref ? `ref:${args.ref}` : (selector || format)
     return this.result('read', {
-      target: selector || format,
+      target,
       value: truncate(text, Number(args.maxChars) > 0 ? Number(args.maxChars) : MAX_TEXT),
-      text: `web read ${format}${selector ? ` ${selector}` : ''}\nurl: ${info.url}\ntitle: ${info.title}\n---\n${truncate(text, Number(args.maxChars) > 0 ? Number(args.maxChars) : MAX_TEXT)}`,
+      text: `web read ${format}${args.ref ? ` ref:${args.ref}` : selector ? ` ${selector}` : ''}\nurl: ${info.url}\ntitle: ${info.title}\n---\n${truncate(text, Number(args.maxChars) > 0 ? Number(args.maxChars) : MAX_TEXT)}`,
     })
   }
 
@@ -656,7 +832,18 @@ export class WebTester {
     }
     const params = { format: 'png', fromSurface: true, captureBeyondViewport: fullPage && !clip }
     if (clip) params.clip = clip
-    const shot = await this.cdp.send('Page.captureScreenshot', params, this.pageSession)
+    // With `fromSurface: true` the compositor can leave never-painted tiles
+    // transparent, which decodes as black in the PNG. Pin the default backdrop
+    // to white for the capture and clear it again even when the capture throws.
+    let shot
+    try {
+      await this.cdp.send('Emulation.setDefaultBackgroundColorOverride', {
+        color: { r: 255, g: 255, b: 255, a: 1 },
+      }, this.pageSession).catch(() => {})
+      shot = await this.cdp.send('Page.captureScreenshot', params, this.pageSession)
+    } finally {
+      await this.cdp.send('Emulation.setDefaultBackgroundColorOverride', {}, this.pageSession).catch(() => {})
+    }
     const png = Buffer.from(shot.data, 'base64')
     mkdirSync(this.shotsDir, { recursive: true })
     const name = `web-${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}.png`
@@ -844,6 +1031,7 @@ export class WebTester {
     this.browser = null
     this.cdp = null
     this.pageSession = ''
+    this.axRefs.clear()
     if (proc && !proc.killed) {
       try { proc.kill() } catch { /* already gone */ }
     }
