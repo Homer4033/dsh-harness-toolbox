@@ -12,7 +12,7 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.2.0-0f172a?style=flat-square" alt="Version 3.2.0" />
+  <img src="https://img.shields.io/badge/Version-3.3.0-0f172a?style=flat-square" alt="Version 3.3.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
@@ -38,16 +38,17 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 - [Highlights](#highlights)
 - [Screens](#screens)
   - [1. The conversation: vial and the row above the input](#1-the-conversation-vial-and-the-row-above-the-input)
-  - [2. The panel: glass shell, seven pages](#2-the-panel-glass-shell-seven-pages)
+  - [2. The panel: glass shell, eight pages](#2-the-panel-glass-shell-eight-pages)
   - [3. A blank session: the local usage board](#3-a-blank-session-the-local-usage-board)
 - [Install](#install)
   - [Way one: from npm](#way-one-from-npm-recommended)
   - [Way two: from a local checkout](#way-two-from-a-local-checkout-developers)
   - [Upgrading and rolling back](#upgrading-and-rolling-back)
 - [Usage](#usage)
-  - [The seven pages](#the-seven-pages)
+  - [The eight pages](#the-eight-pages)
   - [Memory](#memory)
   - [Local backups](#local-backups)
+  - [Trash: two-step session deletion](#trash-two-step-session-deletion)
   - [Rules: global and per workspace](#rules-global-and-per-workspace)
   - [Theme art and the glow](#theme-art-and-the-glow)
   - [The models and components page](#the-models-and-components-page)
@@ -98,7 +99,7 @@ The row right above the input card holds only a right-aligned tool cluster: the 
 
 That row also decides where `github_push` publishes: the repository selected in the pill is the target of this session.
 
-### 2. The panel: glass shell, seven pages
+### 2. The panel: glass shell, eight pages
 
 <p align="center">
   <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local model in the same card list" />
@@ -122,7 +123,7 @@ Requires **Node.js ≥ 24.9** and a DSH runtime between **`0.2.2-rc.3` (inclusiv
 
 ### Way one: from npm (recommended)
 
-1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.2.0`);
+1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.3.0`);
 2. after it installs, open a new session — a **compression tiers** panel shows up in the sidebar;
 3. the first page is the five tier buttons; pick one.
 
@@ -159,6 +160,7 @@ Installed as a local link, the host packages (`@deepseek-ai/dsh-home-paths`, `@d
 - **2.7.5 → 2.7.6**: the board only appears in a session the host itself flags as blank. Blankness used to be inferred from a missing reading, so switching sessions could flash the card (and push the host block down) before the new projection arrived; it now reads `session.blank`, and a session with history always draws just the row above the input.
 - **2.7.6 → 2.7.7**: docs and screenshots only. The README becomes one page with three images (conversation / panel / usage board) and gains this English edition; the plugin detail pages are rewritten as "table of contents + prose" instead of a single image; every screenshot is reshot from the 2.7.6 interface by the offline stage, so the pixel companions removed in 2.5.0 and the retired palettes and pages no longer appear. Code, routes, settings and downloaded files are all untouched.
 - **2.8.2**: the appearance page is gone. The skin now follows DSH's own dark / light switch with one pair (深空黑曜 / 白昼冷晶), and "follow the host", the motion tiers and the optics switch are removed with it; the silver rim on the composer card is removed on request too. An old `appearance` block is dropped on read and never written back — no configuration change needed.
+- **3.3.0**: a new **Trash** page and `src/session-purge.js`. DSH can archive a session but never delete it, so this adds deletion in two steps: move the session into a recycle bin (a directory rename, fully restorable), then the real deletion happens on the next DSH start or on demand. It removes workspace membership, the projection-cache record, the session directory and spill output, and never touches attachment bytes or the search index. A live session is stopped and evicted before its files move; orphan sessions (parent gone) get their own list. There is **no agent tool** — only a human click deletes. See [SESSION-PURGE.md](SESSION-PURGE.md).
 - **3.2.0**: both live surfaces closed their P0/P1 gaps. `web_test` now hit-tests click / hover / drag first (covered, off-screen, hidden or `pointer-events: none` targets fail with the occluder and a next step; `force: true` is only for transparent layers), validates `fill` / `type` targets and writes through the native value setter, adds hover / drag / select_option / scroll / back / forward / reload plus `withSnapshot`, keeps one page per session (four by default, least recently used evicted) with per-session console / network buffers. `computer_use` window rows carry the process name, password managers and the Windows credential / UAC / lock / security surfaces are refused, move / drag / window (minimize, maximize, restore, close) are available, a near-black capture is retried from the screen and still-blank frames fail instead of being returned, snapshots skip pattern probing for off-screen or zero-box nodes, and `Rect.Empty` no longer breaks a snapshot. See [WEB-COMPUTER.md](WEB-COMPUTER.md).
 - **3.1.0**: a new **Backups** page and `src/backup.js` copy `storages/workspace.json`, `sessions/**/session.v4.jsonl*`, the session projection cache, the global `AGENTS.md` and this plugin's `settings.json` to a directory **outside the DSH home** (default `%USERPROFILE%\Documents\dsh-harness-backups`). Every snapshot carries a `manifest.json` and the newest seven are kept; directory, interval (1–168 hours) and keep count are editable, the actions are save / back up now / open the directory. Credentials, profiles and browser data are never included. See [BACKUP.md](BACKUP.md).
 - **License**: since 2.0.0 the whole package is **GPL-3.0-only** (it ports upstream GPL code); `1.10.3` and older are still MIT.
@@ -170,7 +172,7 @@ A successful install is whatever the plugin page's `application` result and the 
 
 ## Usage
 
-### The seven pages
+### The eight pages
 
 | Page | What it does | Single source of truth |
 | :--- | :--- | :--- |
@@ -181,6 +183,7 @@ A successful install is whatever the plugin page's `application` result and the 
 | **GitHub** | account, token scopes, device-code login, network probe | `gh`'s own storage (the plugin never reads credentials) |
 | **Computer** | desktop-worker and web-test state, the control lease, the stop key and the recent audit tail | `src/control.js` (lease and stop file) |
 | **Backups** | local snapshots of the workspace registry and session logs: directory, interval, keep, last result | `src/backup.js`, `backup` in `settings.json` |
+| **Trash** | two-step session deletion: move to the bin, restore, delete now, empty; orphans listed on their own | `src/session-purge.js`, `<DSH home>/compression-tiers/session-trash` |
 
 Every action button is always rendered: when a condition is not met it is disabled with the reason in its `title` instead of disappearing. Below 720px of panel width the rail becomes a wrapping horizontal bar.
 
@@ -216,6 +219,17 @@ Each run writes one `backup-YYYYMMDD-HHmmss/` directory (staged as `.staging-*` 
 The page only shows values, paths and results: the effective directory, last / next run, the last result (ok / failed, files, size, pruned count, error count), the snapshot list, three inputs (directory / interval / keep) and four always-rendered buttons (enable·disable / save / back up now / open the directory). The schedule lives in `settings.json` under `backup`; once enabled the host checks every five minutes (the first check 10 seconds after activation). A manual run and the scheduler share one lock, so only one snapshot runs at a time. The directory must be an absolute path outside the DSH home: a value inside it is rejected with 400 by the route and falls back to the default on read.
 
 **Not backed up**: `.credentials.yaml`, `profiles/`, Chrome or any browser data, and the code or files inside a workspace. Restore steps, the manifest format and the limits are in [BACKUP.md](BACKUP.md).
+
+### Trash: two-step session deletion
+
+DSH can archive a session but never delete it. Since 3.3.0 the **Trash** page adds deletion, split into **two steps**:
+
+1. **Move to the bin**: the session's running work is stopped, its in-memory store entry is detached (which releases the Windows write handle immediately), it is removed from every workspace's membership (this is what makes the sidebar row disappear), and then the whole session directory is *renamed* into the bin. Not one byte is deleted, so this is fully reversible.
+2. **Real deletion**: happens on the **next DSH start** (the plugin scans the bin when it activates) or when you press "Empty the bin" / "Delete now" in the panel. It removes the session directory, the projection-cache record, spill output, workspace membership and the archive / pin flags.
+
+The page has three lists: **sessions you can delete** (badged with live, hidden-subagent and fork counts; "Move to bin" first shows a plan with the number of directories and an optional include-subagents checkbox), **waiting to be deleted** (restore / delete now) and **orphans** (hidden sub-sessions and forks whose parent is gone — the sidebar has no entry for them any more, so they are handled here). The bin lives at `<DSH home>/compression-tiers/session-trash/`.
+
+**Not removed**: attachment bytes (content-addressed and shared across sessions) and the derived search index (it reconciles itself). There is **no agent tool**: a model cannot delete a session, only a human click can. After a restore, restart DSH once before chatting in that session again (the runtime and page state are built at start-up). Details, routes and safety gates are in [SESSION-PURGE.md](SESSION-PURGE.md).
 
 ### Palettes: 深空黑曜 in the dark, 白昼冷晶 in the light
 
@@ -361,10 +375,10 @@ The six managed components live under one configurable root. The first four are 
 <details>
 <summary><strong>Halves, vial physics, thresholds, palette plumbing and safety boundaries</strong></summary>
 
-**Version `3.2.0`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
+**Version `3.3.0`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
 
 - **Two halves, Host and Client**: `index.js` registers the ten tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
-- **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.2.0` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
+- **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.3.0` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
 - **The vial is physical**: `vial-core.js` exports `createWaterVialPhysics` and `mountPhysicalWaterVial`, running a 24-node shallow-water simulation with damping and surface tension on a 96×220 canvas; the host drives RAF and `step(dt)` and stops redrawing when `isSettled()` is true. The fill ratio and the threshold tick are computed by the panel from the official formula — the physics layer knows nothing about tokens.
 - **Numbers come from official projections**: occupancy and window from `useProjection('contextPressure')`, the three-part split from `useProjection('contextBreakdown')`. With no reading at all (before the first message of a new session) the vial is not rendered — the host does not paint its own `ContextMeter` then either, so there is no dead grey "—". The popover environment (port, theme, `reducedMotion`) is passed in by the client; the ported module reads no host globals.
 - **Repainting has two legs**: the plugin's own panel, dock and popovers use the tokens declared on `.ct-skin[data-palette='…']` (so the host UI is unaffected and the plugin still has a skin when the theme service is missing); the whole DSH interface is repainted by layering `ctx.theme.overrideTokens('compression-tiers', tokens)`, which the host writes as inline CSS variables on `<body>`. Every token must be a `{ light, dark }` pair (the service deliberately rejects bare strings) and both modes must be complete — that is exactly how the skin follows DSH's light/dark: the host picks which half to use.
@@ -451,7 +465,7 @@ dsh-harness-toolbox/
 ├── THIRD_PARTY_NOTICES.md        # full notices for upstream and the MIT projects it absorbed
 ├── icon.svg                      # the panel icon
 ├── index.js                      # host half: ten tools, system prompt, panel routes, backup scheduler, reconciler, vendor route
-├── client.js                     # client half: sidebar panel (seven pages), composer dock, vial, usage heatmap, self-drawn popovers
+├── client.js                     # client half: sidebar panel (eight pages), composer dock, vial, usage heatmap, self-drawn popovers
 ├── vendor/obsidian-prism/        # the ported UMD module (vial-core.js)
 ├── src/
 │   ├── levels.js                 # the five tiers and the threshold formula (single source)

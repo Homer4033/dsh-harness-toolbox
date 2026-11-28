@@ -22,6 +22,7 @@ import { pushFlow, pushReportText, resolvePushCwd, sessionTarget } from './src/p
 import { createControl, normalizeHotkey, normalizeLeaseMinutes } from './src/control.js'
 import { WebTester, WEB_ACTIONS } from './src/web-test.js'
 import { ComputerController, COMPUTER_ACTIONS } from './src/computer.js'
+import { SessionPurger } from './src/session-purge.js'
 import { dirname, join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -1318,6 +1319,77 @@ export function apply(ctx) {
       },
     }), 'compression-tiers: backup route')
   })
+
+  // Session purge: DSH can archive a session but never delete it. This route
+  // owns the two-step delete (move into a recycle bin, real deletion on the
+  // next start or on demand) and never deletes anything by itself: every
+  // endpoint is called from the panel, and the panel passes the session it runs
+  // in so that session can never be the target.
+  const purger = new SessionPurger({ ctx, home: homeDir(), trace })
+  const purgePayload = () => purger.list()
+  ctx.inject(['webServer', 'connection'], (child) => {
+    child.effect(() => child.webServer.register({
+      kind: 'exact',
+      path: '/compression-tiers/api/session-purge',
+      handler: async (req, res) => {
+        if (guard(child, req, res)) return
+        try {
+          if (req.method === 'GET') {
+            sendJson(res, 200, { ok: true, ...(await purgePayload()) })
+            return
+          }
+          if (req.method !== 'POST') {
+            sendJson(res, 405, { error: 'GET or POST' })
+            return
+          }
+          const body = await readBody(req)
+          const action = typeof body.action === 'string' ? body.action : ''
+          const request = {
+            sessionId: body.sessionId,
+            sessionIds: body.sessionIds,
+            includeSubagents: body.includeSubagents === true,
+            callerSessionId: typeof body.callerSessionId === 'string' ? body.callerSessionId : undefined,
+          }
+          if (action === 'plan') {
+            const surveyed = await purger.survey(request)
+            if (surveyed.ok === false) {
+              sendJson(res, 404, { error: surveyed.message, code: surveyed.code })
+              return
+            }
+            sendJson(res, 200, { ok: true, plan: surveyed.plan })
+            return
+          }
+          if (action === 'move') {
+            const surveyed = await purger.survey(request)
+            if (surveyed.ok === false) {
+              sendJson(res, 404, { error: surveyed.message, code: surveyed.code })
+              return
+            }
+            sendJson(res, 200, { ok: true, report: await purger.execute(surveyed.plan) })
+            return
+          }
+          if (action === 'restore') {
+            const pending = await purger.scanBin()
+            const entry = pending.find((candidate) => candidate.id === request.sessionId)
+            if (entry === undefined) throw httpError(404, `the recycle bin holds no session ${JSON.stringify(request.sessionId)}`)
+            sendJson(res, 200, { ok: true, sessionId: entry.id, restoredTo: await purger.restore(entry) })
+            return
+          }
+          if (action === 'empty') {
+            sendJson(res, 200, { ok: true, ...(await purger.empty(request)) })
+            return
+          }
+          throw httpError(400, 'unknown action: plan, move, restore or empty')
+        } catch (error) {
+          sendJson(res, errorStatus(error), { error: error instanceof Error ? error.message : String(error) })
+        }
+      },
+    }), 'compression-tiers: session purge route')
+  })
+  // Whatever an earlier run moved into the bin is deleted now, before any
+  // session can be opened again; not awaited, activation must not wait on file
+  // removal.
+  void purger.purgePending().catch((error) => trace('purge:startup-failed', error instanceof Error ? error.message : String(error)))
 
   // GitHub CLI: managed download, PATH detection and the gh device-code login.
   ctx.inject(['webServer', 'connection'], (child) => {

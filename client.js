@@ -27,8 +27,9 @@ const MEMORY_API = '/compression-tiers/api/memory'
 const DREAM_API = '/compression-tiers/api/memory/dream'
 const CONTROL_API = '/compression-tiers/api/control'
     const BACKUP_API = '/compression-tiers/api/backup'
+    const TRASH_API = '/compression-tiers/api/session-purge'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.2.0'
+    const PLUGIN_VERSION = '3.3.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -394,6 +395,7 @@ const CONTROL_API = '/compression-tiers/api/control'
       { id: 'github', navLabel: 'navGithub', icon: 'M8 2.5a5.5 5.5 0 0 0-1.7 10.7c.3.1.4-.1.4-.3v-1c-1.5.3-1.9-.7-1.9-.7-.2-.6-.6-.8-.6-.8-.5-.3 0-.3 0-.3.5 0 .8.5.8.5.5.9 1.3.6 1.6.5 0-.4.2-.6.3-.7-1.2-.1-2.5-.6-2.5-2.7 0-.6.2-1.1.5-1.5-.1-.1-.2-.7 0-1.4 0 0 .5-.2 1.5.5a5 5 0 0 1 2.8 0c1-.7 1.5-.5 1.5-.5.3.7.1 1.3.1 1.4.3.4.5.9.5 1.5 0 2.1-1.3 2.6-2.5 2.7.2.2.4.5.4 1v1.5c0 .2.1.4.4.3A5.5 5.5 0 0 0 8 2.5z' },
       { id: 'computer', navLabel: 'navComputer', icon: 'M2.5 4.5h11v6.5h-11zM6 13.5h4M8 11v2.5' },
       { id: 'backup', navLabel: 'navBackup', icon: 'M3 2.5h10v2.5H3zM2.5 6.5h11v7h-11zM8 8v3.5M6.5 10.5L8 12l1.5-1.5' },
+      { id: 'trash', navLabel: 'navTrash', icon: 'M3.5 5h9M6.5 5V3.5h3V5M5 5l.5 8h5l.5-8M7 7.5v3.5M9 7.5v3.5' },
     ]
 
     const DICTIONARIES = {
@@ -608,6 +610,37 @@ const CONTROL_API = '/compression-tiers/api/control'
         repoSaveFailed: '保存失败：',
         navComputer: '电脑',
         navBackup: '备份',
+        navTrash: '回收站',
+        trashTitle: '会话回收站',
+        trashSessions: '可删除的会话',
+        trashBin: '待删除',
+        trashOrphans: '孤儿会话（父会话已不在）',
+        trashEmpty: '回收站为空',
+        trashNoSessions: '没有可删除的会话',
+        trashNoOrphans: '没有孤儿会话',
+        trashLive: '运行中',
+        trashSubagents: '隐藏子会话',
+        trashForks: '分叉会话',
+        trashMove: '放入回收站',
+        trashRestore: '恢复',
+        trashPurge: '立刻删除',
+        trashEmptyAll: '清空回收站',
+        trashRefresh: '刷新',
+        trashConfirmMove: '确认放入',
+        trashCancel: '取消',
+        trashIncludeSubagents: '连同隐藏子会话一起',
+        trashPlanned: '将移出 ',
+        trashDirs: ' 个会话目录',
+        trashMoved: '已放入回收站；真正删除发生在下次启动 DSH 时',
+        trashRestored: '已恢复；重启 DSH 后才能继续对话',
+        trashEmptyConfirm: '再点一次「清空回收站」确认',
+        trashPurgeConfirm: '再点一次「立刻删除」确认',
+        trashEmptied: '已删除',
+        trashWorking: '处理中…',
+        trashLoadFailed: '读取失败：',
+        trashActionFailed: '操作失败：',
+        trashTrashRoot: '回收站位置',
+        trashSessionsRoot: '会话目录',
         computerTitle: '电脑控制',
         computerStatus: '状态',
         computerWorker: '桌面 worker',
@@ -886,6 +919,37 @@ const CONTROL_API = '/compression-tiers/api/control'
         repoSaveFailed: 'Could not save: ',
         navComputer: 'Computer',
         navBackup: 'Backups',
+        navTrash: 'Trash',
+        trashTitle: 'Session recycle bin',
+        trashSessions: 'Sessions you can delete',
+        trashBin: 'Waiting to be deleted',
+        trashOrphans: 'Orphans (parent gone)',
+        trashEmpty: 'The bin is empty',
+        trashNoSessions: 'No sessions to delete',
+        trashNoOrphans: 'No orphan sessions',
+        trashLive: 'live',
+        trashSubagents: 'hidden subagents',
+        trashForks: 'forks',
+        trashMove: 'Move to bin',
+        trashRestore: 'Restore',
+        trashPurge: 'Delete now',
+        trashEmptyAll: 'Empty the bin',
+        trashRefresh: 'Refresh',
+        trashConfirmMove: 'Confirm',
+        trashCancel: 'Cancel',
+        trashIncludeSubagents: 'Include the hidden subagents',
+        trashPlanned: 'Move ',
+        trashDirs: ' session dirs',
+        trashMoved: 'Moved to the bin; the real deletion happens on the next DSH start',
+        trashRestored: 'Restored; restart DSH before talking in it again',
+        trashEmptyConfirm: 'Click "Empty the bin" again to confirm',
+        trashPurgeConfirm: 'Click "Delete now" again to confirm',
+        trashEmptied: 'Deleted',
+        trashWorking: 'Working…',
+        trashLoadFailed: 'Load failed: ',
+        trashActionFailed: 'Action failed: ',
+        trashTrashRoot: 'Bin location',
+        trashSessionsRoot: 'Session root',
         computerTitle: 'Computer control',
         computerStatus: 'Status',
         computerWorker: 'Desktop worker',
@@ -5573,6 +5637,258 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, message))
     }
 
+    /**
+     * Session recycle bin: DSH can archive a session but never delete it, so
+     * this page owns the two-step delete. Moving a session only renames its
+     * directory (restorable); the real deletion of the bin's content happens on
+     * the next DSH start or when the user empties the bin on purpose. Every
+     * destructive action is clicked here — there is no agent tool for it.
+     */
+    function TrashPage(props) {
+      const t = props.t
+      const [payload, setPayload] = React.useState(null)
+      const [message, setMessage] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [plan, setPlan] = React.useState(null)
+      const [includeSubagents, setIncludeSubagents] = React.useState(false)
+      const [confirmPurge, setConfirmPurge] = React.useState('')
+      const [confirmEmpty, setConfirmEmpty] = React.useState(false)
+      const mounted = React.useRef(true)
+
+      React.useEffect(function () {
+        mounted.current = true
+        load()
+        return function () { mounted.current = false }
+      }, [])
+
+      function load() {
+        setBusy(true)
+        fetch(TRASH_API, { credentials: 'same-origin' })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            setPayload(body && body.ok !== false ? body : null)
+            setMessage(body && body.error ? t('trashLoadFailed') + body.error : '')
+          })
+          .catch(function (error) {
+            if (mounted.current) setMessage(t('trashLoadFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
+      function post(body, success) {
+        if (busy) return
+        setBusy(true)
+        setMessage(t('trashWorking'))
+        fetch(TRASH_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+          .then(readJson)
+          .then(function () {
+            if (!mounted.current) return null
+            setMessage(t(success))
+            setPlan(null)
+            setIncludeSubagents(false)
+            setConfirmPurge('')
+            setConfirmEmpty(false)
+            return fetch(TRASH_API, { credentials: 'same-origin' })
+              .then(readJson)
+              .then(function (next) {
+                if (mounted.current && next && next.ok !== false) setPayload(next)
+              })
+              .catch(function () {})
+          })
+          .catch(function (error) {
+            if (mounted.current) setMessage(t('trashActionFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
+      function askPlan(sessionId) {
+        if (busy) return
+        setBusy(true)
+        setMessage('')
+        setConfirmPurge('')
+        setConfirmEmpty(false)
+        fetch(TRASH_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'plan', sessionId: sessionId, includeSubagents: false }),
+        })
+          .then(readJson)
+          .then(function (result) {
+            if (!mounted.current) return
+            setPlan(result.plan)
+            setIncludeSubagents(false)
+          })
+          .catch(function (error) {
+            if (mounted.current) setMessage(t('trashActionFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
+      function purgeOne(sessionId) {
+        if (busy) return
+        if (confirmPurge !== sessionId) {
+          setConfirmPurge(sessionId)
+          setConfirmEmpty(false)
+          setMessage(t('trashPurgeConfirm'))
+          return
+        }
+        post({ action: 'empty', sessionIds: [sessionId] }, 'trashEmptied')
+      }
+
+      function emptyAll() {
+        if (busy) return
+        if (!confirmEmpty) {
+          setConfirmEmpty(true)
+          setConfirmPurge('')
+          setMessage(t('trashEmptyConfirm'))
+          return
+        }
+        post({ action: 'empty' }, 'trashEmptied')
+      }
+
+      function titleOf(row) {
+        return row && row.title ? row.title : (row ? row.id : '')
+      }
+
+      function confirmNode(row) {
+        if (!plan || plan.sessionId !== row.id) return null
+        return h('div', { className: 'ct-field', key: 'plan' },
+          h('p', { className: 'ct-note' },
+            t('trashPlanned') + plan.targets.length + t('trashDirs')
+            + (plan.forkCount > 0 ? ' · ' + t('trashForks') + ' ' + plan.forkCount : '')
+            + (plan.targets.some(function (target) { return target.live }) ? ' · ' + t('trashLive') : '')),
+          plan.subagentCount > 0
+            ? h('label', { className: 'ct-field' },
+              h('input', {
+                type: 'checkbox',
+                checked: includeSubagents,
+                disabled: busy,
+                onChange: function (event) { setIncludeSubagents(event.target.checked) },
+              }),
+              h('span', null, t('trashIncludeSubagents') + ' (' + plan.subagentCount + ')'))
+            : null,
+          actionRow([
+            actionButton('trash-confirm-' + row.id, t('trashConfirmMove'), {
+              primary: true,
+              disabled: busy,
+              onClick: function () {
+                post({ action: 'move', sessionId: row.id, includeSubagents: includeSubagents }, 'trashMoved')
+              },
+            }),
+            actionButton('trash-cancel-' + row.id, t('trashCancel'), {
+              disabled: busy,
+              onClick: function () { setPlan(null); setMessage('') },
+            }),
+          ]))
+      }
+
+      const sessions = payload && Array.isArray(payload.sessions) ? payload.sessions : []
+      const pending = payload && Array.isArray(payload.pending) ? payload.pending : []
+      const orphans = payload && Array.isArray(payload.orphans) ? payload.orphans : []
+
+      const sessionNodes = sessions.length
+        ? sessions.map(function (row) {
+          const badges = []
+          if (row.live) badges.push(h('span', { className: 'ct-item-pin', key: 'live' }, t('trashLive')))
+          if (row.subagentCount > 0) badges.push(h('span', { className: 'ct-item-pin', key: 'sub' }, t('trashSubagents') + ' ' + row.subagentCount))
+          if (row.forkCount > 0) badges.push(h('span', { className: 'ct-item-pin', key: 'fork' }, t('trashForks') + ' ' + row.forkCount))
+          return h('div', { className: 'ct-item', key: row.id, 'data-trash-session': row.id },
+            h('div', { className: 'ct-item-main' },
+              h('strong', { className: 'ct-item-name' }, titleOf(row)),
+              badges,
+              h('span', { className: 'ct-item-state' }, row.cwd || '')),
+            actionRow([
+              actionButton('trash-move-' + row.id, t('trashMove'), {
+                disabled: busy,
+                onClick: function () { askPlan(row.id) },
+              }),
+            ]),
+            confirmNode(row))
+        })
+        : [h('p', { className: 'ct-note', key: 'trash-sessions-empty' }, t('trashNoSessions'))]
+
+      const pendingNodes = pending.length
+        ? pending.map(function (row) {
+          return h('div', { className: 'ct-item', key: row.id, 'data-trash-binned': row.id },
+            h('div', { className: 'ct-item-main' },
+              h('strong', { className: 'ct-item-name' }, titleOf(row)),
+              h('span', { className: 'ct-item-state' }, row.projectDir)),
+            actionRow([
+              actionButton('trash-restore-' + row.id, t('trashRestore'), {
+                disabled: busy,
+                onClick: function () { post({ action: 'restore', sessionId: row.id }, 'trashRestored') },
+              }),
+              actionButton('trash-purge-' + row.id, t('trashPurge'), {
+                disabled: busy,
+                title: confirmPurge === row.id ? t('trashPurgeConfirm') : '',
+                onClick: function () { purgeOne(row.id) },
+              }),
+            ]))
+        })
+        : [h('p', { className: 'ct-note', key: 'trash-bin-empty' }, t('trashEmpty'))]
+
+      const orphanNodes = orphans.length
+        ? orphans.map(function (row) {
+          return h('div', { className: 'ct-item', key: row.id, 'data-trash-orphan': row.id },
+            h('div', { className: 'ct-item-main' },
+              h('strong', { className: 'ct-item-name' }, titleOf(row)),
+              h('span', { className: 'ct-item-pin' }, row.kind === 'fork' ? t('trashForks') : t('trashSubagents')),
+              h('span', { className: 'ct-item-state' }, row.id)),
+            actionRow([
+              actionButton('trash-orphan-' + row.id, t('trashMove'), {
+                disabled: busy,
+                onClick: function () { askPlan(row.id) },
+              }),
+            ]),
+            confirmNode(row))
+        })
+        : [h('p', { className: 'ct-note', key: 'trash-orphans-empty' }, t('trashNoOrphans'))]
+
+      const rootText = payload ? t('trashTrashRoot') + t('sep') + (payload.trashRoot || '—') : ''
+      const sessionsRootText = payload ? t('trashSessionsRoot') + t('sep') + (payload.sessionsRoot || '—') : ''
+      const statusText = !payload
+        ? t('loading')
+        : t('trashSessions') + ' ' + sessions.length + ' · ' + t('trashBin') + ' ' + pending.length
+
+      return h('section', { className: 'ct-panel', key: 'trash', 'data-trash': true },
+        h('div', { className: 'ct-rules-head' },
+          h('h3', null, t('trashTitle')),
+          h('p', { className: 'ct-note', role: 'status' }, statusText)),
+        rootText ? h('p', { className: 'ct-note' }, rootText) : null,
+        sessionsRootText ? h('p', { className: 'ct-note' }, sessionsRootText) : null,
+        h('h4', { className: 'ct-list-head' }, t('trashSessions')),
+        h('div', { className: 'ct-list', 'data-trash-sessions': true }, sessionNodes),
+        h('h4', { className: 'ct-list-head' }, t('trashBin')),
+        h('div', { className: 'ct-list', 'data-trash-bin': true }, pendingNodes),
+        h('h4', { className: 'ct-list-head' }, t('trashOrphans')),
+        h('div', { className: 'ct-list', 'data-trash-orphans': true }, orphanNodes),
+        actionRow([
+          actionButton('trash-empty', t('trashEmptyAll'), {
+            disabled: busy || pending.length === 0,
+            title: pending.length === 0 ? t('trashEmpty') : (confirmEmpty ? t('trashEmptyConfirm') : ''),
+            onClick: emptyAll,
+          }),
+          actionButton('trash-refresh', t('trashRefresh'), {
+            disabled: busy,
+            onClick: load,
+          }),
+        ]),
+        h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, message))
+    }
+
     function Page(props) {
       const t = props.t
       const [state, setState] = React.useState(null)
@@ -6858,6 +7174,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         github: [ghAuthPanel],
         computer: [h(ComputerPage, { key: 'computer-page', t: t })],
         backup: [h(BackupPage, { key: 'backup-page', t: t })],
+        trash: [h(TrashPage, { key: 'trash-page', t: t })],
       }
 
       return h('section', {
@@ -6939,6 +7256,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         // Local backups: the panel page is reachable without a host renderer.
         backup: {
           page: BackupPage,
+        },
+        // The session recycle bin: two-step delete, page reachable directly.
+        trash: {
+          page: TrashPage,
+          api: TRASH_API,
         },
         // The shared settings snapshot: the panel writes it, the dock subscribes.
         settings: {

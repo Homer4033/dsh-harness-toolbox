@@ -2,6 +2,17 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.3.0 — 2026-11-29
+
+- **新增「回收站」分页：两步删除会话**（用户：「`OliYogSothoth/dsh-plugin-session-purge` 这个功能加到插件来」）。DSH 只能归档会话、不能删除；本插件补上删除，做法与上游一致：**先移进回收站（可恢复），真正删除发生在下次启动 DSH 时或手动清空**。移植自 MIT 许可的上游插件，按本插件的路由（`/compression-tiers/api/session-purge`）、状态目录（`<home>/compression-tiers/session-trash`）、测试与面板重写；宿主逻辑在 `src/session-purge.js`，**没有智能体工具**，模型不能自己删会话。
+- **删什么**：工作区成员名单（WorkspaceRegistry 的 `detachSession`，真删时再 `unarchiveSession` / `unpinSession`）、投影缓存（storage domain 的 `session_projcache` / `sessions` 表 `delete`）、会话目录（会话存储根下 `<项目目录>/<会话 id>/` 的全部日志世代）、spill 溢出目录（`dsh-spill-*/session-<sha256 前 12 位>`）。**不删**附件字节（内容寻址、跨会话共用）与搜索索引（派生数据自行对账）。
+- **两段式**：`move` 只 rename 目录、不删字节；`purgePending()` 在插件激活时（下一次启动）真正删除，面板「清空回收站」/「立刻删除」也可以现在删。活着的会话不会被拒绝，而是先 `workspace/session-stop` 停工作、再 `store detach` 驱逐内存条目（释放 Windows 写句柄），然后才动文件；从未打开过的会话补发 `api-session/removed`。
+- **安全闸门**：会话 id 必须匹配 `^[A-Za-z0-9._-]{1,200}$`；会话根取 `sessionPersistence.root`，取不到退回 `<DSH home>/sessions`，两者都没有就拒绝；请求带 `callerSessionId` 且目标集合包含它 → 拒绝；子会话（`origin: 'subagent'`）默认随父一起移入、可在确认框取消勾选，可见的 fork 永远不连带。
+- **面板**：第 8 个分页「回收站」，三段列表——可删除的会话（标 `live` / 隐藏子会话数 / 分叉数，行内「放入回收站」→ 先 `plan`、确认框显示目录数并可勾选连带子会话）、待删除（「恢复」/「立刻删除」，后者两段点击确认）、孤儿会话（父会话已不在，逐个放入）。底部「清空回收站」（两段确认）与「刷新」；恢复后提示重启 DSH 才能继续对话。
+- **孤儿会话**：隐藏子代理（`origin === 'subagent'`）与可见 fork（有 `parentSession`、无 `origin`）在父会话不在会话根清单时没有侧栏入口，单独一段列出，语义与普通会话一致。
+- **测试 358 → 372 条**：新增 `test/session-purge.test.js` 12 条（id 校验、plan 的五类拒绝、子会话 / 分叉遍历与计数、目录定位、move 摘名单并移目录、live 会话先停工作再驱逐、冷会话补发移除通知、list 的回收站标题 / 孤儿 / 可删目录、restore 移回并重新挂载 + `api-session/added`、empty 删目录 / 缓存 / spill / 归档与置顶 / 清空项目层、按 id 局部清空、启动清空、无服务上下文不抛错）；`test/client.test.js` 新增回收站页与接线断言，导航断言 7 → 8 项，字典键同步。
+- 文档：新增 [docs/SESSION-PURGE.md](SESSION-PURGE.md)；README 中英、[docs/DETAIL.md](DETAIL.md) / [docs/DETAIL.zh.md](DETAIL.zh.md)、[docs/UI.md](UI.md)、AGENTS.md（范围 / 事实来源 / 第 28 条 / 验证要求 / 文档索引 / 变更记录）同步；`THIRD_PARTY_NOTICES.md` 新增上游 MIT 全文、`NOTICE` 增加署名；`package.json` 3.3.0。**回收站页尚未在装好的 DSH 窗口里复验；真实删除只在临时目录验证，未碰用户的 `<DSH home>`。**
+
 ## 3.2.0 — 2026-11-29
 
 - **两条实时操作面按调研结论补齐 P0/P1**（用户先问「看看 `Grok Bot` 和 `Trae CN` 的做法、有没有优化的地方」，在看到对照分析后说「P0+P1 补齐」）。调研对象是本机 Trae CN（VS Code fork，未打包 JS）的 `IICubeBrowserUseToolingService` + `@byted-solo/computer-use-mcp`，以及 Grok Bot（Cursor/sand 内核 `app.asar`）的 browser subagent / Playwright MCP provider 与 computer-use sidecar；结论存在分析里，落地的是**正确性闸门**与**动作面**两条线，不复制它们的原生二进制。

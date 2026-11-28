@@ -67,8 +67,7 @@ Obsidian Prism acknowledges the UI/UX concepts and interaction patterns establis
 - **Repository**: <https://github.com/claudenoshujin/claude-web>
 - **Contribution**: *Mascot Pile & Micro-Ecology Interaction Inspiration* (clean-room independent implementation in Obsidian Prism; zero source code copied).
 
-### 2.5 `wp3171216237/dsh-TUI` (`assets/deepy`, also shipped via `Nwflower/dsh-claude-style`)
-- **Repository**: <https://github.com/wp3171216237/dsh-TUI>
+### 2.5 `wp3171216237/dsh-TUI` (`assets/deepy`, also shipped via `Nwflower/dsh-claude-style`)- **Repository**: <https://github.com/wp3171216237/dsh-TUI>
 - **Copyright**: `Copyright (c) 2026 chimney (@wp3171216237)`
 - **Original License**: MIT License (compatible with `GPL-3.0-only`)
 - **Contribution**: Visual silhouette, cobalt-blue + white-belly palette, and water-spout animation concept of the **Deepy** DeepSeek pixel whale mascot, adapted cleanly into this repository's `16×10` zero-outline `PX=3` Clawd pixel grammar inside `dual-mascot-rig.js` alongside the original silver-white GPT Dragon (`dragon`, inspired by the community white-dragon motif with zero copied artwork).
@@ -85,6 +84,42 @@ Copyright (c) 2026 AG Pulse contributors (antigrative-dashboard)
 Copyright (c) 2026 月上寒 / LLYSH-HANNARI (antigravity-Codex-Claude-effort-slider)
 Copyright (c) 2026 Antigravity Chinese Localization Contributors (yiheng8023/antigravity-chinese)
 Copyright (c) 2026 chimney / @wp3171216237 (dsh-TUI / Deepy mascot reference)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## 4. Session purge (MIT — GPL-3.0 compatible)
+
+The host-side recycle-bin logic in `src/session-purge.js` (and the corresponding panel page and route in `index.js` / `client.js`) is a port of **`OliYogSothoth/dsh-plugin-session-purge`**, rewritten for this plugin's route, state directory, tests and panel. It was published under the MIT License:
+
+- **Repository**: <https://github.com/OliYogSothoth/dsh-plugin-session-purge>
+- **Copyright**: `Copyright (c) 2026 dsh-plugin-session-purge contributors`
+- **Original License**: MIT License
+- **Scope in this project**: two-step session deletion (move into a recycle bin, real deletion on the next start or on demand), quiescing a live session, orphan detection, projection-cache and spill cleanup.
+- **Preserved license text**:
+
+```text
+MIT License
+
+Copyright (c) 2026 dsh-plugin-session-purge contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

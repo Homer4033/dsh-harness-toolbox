@@ -1,6 +1,6 @@
 # Compression tiers & workbench
 
-> DSH plugin `dsh-harness-toolbox` · version **3.2.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH plugin `dsh-harness-toolbox` · version **3.3.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and one local model, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
 
@@ -8,9 +8,10 @@ Five context compression tiers plus the workbench around them: a context vial ab
 
 - [What it is](#what-it-is)
 - [Three screens](#three-screens)
-- [Seven pages](#seven-pages)
+- [Eight pages](#eight-pages)
 - [Ten tools](#ten-tools)
 - [Local backups](#local-backups)
+- [Session trash](#session-trash)
 - [Install](#install)
 - [Boundaries and license](#boundaries-and-license)
 
@@ -31,7 +32,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
   <img src="screenshots/hero.png" width="100%" alt="The context vial popover and the repository pill above the input, obsidian palette" />
 </p>
 
-**The panel: glass shell, seven pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, two buttons at each row's trailing edge, path / progress / errors spanning the row.
+**The panel: glass shell, eight pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, two buttons at each row's trailing edge, path / progress / errors spanning the row.
 
 <p align="center">
   <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local model in one card list" />
@@ -43,7 +44,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
   <img src="screenshots/heat.png" width="100%" alt="The local usage board in a blank session" />
 </p>
 
-## Seven pages
+## Eight pages
 
 | Page | What it does |
 | :--- | :--- |
@@ -54,6 +55,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
 | **GitHub** | account and token scopes, the `gh` device-code login, the network probe; the plugin never reads or stores credentials |
 | **Computer** | desktop-worker and web-test state, the control lease, the stop key and the recent audit tail |
 | **Backups** | local snapshots of the workspace registry and session logs: directory, interval, keep, last result, with four constant actions |
+| **Trash** | two-step session deletion: move to the bin, restore, delete now, empty; orphans listed on their own; no agent tool |
 
 Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65,536))`, retained tail `(W − O) × retainRatio`):
 
@@ -88,9 +90,13 @@ The Backups page copies the things DSH keeps exactly once — `storages/workspac
 
 The newest seven snapshots are kept by default (1–30 configurable); rotation only deletes directories whose name matches and whose manifest validates. A transcript still growing while it is copied is retried and marked `live`. Runs happen every 1–168 hours (default 24); the host checks every five minutes and starts the first check 10 seconds after activation, and manual and scheduled runs share one lock. The panel edits the directory, the interval and the keep count; the four actions are enable·disable / save / back up now / open the directory. Credentials, profiles, browser data and workspace files are never backed up; restoring requires DSH to be closed first — see [BACKUP.md](BACKUP.md).
 
+## Session trash
+
+DSH can archive a session but never delete it. The Trash page adds deletion in two steps: **move to the bin** only renames the session directory into `<DSH home>/compression-tiers/session-trash/` (work stopped, store entry evicted, workspace membership dropped — no byte deleted, fully restorable); **real deletion** happens on the next DSH start or through "Empty the bin" / "Delete now" in the panel, and removes the session directory, projection cache, spill output and the archive / pin flags while leaving attachment bytes and the search index alone. A live session is stopped before its files move; hidden sub-sessions and forks whose parent is gone get their own list. There is **no agent tool**: a model cannot delete a session. Restart DSH after a restore before chatting in it again. See [SESSION-PURGE.md](SESSION-PURGE.md).
+
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.2.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js ≥ 24.9 and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.3.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js ≥ 24.9 and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 

@@ -2,6 +2,10 @@ dsh-harness-toolbox — five-tier context compaction and optical toolbox for Dee
 Copyright (C) 2026 Homer and the dsh-harness-toolbox contributors
 Contains portions derived from Obsidian Prism (https://github.com/RMvdesi/obsidian-prism),
 Copyright (C) 2026 RMvdesi, used under GPL-3.0-only.
+Contains a host-side port of dsh-plugin-session-purge
+(https://github.com/OliYogSothoth/dsh-plugin-session-purge),
+Copyright (c) 2026 dsh-plugin-session-purge contributors, used under the MIT
+License; the full MIT text is preserved in THIRD_PARTY_NOTICES.md.
 
 This derivative was created on 2026-11-25. Modified upstream files:
   - vendor/obsidian-prism/vial-core.js

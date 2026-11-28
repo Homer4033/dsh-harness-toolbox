@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.2.0-0f172a?style=flat-square" alt="Version 3.2.0" />
+  <img src="https://img.shields.io/badge/Version-3.3.0-0f172a?style=flat-square" alt="Version 3.3.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
@@ -38,17 +38,18 @@
 - [亮点](#亮点)
 - [界面预览](#界面预览)
   - [1. 对话：上下文试管与输入框上方那一行](#1-对话上下文试管与输入框上方那一行)
-  - [2. 面板：玻璃外壳 + 七个分页](#2-面板玻璃外壳-七个分页)
+  - [2. 面板：玻璃外壳 + 八个分页](#2-面板玻璃外壳-八个分页)
   - [3. 空白会话：本机用量看板](#3-空白会话本机用量看板)
 - [快速安装指南](#快速安装指南)
   - [方式一：从 npm 安装](#方式一从-npm-安装推荐)
   - [方式二：从本地目录安装](#方式二从本地目录安装推荐开发者)
   - [升级与回退](#升级与回退)
 - [使用](#使用)
-  - [面板的七个分页](#面板的七个分页)
+  - [面板的八个分页](#面板的八个分页)
   - [规则：全局与工作区](#规则全局与工作区)
   - [记忆](#记忆)
   - [本地备份](#本地备份)
+  - [回收站：两步删除会话](#回收站两步删除会话)
   - [主题美术与底光](#主题美术与底光)
   - [模型和组件页](#模型和组件页)
   - [输入框上方那一行](#输入框上方那一行)
@@ -99,7 +100,7 @@
 
 这一行还决定 `github_push` 推到哪里：胶囊里选中的仓库就是这个会话的发布目标。
 
-### 2. 面板：玻璃外壳 + 七个分页
+### 2. 面板：玻璃外壳 + 八个分页
 
 <p align="center">
   <img src="docs/screenshots/panel.png" width="100%" alt="压缩分档面板的「模型和组件」页：左侧分页导航，六套组件与本地模型在同一张卡片的列表里" />
@@ -123,7 +124,7 @@
 
 ### 方式一：从 npm 安装（推荐）
 
-1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.2.0`）；
+1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.3.0`）；
 2. 安装完成后打开新会话 → 左侧栏出现 **压缩分档** 面板；
 3. 面板第一页就是五个档位按钮，选一个即可。
 
@@ -159,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.3.0**：新增「回收站」分页与 `src/session-purge.js`——DSH 只能归档会话、不能删除，本插件补上删除：先移进回收站（只 rename 目录、可恢复），真正删除发生在下次启动 DSH 时或手动清空；删工作区成员名单、投影缓存、会话目录、spill 溢出，不删附件字节与搜索索引。活着的会话先停工作、驱逐内存条目再动文件；孤儿会话（父会话已不在）单独一段列出。**没有智能体工具**，只有人点面板才会删。详见 [docs/SESSION-PURGE.md](docs/SESSION-PURGE.md)。
 - **3.2.0**：两条实时操作面按调研结论补齐正确性与能力——`web_test` 的 `click` / `hover` / `drag` 先做命中测试（被遮挡、屏外、隐藏或 `pointer-events: none` 一律失败并写清原因与下一步，`force: true` 只留给透明转发层），`fill` / `type` 校验目标类型并改用原生 value setter，新增 `hover` / `drag` / `select_option` / `scroll` / `back` / `forward` / `reload` 与 `withSnapshot`，每个会话各自一页（默认 4 页、最久未用淘汰），console / network 缓冲跟着会话走；`computer_use` 的窗口列表带进程名，密码管理器与 Windows 凭据 / UAC / 锁定屏 / 安全中心一律拒绝，新增 `move` / `drag` / `window`（最小化 / 最大化 / 还原 / 关闭），截图会识别近全黑帧并改用屏幕捕获、仍为空就报失败，快照对屏外与无框节点不再探测 UIA 模式，`Rect.Empty` 也不会再让快照崩掉。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
 - **3.1.0**：新增「备份」分页与 `src/backup.js`——按计划把 `storages/workspace.json`、`sessions/**/session.v4.jsonl*`、会话投影缓存、全局 `AGENTS.md` 与插件 `settings.json` 复制到 **DSH home 之外**（默认 `%USERPROFILE%\Documents\dsh-harness-backups`），每份快照带 `manifest.json`、默认保留 7 份；目录、间隔（1–168 小时）与保留份数可在面板改，动作只有「立即备份 / 打开备份目录 / 保存设置」。不备份凭据、profile 与浏览器数据。详见 [docs/BACKUP.md](docs/BACKUP.md)。
 - **3.0.0**：新增 `web_test`（无头 CDP Web 测试，默认不移动真实鼠标）与 `computer_use`（Windows UIA 电脑控制，允许前台输入），两条面共用一套控制租约、急停与审计；面板新增第六个「电脑」分页与右下角接管浮层，停止键默认 `Esc`。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。**面板与浮层尚未在装好的窗口里复验。**
@@ -176,7 +178,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 
 ## 使用
 
-### 面板的七个分页
+### 面板的八个分页
 
 | 分页 | 做什么 | 唯一事实来源 |
 | :--- | :--- | :--- |
@@ -186,7 +188,8 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 | **模型和组件** | 六套组件的状态、下载、重新检测与下载根目录，以及一行本地模型 | `src/components.js` 的 `COMPONENTS`、`src/models.js` 的 `MODELS` |
 | **GitHub** | 账号、token scope、设备码登录、网络体检 | `gh` 自己的存储（插件不读凭据） |
 | **电脑** | 桌面 worker / Web 测试状态、控制租约、急停与最近审计 | `src/control.js` 的租约与 stop 文件 |
-| **备份** | 工作区注册表与会话日志的本机快照：目录、间隔、保留份数、上次结果 | `src/backup.js`、`settings.json` 的 `backup` |
+| **备份** | 工作区注册表与会话日志的本机快照：目录、间隔、保留份数、上次结果 | src/backup.js、settings.json 的 ackup |
+| **回收站** | 两步删除会话：放入回收站、恢复、立刻删除、清空；孤儿会话单独列出 | `src/session-purge.js`、`<DSH home>/compression-tiers/session-trash` |
 
 所有动作按钮都常显：条件不满足时渲染成置灰并用 `title` 写原因，不会整块消失。面板宽度 ≤ 720px 时导航条变横向并换行。
 
@@ -223,6 +226,17 @@ DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什�
 面板上只有值、路径和结果：当前目录、上次 / 下次、上次结果（成功 / 失败、文件数、大小、清理数、错误数），快照列表，以及三个输入（目录 / 间隔 / 保留份数）与四个常显按钮（启用·停用 / 保存设置 / 立即备份 / 打开备份目录）。计划存在 `settings.json` 的 `backup`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑），手动「立即备份」与定时任务共用一把锁，同时只跑一个。`POST { action:'save'|'run'|'open' }` 之外，目录必须是 DSH home 之外的绝对路径，写在 home 里会被 400 拒绝并在读取时回落默认值。
 
 **不备份**：`.credentials.yaml`、`profiles/`、Chrome 或任何浏览器数据、工作区里的代码与文件。恢复步骤、manifest 格式与限制见 [docs/BACKUP.md](docs/BACKUP.md)。
+
+### 回收站：两步删除会话
+
+DSH 本身只能归档会话，不能删除。3.3.0 的「回收站」页补上删除，并把它拆成**两步**：
+
+1. **放入回收站**：停掉该会话正在跑的工作、驱逐宿主内存里的条目（Windows 上写句柄因此立刻释放）、从工作区成员名单里摘掉它（这一条让侧栏行消失），然后把**整个会话目录** rename 进回收站。这一步**不删任何字节**，随时可以恢复。
+2. **真正删除**：发生在**下次启动 DSH** 时（插件激活时扫描回收站），或在面板里点「清空回收站」/「立刻删除」。删的是会话目录、投影缓存记录、spill 溢出、工作区成员名单与归档 / 置顶标志。
+
+页面分三段：**可删除的会话**（标出运行中、隐藏子会话数、分叉会话数；点「放入回收站」先出确认框，列出将移出的目录数，子会话可以取消勾选）、**待删除**（恢复 / 立刻删除）、**孤儿会话**（父会话已不在的隐藏子会话与分叉会话，侧栏已经没有入口，只能在这里逐个处理）。回收站位置是 `<DSH home>/compression-tiers/session-trash/`。
+
+**不删**附件字节（内容寻址、多个会话共用）与搜索索引（派生数据自行对账）。**没有智能体工具**：模型不能自己删会话，只有你手点才会发生。恢复后要**重启一次 DSH** 才能继续在那个会话里对话（运行时与页面状态是启动时建立的）。细节、接口与安全闸门见 [docs/SESSION-PURGE.md](docs/SESSION-PURGE.md)。
 
 ### 配色：深色深空黑曜，浅色白昼冷晶
 
@@ -368,10 +382,10 @@ DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.2.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.3.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.2.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.3.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。
@@ -457,7 +471,7 @@ dsh-harness-toolbox/
 ├── THIRD_PARTY_NOTICES.md        # 上游及其吸收的 MIT 项目的完整声明
 ├── icon.svg                      # 面板图标
 ├── index.js                      # Host 入口：十个工具、系统提示、面板路由、备份调度、reconciler、vendor 路由
-├── client.js                     # 客户端：侧栏面板（七个分页）、输入框 dock、试管、用量热力图、接管浮层、自绘弹层
+├── client.js                     # 客户端：侧栏面板（八个分页）、输入框 dock、试管、用量热力图、接管浮层、自绘弹层
 ├── vendor/obsidian-prism/        # 移植的 UMD 模块（vial-core.js）
 ├── src/
 │   ├── levels.js                 # 五档参数与阈值公式（唯一来源）
