@@ -263,6 +263,9 @@ export class ComputerController {
       '-ShotsDir', this.shotsDir,
       '-DenyPid', String(process.pid),
       '-DenyApps', SENSITIVE_APP_PATTERN,
+      // The plugin may run in a utility process, so DenyPid alone misses the
+      // Electron main process that owns the DSH window; deny its executable too.
+      '-DenyExe', process.execPath,
     ], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     this.worker = proc
     this.workerReady = false

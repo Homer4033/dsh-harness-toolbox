@@ -2,6 +2,13 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.3.3 — 2026-11-29
+
+- **修电脑控制不拒绝 DSH 自己的窗口**（全线上测试发现）。契约与工具说明都写着「DSH 自己的窗口不可操作」，但 3.2.0 起只靠 `DenyPid` = 本进程 pid；插件实际跑在 Electron 的 utility process 里，DSH 窗口属于主进程，pid 对不上——实测 `computer_use snapshot` 直接读到了宿主窗口（pid 3100）。现在 `src/computer.js` 额外传 `-DenyExe process.execPath`，worker 新增 `Get-ProcessExe` / `Test-DeniedExe`，`Test-DeniedTarget` 与 `Get-OwnDeniedReason` 都按**可执行文件路径**拒绝整个 DSH 应用（大小写不敏感），status 里回报 `denyExe`。
+- 真实 worker 复验（不依赖插件重装）：直接用 `powershell -STA -File src/native/windows-uia.ps1 -DenyPid <当前 node pid> -DenyExe "…\DeepSeek Harness.exe"` 起 worker，`snapshot` 宿主 hwnd → `ok: false, denied: this is the DSH host window`；`snapshot` Chrome hwnd → `ok: true`（4 个节点，进程名 `chrome`）。`test/computer.test.js` 补 `-DenyExe` / `Test-DeniedExe` / `denyExe = $DenyExe` 静态断言。
+- 文档：AGENTS.md 第 26 条、[CONSTRAINTS.md](CONSTRAINTS.md#第-26-条)、[WEB-COMPUTER.md](WEB-COMPUTER.md) 的拒绝清单、[FACTS.md](FACTS.md)、[VERIFY.md](VERIFY.md) 同步。
+- 测试 380（回归断言挂在原有用例里，条数不变）。
+
 ## 3.3.2 — 2026-11-29
 
 - **修「回收站」页在真实宿主里读不出会话**（全线上测试发现）。3.3.0 / 3.3.1 的 `src/session-purge.js` 直接读 `this.ctx.sessionPersistence`，可插件从没注入过这个服务；Cordis 的 Context 对未注入的服务不是返回 `undefined`，而是抛 `cannot get property "sessionPersistence" without inject`，于是面板第 8 页只显示「读取失败：…」，`GET /compression-tiers/api/session-purge` 直接 500。现在两处都改走既有的 `service()` → `ctx.get('sessionPersistence')`（与 `workspaceRegistry` / `sessions` / `agents` 一致），拿不到就按「没有会话根」拒绝，不猜路径。

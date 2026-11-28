@@ -2,7 +2,8 @@ param(
   [Parameter(Mandatory = $true)][string]$StopFile,
   [Parameter(Mandatory = $true)][string]$ShotsDir,
   [int]$DenyPid = 0,
-  [string]$DenyApps = ''
+  [string]$DenyApps = '',
+  [string]$DenyExe = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -215,6 +216,7 @@ $script:Elements = @{}
 $script:NodeCount = 0
 $script:Walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 $script:ProcNames = @{}
+$script:ProcExes = @{}
 $script:DenyAppRegex = if ($DenyApps) { New-Object System.Text.RegularExpressions.Regex($DenyApps, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase) } else { $null }
 
 function Write-Response($Object) {
@@ -299,8 +301,31 @@ function Get-ProcessName($PidValue) {
   return $name
 }
 
+function Get-ProcessExe($PidValue) {
+  $key = [int]$PidValue
+  if ($script:ProcExes.ContainsKey($key)) { return $script:ProcExes[$key] }
+  $exe = ''
+  try {
+    $proc = Get-Process -Id $key -ErrorAction Stop
+    $exe = [string]$proc.Path
+  } catch {
+    $exe = ''
+  }
+  $script:ProcExes[$key] = $exe
+  return $exe
+}
+
+function Test-DeniedExe($PidValue) {
+  if (-not $DenyExe) { return $false }
+  $exe = Get-ProcessExe $PidValue
+  return ($exe -and [string]::Equals($exe, $DenyExe, [System.StringComparison]::OrdinalIgnoreCase))
+}
+
 function Get-OwnDeniedReason($PidValue, $ProcessName) {
   if ($DenyPid -gt 0 -and [int]$PidValue -eq $DenyPid) {
+    return 'the DSH host window'
+  }
+  if (Test-DeniedExe $PidValue) {
     return 'the DSH host window'
   }
   if ($null -ne $script:DenyAppRegex -and $ProcessName -and $script:DenyAppRegex.IsMatch([string]$ProcessName)) {
@@ -317,6 +342,9 @@ function Test-DeniedPid($PidValue) {
 
 function Test-DeniedTarget($PidValue) {
   Test-DeniedPid $PidValue
+  if (Test-DeniedExe $PidValue) {
+    throw "denied: this is the DSH host window; operate another application"
+  }
   if ($null -eq $script:DenyAppRegex) { return }
   $name = Get-ProcessName $PidValue
   if ($name -and $script:DenyAppRegex.IsMatch($name)) {
@@ -642,6 +670,7 @@ Write-Response @{
   screen = (Get-ScreenInfo)
   denyPid = $DenyPid
   denyApps = $DenyApps
+  denyExe = $DenyExe
 }
 
 while ($true) {

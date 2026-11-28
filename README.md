@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.3.2-0f172a?style=flat-square" alt="Version 3.3.0" />
+  <img src="https://img.shields.io/badge/Version-3.3.3-0f172a?style=flat-square" alt="Version 3.3.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-343%20passing-16a34a?style=flat-square" alt="343 tests passing" />
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.3.3**：修电脑控制**没有拒绝 DSH 自己的窗口**——契约写着「宿主窗口不可操作」，但只靠 `DenyPid`（本进程 pid），插件跑在 Electron 的 utility process 里，pid 对不上主进程，实测 `computer_use snapshot` 直接读到了宿主窗口。现在额外传 `-DenyExe process.execPath`，worker 按**可执行文件路径**拒绝整个 DSH 应用（`Test-DeniedExe`，大小写不敏感），status 回报 `denyExe`。真实 worker 复验：宿主 hwnd → `denied`，Chrome hwnd → `ok`（4 个节点）。测试条数不变（断言挂在原用例里）。
 - **3.3.2**：修「回收站」页在真实宿主里读不出会话——3.3.1 直接读 `ctx.sessionPersistence`，而 Cordis 对未注入的服务会抛 `cannot get property "sessionPersistence" without inject`，页面因此只显示「读取失败」。两处改走 `ctx.get()`（与工作区注册表 / 会话服务一致），拿不到就按「没有会话根」拒绝。单测的假 ctx 换成 Cordis-strict Proxy（未注入属性一读就抛），并加一条严格 ctx 用例；测试 379 → 380。**8 个分页已在装好 3.3.1 的 DSH Web GUI 里逐页走查，回收站页的修复需要装 3.3.2 并重启 DSH 后再复验。**
 - **3.3.1**：只动契约与仓库工具，不改运行时代码。`AGENTS.md` 从 86,341 字节拆到 23,998 字节（32,768 字节硬预算内）：事实来源、28 条约束全文、验证要求、文档索引分别迁到 [docs/FACTS.md](docs/FACTS.md) / [docs/CONSTRAINTS.md](docs/CONSTRAINTS.md) / [docs/VERIFY.md](docs/VERIFY.md) / [docs/INDEX.md](docs/INDEX.md)，顶层只留目录、范围、一条一句的事实来源与约束、验证入口与分页指针。新增契约门禁 `npm run check:instructions`（`scripts/instructions.mjs` + CLI + `test/instructions.test.js`，`npm test` 与 CI 都跑）：字节与行数预算、目录与标题一一对应、全文相对链接与锚点、分页指针、`docs/INDEX.md` 登记；顺带修掉 `docs/HISTORY.md` 8 处重复前缀与 README 三个 GitHub 锚点。详见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
@@ -385,7 +386,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 的「回收站」页补上�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.3.2`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.3.3`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
 - **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.3.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。

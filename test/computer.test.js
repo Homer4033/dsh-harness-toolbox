@@ -99,8 +99,14 @@ test('the worker enforces process names, protected apps and the new commands', (
   assert.match(worker, /DenyAppRegex/)
   assert.match(worker, /function Get-ProcessName/)
   assert.match(worker, /function Test-DeniedTarget/)
-  assert.match(worker, /function Measure-Bitmap/)
   assert.match(worker, /function Get-NodeRect/)
+  // DenyPid alone misses the Electron main process when the plugin runs in a
+  // utility process: the worker must also deny the DSH executable by path.
+  assert.match(worker, /\[string\]\$DenyExe/)
+  assert.match(worker, /function Test-DeniedExe/)
+  assert.match(worker, /Get-ProcessExe/)
+  assert.match(worker, /denyExe = \$DenyExe/)
+  assert.match(worker, /function Measure-Bitmap/)
   assert.match(worker, /probePatterns/)
   assert.match(worker, /'move' \{/)
   assert.match(worker, /'drag' \{/)
@@ -108,6 +114,7 @@ test('the worker enforces process names, protected apps and the new commands', (
   assert.match(worker, /PostMessage/)
   const source = readFileSync(new URL('../src/computer.js', import.meta.url), 'utf8')
   assert.match(source, /'-DenyApps', SENSITIVE_APP_PATTERN/)
+  assert.match(source, /'-DenyExe', process\.execPath/)
 })
 
 test('PowerShell resolution is Windows-only and prefers the bundled 5.1 path', () => {
