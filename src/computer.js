@@ -1,0 +1,677 @@
+/**
+ * Windows desktop control through one persistent PowerShell/UIA worker.
+ *
+ * The worker is deliberately a separate process: a UIA call can block inside
+ * the target application, and a human stop must be able to kill the worker
+ * without waiting for it. The global stop hotkey runs in a second process and
+ * writes the shared stop file (and kills the worker when it can).
+ *
+ * Input is foreground input by design: the user chose "may use the mouse and
+ * keyboard", so this lane prefers UIA patterns but falls back to real input
+ * when an application exposes no actionable element. The control lease, the
+ * stop hotkey and the audit trail are what keep that safe.
+ */
+
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import readline from 'node:readline'
+import { normalizeHotkey } from './control.js'
+
+export const COMPUTER_ACTIONS = [
+  'status', 'probe', 'list_windows', 'snapshot', 'foreground', 'idle',
+  'click', 'type', 'key', 'scroll', 'screenshot', 'wait', 'stop',
+]
+
+const DEFAULT_LEASE_MINUTES = 10
+const WORKER_TIMEOUT_MS = 30_000
+
+function sessionIdOf(exec) {
+  const session = exec && exec.agent ? exec.agent.session : undefined
+  const header = session && session.header
+  return header && typeof header.id === 'string' ? header.id : ''
+}
+
+function numberOrNull(value) {
+  if (value === undefined || value === null || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+function textOr(value, fallback = '') {
+  return typeof value === 'string' ? value : fallback
+}
+
+function truncate(text, max = 500) {
+  const value = typeof text === 'string' ? text : String(text == null ? '' : text)
+  return value.length <= max ? value : `${value.slice(0, max)}…`
+}
+
+function listLooksLikeArray(value) {
+  return Array.isArray(value) ? value : (value ? [value] : [])
+}
+
+/** The bundled Windows PowerShell is the stable UIA host; pwsh is a fallback. */
+export function resolvePowerShell(options = {}) {
+  const platform = options.platform || process.platform
+  const env = options.env || process.env
+  const exists = options.exists || existsSync
+  if (platform !== 'win32') return null
+  const windir = env.SystemRoot || env.windir || 'C:\\Windows'
+  const candidates = [
+    join(windir, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    'powershell.exe',
+    'pwsh.exe',
+  ]
+  for (const candidate of candidates) {
+    if (candidate === 'powershell.exe' || candidate === 'pwsh.exe' || exists(candidate)) {
+      return candidate
+    }
+  }
+  return null
+}
+
+export class ComputerController {
+  constructor(options = {}) {
+    this.readSettings = typeof options.readSettings === 'function' ? options.readSettings : () => ({})
+    this.control = options.control || null
+    this.saveImage = typeof options.saveImage === 'function' ? options.saveImage : null
+    this.home = options.home || ''
+    this.platform = options.platform || process.platform
+    this.env = options.env || process.env
+    this.exists = options.exists || existsSync
+    this.pluginRoot = options.pluginRoot || process.cwd()
+    this.trace = typeof options.trace === 'function' ? options.trace : () => {}
+    this.stateDir = options.stateDir || join(this.home, 'compression-tiers', 'computer')
+    this.shotsDir = join(this.stateDir, 'shots')
+    this.stopFile = options.stopFile || join(this.home, 'compression-tiers', 'control', 'stop')
+    this.workerScript = join(this.pluginRoot, 'src', 'native', 'windows-uia.ps1')
+    this.hotkeyScript = join(this.pluginRoot, 'src', 'native', 'windows-hotkey.ps1')
+    this.worker = null
+    this.workerReady = false
+    this.starting = null
+    this.pending = new Map()
+    this.seq = 0
+    this.stderr = ''
+    this.queue = Promise.resolve()
+    this.hotkey = null
+    this.hotkeyInfo = null
+    this.hotkeyError = ''
+    this.closed = false
+    this.lastWorker = null
+  }
+
+  settings() {
+    const settings = this.readSettings() || {}
+    return settings.computer || {}
+  }
+
+  controlOf() {
+    return this.control || {
+      acquire() {},
+      assert() {},
+      stop() { return {} },
+      release() { return {} },
+      status() { return { active: false, stopped: false } },
+      appendAudit() {},
+    }
+  }
+
+  supported() {
+    return this.platform === 'win32' && Boolean(resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists }))
+  }
+
+  async run(args = {}, exec) {
+    const action = String(args.action || 'status').trim().toLowerCase()
+    if (!COMPUTER_ACTIONS.includes(action)) {
+      return { ok: false, action, text: `computer_use: unknown action "${action}"; use ${COMPUTER_ACTIONS.join(', ')}` }
+    }
+    const sessionId = sessionIdOf(exec)
+    if (action === 'status') return this.statusView(sessionId)
+    if (!this.supported()) {
+      return { ok: false, action, text: 'computer_use is Windows-only and needs Windows PowerShell with UI Automation.' }
+    }
+    if (action === 'stop') {
+      this.controlOf().stop('computer_use stop')
+      this.stopHotkey()
+      this.killWorker()
+      return { ok: true, action, text: 'computer_use stopped. The worker is gone; a human can resume control from the panel.' }
+    }
+    const mutating = ['click', 'type', 'key', 'scroll'].includes(action)
+    try {
+      if (mutating) {
+        const settings = this.settings()
+        const minutes = Number.isInteger(Number(settings.leaseMinutes)) ? Number(settings.leaseMinutes) : DEFAULT_LEASE_MINUTES
+        this.controlOf().acquire('desktop', sessionId, { ttlMs: Math.max(1, Math.min(60, minutes)) * 60_000 })
+        this.controlOf().assert('desktop', sessionId)
+      }
+    } catch (error) {
+      this.controlOf().appendAudit({ scope: 'desktop', sessionId, action, target: '', ok: false, detail: error instanceof Error ? error.message : String(error) })
+      return { ok: false, action, text: `computer_use refused: ${error instanceof Error ? error.message : String(error)}` }
+    }
+    try {
+      const result = await this.settle(() => this.execute(action, args, sessionId))
+      this.controlOf().appendAudit({
+        scope: 'desktop',
+        sessionId,
+        action,
+        target: result.target || '',
+        ok: result.ok !== false,
+        detail: result.detail || '',
+      })
+      return result
+    } catch (error) {
+      this.controlOf().appendAudit({ scope: 'desktop', sessionId, action, target: '', ok: false, detail: error instanceof Error ? error.message : String(error) })
+      return { ok: false, action, text: `computer_use ${action} failed: ${error instanceof Error ? error.message : String(error)}` }
+    }
+  }
+
+  settle(fn) {
+    const run = this.queue.then(fn, fn)
+    this.queue = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  async execute(action, args, sessionId) {
+    await this.ensureWorker()
+    if (action !== 'probe' && action !== 'list_windows' && action !== 'snapshot' && action !== 'foreground' && action !== 'idle') {
+      await this.startHotkey()
+    }
+    switch (action) {
+      case 'probe':
+        return this.probeView()
+      case 'list_windows':
+        return this.listView()
+      case 'foreground':
+        return this.foregroundView()
+      case 'idle':
+        return this.idleView()
+      case 'snapshot':
+        return this.snapshotView(args)
+      case 'click':
+        return this.clickView(args, sessionId)
+      case 'type':
+        return this.typeView(args, sessionId)
+      case 'key':
+        return this.keyView(args, sessionId)
+      case 'scroll':
+        return this.scrollView(args, sessionId)
+      case 'screenshot':
+        return this.screenshotView(args)
+      case 'wait':
+        return this.waitView(args)
+      default:
+        throw new Error(`unsupported action: ${action}`)
+    }
+  }
+
+  async ensureWorker() {
+    if (this.worker && this.workerReady) return
+    if (this.starting) return this.starting
+    if (this.closed) throw new Error('computer controller is disposed')
+    const powershell = resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists })
+    if (!powershell) throw new Error('Windows PowerShell was not found')
+    if (!existsSync(this.workerScript)) throw new Error(`missing worker script: ${this.workerScript}`)
+    mkdirSync(this.shotsDir, { recursive: true })
+    const proc = spawn(powershell, [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass',
+      '-File', this.workerScript,
+      '-StopFile', this.stopFile,
+      '-ShotsDir', this.shotsDir,
+      '-DenyPid', String(process.pid),
+    ], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    this.worker = proc
+    this.workerReady = false
+    this.stderr = ''
+    this.lastWorker = { pid: proc.pid, startedAt: Date.now() }
+    const starting = new Promise((resolve, reject) => {
+      let settled = false
+      const finish = (error, value) => {
+        if (settled) return
+        settled = true
+        if (error) reject(error)
+        else resolve(value)
+      }
+      const timer = setTimeout(() => finish(new Error('UIA worker did not become ready')), 20_000)
+      if (timer && typeof timer.unref === 'function') timer.unref()
+      const lines = readline.createInterface({ input: proc.stdout })
+      lines.on('line', (line) => {
+        const text = String(line || '').trim()
+        if (!text) return
+        let message
+        try {
+          message = JSON.parse(text)
+        } catch {
+          this.stderr += `${truncate(text, 400)}\n`
+          return
+        }
+        if (message.type === 'ready') {
+          clearTimeout(timer)
+          this.workerReady = true
+          finish(null, message)
+          return
+        }
+        if (message.type === 'closed') return
+        if (message.id !== undefined && this.pending.has(message.id)) {
+          const entry = this.pending.get(message.id)
+          this.pending.delete(message.id)
+          clearTimeout(entry.timer)
+          if (message.ok === false) entry.reject(new Error(message.error || 'worker request failed'))
+          else entry.resolve(message)
+          return
+        }
+        this.trace('computer:worker-message', truncate(text, 300))
+      })
+      proc.stderr.on('data', (chunk) => {
+        this.stderr += String(chunk)
+        if (this.stderr.length > 20_000) this.stderr = this.stderr.slice(-20_000)
+      })
+      proc.on('exit', (code) => {
+        clearTimeout(timer)
+        if (this.worker === proc) {
+          this.worker = null
+          this.workerReady = false
+        }
+        for (const [, entry] of this.pending) {
+          clearTimeout(entry.timer)
+          entry.reject(new Error(`UIA worker exited (${code})${this.stderr ? `: ${truncate(this.stderr, 400)}` : ''}`))
+        }
+        this.pending.clear()
+        if (!settled) {
+          finish(new Error(`UIA worker exited before ready (${code})${this.stderr ? `: ${truncate(this.stderr, 400)}` : ''}`))
+        }
+      })
+    })
+    this.starting = starting
+    try {
+      await starting
+    } catch (error) {
+      this.killWorker()
+      throw error
+    } finally {
+      if (this.starting === starting) this.starting = null
+    }
+  }
+
+  async request(cmd, params = {}, timeoutMs = WORKER_TIMEOUT_MS) {
+    await this.ensureWorker()
+    const id = ++this.seq
+    const message = JSON.stringify({ id, cmd, ...params })
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        this.killWorker()
+        reject(new Error(`UIA worker timed out: ${cmd}`))
+      }, Math.max(1_000, timeoutMs))
+      if (timer && typeof timer.unref === 'function') timer.unref()
+      this.pending.set(id, { resolve, reject, timer, cmd })
+      try {
+        this.worker.stdin.write(`${message}\n`)
+      } catch (error) {
+        this.pending.delete(id)
+        clearTimeout(timer)
+        reject(new Error(`could not write to UIA worker: ${error instanceof Error ? error.message : String(error)}`))
+      }
+    })
+  }
+
+  async startHotkey() {
+    if (this.platform !== 'win32') return
+    if (this.hotkey && this.hotkeyInfo && !this.hotkey.killed) return
+    const settings = this.settings()
+    const hotkey = normalizeHotkey(settings.stopHotkey)
+    if (!this.worker) return
+    const workerPid = this.worker.pid
+    const powershell = resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists })
+    if (!powershell || !existsSync(this.hotkeyScript)) return
+    this.stopHotkey()
+    this.hotkeyError = ''
+    const proc = spawn(powershell, [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass',
+      '-File', this.hotkeyScript,
+      '-StopFile', this.stopFile,
+      '-Hotkey', hotkey,
+      '-KillPid', String(workerPid),
+    ], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    this.hotkey = proc
+    this.hotkeyInfo = { hotkey, pid: proc.pid, startedAt: Date.now() }
+    await new Promise((resolve) => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        resolve()
+      }
+      const timer = setTimeout(finish, 3_000)
+      if (timer && typeof timer.unref === 'function') timer.unref()
+      const lines = readline.createInterface({ input: proc.stdout })
+      lines.on('line', (line) => {
+        const text = String(line || '').trim()
+        if (!text) return
+        try {
+          const message = JSON.parse(text)
+          if (message.type === 'ready') {
+            this.hotkeyInfo.ready = true
+            finish()
+          } else if (message.type === 'error') {
+            this.hotkeyError = String(message.error || 'hotkey registration failed')
+            finish()
+          }
+        } catch {
+          // ignore non-JSON diagnostics
+        }
+      })
+      proc.stderr.on('data', (chunk) => {
+        this.hotkeyError = truncate(String(chunk), 300)
+      })
+      proc.on('exit', () => {
+        if (this.hotkey === proc) {
+          this.hotkey = null
+          this.hotkeyInfo = null
+        }
+        finish()
+      })
+    })
+  }
+
+  stopHotkey() {
+    const proc = this.hotkey
+    this.hotkey = null
+    this.hotkeyInfo = null
+    if (proc && !proc.killed) {
+      try { proc.kill() } catch { /* already gone */ }
+    }
+  }
+
+  killWorker() {
+    const proc = this.worker
+    this.worker = null
+    this.workerReady = false
+    this.starting = null
+    for (const [, entry] of this.pending) {
+      clearTimeout(entry.timer)
+      entry.reject(new Error('UIA worker is stopping'))
+    }
+    this.pending.clear()
+    if (!proc) return
+    this.stopHotkey()
+    try {
+      if (this.platform === 'win32') {
+        spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+      } else {
+        proc.kill()
+      }
+    } catch {
+      try { proc.kill() } catch { /* already gone */ }
+    }
+  }
+
+  async probeView() {
+    const info = await this.request('ping')
+    return {
+      ok: true,
+      action: 'probe',
+      screen: info.screen,
+      powershell: info.powershell,
+      text: `computer_use ready\npowershell: ${info.powershell}\nscreen: ${info.screen?.width || '?'}x${info.screen?.height || '?'}`,
+    }
+  }
+
+  async listView() {
+    const info = await this.request('list')
+    const windows = listLooksLikeArray(info.windows)
+    const lines = windows.map((window) => {
+      const flags = [
+        window.foreground ? 'foreground' : '',
+        window.minimized ? 'minimized' : '',
+        window.denied ? 'denied' : '',
+      ].filter(Boolean).join(',')
+      return `${window.pid} hwnd=${window.hwnd} ${flags ? `[${flags}] ` : ''}${window.title}`
+    })
+    return {
+      ok: true,
+      action: 'list_windows',
+      windows,
+      text: [`computer windows (${windows.length})`, ...lines].join('\n'),
+    }
+  }
+
+  async foregroundView() {
+    const info = await this.request('foreground')
+    const fg = info.foreground || {}
+    return {
+      ok: true,
+      action: 'foreground',
+      foreground: fg,
+      text: `foreground: ${fg.pid} hwnd=${fg.hwnd} ${fg.title || ''}\nidleMs: ${fg.idleMs}`,
+    }
+  }
+
+  async idleView() {
+    const info = await this.request('idle')
+    return { ok: true, action: 'idle', idleMs: info.idleMs, text: `human idle: ${info.idleMs}ms` }
+  }
+
+  async snapshotView(args) {
+    const hwnd = numberOrNull(args.hwnd)
+    if (!hwnd) throw new Error('snapshot needs hwnd from list_windows')
+    const info = await this.request('snapshot', {
+      hwnd,
+      depth: numberOrNull(args.depth) || 8,
+      maxNodes: numberOrNull(args.maxNodes) || 300,
+    }, 45_000)
+    const nodes = listLooksLikeArray(info.nodes)
+    const lines = nodes.map((node) => {
+      const indent = '  '.repeat(Math.max(0, Number(node.depth) || 0))
+      const patterns = Array.isArray(node.patterns) && node.patterns.length ? ` [${node.patterns.join(',')}]` : ''
+      const states = [
+        node.enabled === false ? 'disabled' : '',
+        node.offscreen ? 'offscreen' : '',
+        node.focusable ? 'focusable' : '',
+        node.password ? 'password' : '',
+      ].filter(Boolean).join(',')
+      const value = !node.password && typeof node.value === 'string' && node.value
+        ? ` = ${JSON.stringify(truncate(node.value, 120))}`
+        : ''
+      return `${indent}${node.id} ${node.type} ${JSON.stringify(truncate(node.name, 160))}${value}${patterns}${states ? ` (${states})` : ''}`
+    })
+    return {
+      ok: true,
+      action: 'snapshot',
+      hwnd,
+      pid: info.pid,
+      title: info.title,
+      count: info.count,
+      truncated: info.truncated === true,
+      nodes,
+      text: [
+        `computer snapshot hwnd=${hwnd} pid=${info.pid} ${info.title || ''}`,
+        `nodes: ${info.count}${info.truncated ? ' (truncated; raise maxNodes or narrow depth)' : ''}`,
+        ...lines,
+      ].join('\n'),
+    }
+  }
+
+  async clickView(args) {
+    const elementId = textOr(args.elementId)
+    const hwnd = numberOrNull(args.hwnd)
+    const x = numberOrNull(args.x)
+    const y = numberOrNull(args.y)
+    let info
+    let target
+    if (elementId) {
+      info = await this.request('invoke', { elementId })
+      target = elementId
+    } else if (x !== null && y !== null) {
+      info = await this.request('click', {
+        x,
+        y,
+        hwnd: hwnd || 0,
+        button: textOr(args.button, 'left'),
+        count: Math.max(1, Math.min(3, numberOrNull(args.count) || 1)),
+      })
+      target = `(${x},${y})`
+    } else {
+      throw new Error('click needs elementId or x/y')
+    }
+    return {
+      ok: true,
+      action: 'click',
+      target,
+      method: info.method,
+      detail: info.detail || '',
+      text: `computer click ${target}\nmethod: ${info.method}${info.detail ? ` (${info.detail})` : ''}`,
+    }
+  }
+
+  async typeView(args) {
+    const text = textOr(args.text)
+    if (!text) throw new Error('type needs text')
+    const elementId = textOr(args.elementId)
+    const hwnd = numberOrNull(args.hwnd)
+    const info = await this.request('type', {
+      text,
+      elementId: elementId || '',
+      replace: args.replace === true,
+      hwnd: hwnd || 0,
+    })
+    let submitted = null
+    if (args.submit === true) {
+      submitted = await this.request('key', { keys: 'Enter', hwnd: hwnd || 0 })
+    }
+    return {
+      ok: true,
+      action: 'type',
+      target: elementId || (hwnd ? `hwnd=${hwnd}` : 'foreground'),
+      method: info.method,
+      value: info.value,
+      matched: info.matched,
+      text: `computer type ${text.length} chars into ${elementId || (hwnd ? `hwnd=${hwnd}` : 'foreground')}\nmethod: ${info.method}${submitted ? '\nsubmitted with Enter' : ''}`,
+    }
+  }
+
+  async keyView(args) {
+    const keys = textOr(args.keys || args.key)
+    if (!keys) throw new Error('key needs keys, for example Ctrl+A or Enter')
+    const hwnd = numberOrNull(args.hwnd)
+    const info = await this.request('key', { keys, hwnd: hwnd || 0 })
+    return {
+      ok: true,
+      action: 'key',
+      target: keys,
+      method: info.method,
+      text: `computer key ${keys}\nmethod: ${info.method}`,
+    }
+  }
+
+  async scrollView(args) {
+    const elementId = textOr(args.elementId)
+    const x = numberOrNull(args.x)
+    const y = numberOrNull(args.y)
+    const direction = ['up', 'down', 'left', 'right'].includes(textOr(args.direction)) ? textOr(args.direction) : 'down'
+    const info = await this.request('scroll', {
+      elementId: elementId || '',
+      x: x === null ? 0 : x,
+      y: y === null ? 0 : y,
+      direction,
+      amount: Math.max(1, Math.min(20, numberOrNull(args.amount) || 3)),
+    })
+    return {
+      ok: true,
+      action: 'scroll',
+      target: elementId || `(${x || 0},${y || 0})`,
+      text: `computer scroll ${direction} at ${elementId || `(${x || 0},${y || 0})`}\nmethod: ${info.method}`,
+    }
+  }
+
+  async screenshotView(args) {
+    const hwnd = numberOrNull(args.hwnd)
+    const info = await this.request('screenshot', { hwnd: hwnd || 0 }, 45_000)
+    let png = null
+    try {
+      png = readFileSync(info.path)
+    } catch {
+      png = null
+    }
+    const images = []
+    if (png && this.saveImage) {
+      try {
+        const ref = await this.saveImage({ data: png, mediaType: 'image/png', name: `computer-${hwnd || 'foreground'}.png` })
+        if (ref) images.push(ref)
+      } catch (error) {
+        this.trace('computer:attachment-failed', error instanceof Error ? error.message : String(error))
+      }
+    }
+    return {
+      ok: true,
+      action: 'screenshot',
+      path: info.path,
+      width: info.width,
+      height: info.height,
+      printed: info.printed,
+      bytes: png ? png.length : 0,
+      images,
+      text: `computer screenshot hwnd=${hwnd || 'foreground'} ${info.width}x${info.height}\npath: ${info.path}${info.printed ? '' : '\nnote: PrintWindow fell back to the visible screen'}`,
+    }
+  }
+
+  async waitView(args) {
+    const ms = Math.max(0, Math.min(60_000, numberOrNull(args.ms) || 0))
+    const titleContains = textOr(args.titleContains)
+    const info = await this.request('wait', { ms, titleContains }, ms + 10_000)
+    if (info.title) {
+      return {
+        ok: true,
+        action: 'wait',
+        target: titleContains,
+        window: info,
+        text: `computer wait: found ${info.pid} hwnd=${info.hwnd} ${info.title}`,
+      }
+    }
+    return { ok: true, action: 'wait', target: titleContains || `${ms}ms`, text: `computer wait ${ms}ms` }
+  }
+
+  async statusView(sessionId) {
+    const control = this.controlOf().status()
+    const settings = this.settings()
+    const supported = this.supported()
+    const running = Boolean(this.worker && this.worker.exitCode === null)
+    const text = [
+      `computer_use ${supported ? (running ? 'worker ready' : 'idle') : 'unsupported'}`,
+      `platform: ${this.platform}`,
+      `powershell: ${supported ? resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists }) : '—'}`,
+      `worker: ${running ? `pid ${this.worker.pid}` : 'stopped'}`,
+      `stopHotkey: ${normalizeHotkey(settings.stopHotkey)}`,
+      `control: ${control.active ? `active (${control.scope})` : 'idle'}${control.stopped ? ' · stopped' : ''}`,
+      this.hotkeyError ? `hotkey error: ${this.hotkeyError}` : '',
+    ].filter(Boolean).join('\n')
+    return {
+      ok: supported,
+      action: 'status',
+      supported,
+      platform: this.platform,
+      powershell: supported ? resolvePowerShell({ platform: this.platform, env: this.env, exists: this.exists }) : '',
+      worker: running ? { running: true, pid: this.worker.pid, startedAt: this.lastWorker?.startedAt || 0 } : { running: false },
+      stopHotkey: normalizeHotkey(settings.stopHotkey),
+      hotkey: this.hotkeyInfo,
+      hotkeyError: this.hotkeyError,
+      control,
+      sessionId: sessionId || '',
+      text,
+    }
+  }
+
+  async dispose() {
+    this.closed = true
+    this.stopHotkey()
+    this.killWorker()
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        rmSync(this.shotsDir, { recursive: true, force: true })
+        break
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+    }
+  }
+}

@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-2.10.2-0f172a?style=flat-square" alt="Version 2.10.2" />
+  <img src="https://img.shields.io/badge/Version-3.0.0-0f172a?style=flat-square" alt="Version 3.0.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-297%20passing-16a34a?style=flat-square" alt="297 tests passing" />
@@ -38,14 +38,14 @@
 - [亮点](#亮点)
 - [界面预览](#界面预览)
   - [1. 对话：上下文试管与输入框上方那一行](#1-对话上下文试管与输入框上方那一行)
-  - [2. 面板：玻璃外壳 + 五个分页](#2-面板玻璃外壳-五个分页)
+  - [2. 面板：玻璃外壳 + 六个分页](#2-面板玻璃外壳-六个分页)
   - [3. 空白会话：本机用量看板](#3-空白会话本机用量看板)
 - [快速安装指南](#快速安装指南)
   - [方式一：从 npm 安装](#方式一从-npm-安装推荐)
   - [方式二：从本地目录安装](#方式二从本地目录安装推荐开发者)
   - [升级与回退](#升级与回退)
 - [使用](#使用)
-  - [面板的五个分页](#面板的五个分页)
+  - [面板的六个分页](#面板的六个分页)
   - [规则：全局与工作区](#规则全局与工作区)
   - [记忆](#记忆)
   - [主题美术与底光](#主题美术与底光)
@@ -53,7 +53,8 @@
   - [输入框上方那一行](#输入框上方那一行)
   - [空白会话的用量看板](#空白会话的用量看板)
   - [官方模型菜单里的推理滑块](#官方模型菜单里的推理滑块)
-  - [八个智能体工具](#八个智能体工具)
+  - [Web 测试与电脑控制](#web-测试与电脑控制)
+  - [十个智能体工具](#十个智能体工具)
 - [五档参数](#五档参数)
 - [组件管理](#组件管理)
 - [技术细节](#技术细节)
@@ -96,7 +97,7 @@
 
 这一行还决定 `github_push` 推到哪里：胶囊里选中的仓库就是这个会话的发布目标。
 
-### 2. 面板：玻璃外壳 + 五个分页
+### 2. 面板：玻璃外壳 + 六个分页
 
 <p align="center">
   <img src="docs/screenshots/panel.png" width="100%" alt="压缩分档面板的「模型和组件」页：左侧分页导航，六套组件与本地模型在同一张卡片的列表里" />
@@ -120,7 +121,7 @@
 
 ### 方式一：从 npm 安装（推荐）
 
-1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@2.10.2`）；
+1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.0.0`）；
 2. 安装完成后打开新会话 → 左侧栏出现 **压缩分档** 面板；
 3. 面板第一页就是五个档位按钮，选一个即可。
 
@@ -156,6 +157,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.0.0**：新增 `web_test`（无头 CDP Web 测试，默认不移动真实鼠标）与 `computer_use`（Windows UIA 电脑控制，允许前台输入），两条面共用一套控制租约、急停与审计；面板新增第六个「电脑」分页与右下角接管浮层，停止键默认 `Esc`。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。**面板与浮层尚未在装好的窗口里复验。**
 - **2.10.2**：修 `memory_reconcile` 工具——它对账成功时调 `reconcileText`，但 2.9.0 起这个名字一直没被 import，所以工具一调就报 `reconcileText is not defined`（单测直接 import 函数，照不出来）。补上 import，并新增一条接线测试：`index.js` 里以 `name(` 形式调用的每个 `src/*.js` 导出名，都必须出现在 import 或本地声明里。
 - **2.10.1**：修掉「取消剩余」实际上按不动的问题——整批整理原来是一段同步循环，跑起来就把事件循环占住，取消请求要等整批跑完才读得到。现在每整理完一个工作区就让出一次事件循环，取消会停在「还没轮到的」那些工作区上（正在整理的那个照旧做完）；请求发出后按钮置灰、`title` 写明原因，接口 `cancel` 在没有批次在跑时回 200 + `applied: false`（不再回 409）。
 - **2.10.0**：新增夜间做梦——按 settings.json 的计划（默认关闭、间隔 1–168 小时）在后台对**所有已注册工作区**批量整理，报告写回设置并显示在「记忆」页；不会调模型、只写各项目自己的 memory/。`memory_dream` 增加 `all: true` 批量模式。`npm test` 从 287 升到 297。旧配置无 memory 块时按默认值（停用、24 小时）补齐。
@@ -170,7 +172,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 
 ## 使用
 
-### 面板的五个分页
+### 面板的六个分页
 
 | 分页 | 做什么 | 唯一事实来源 |
 | :--- | :--- | :--- |
@@ -271,7 +273,18 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 
 挂载是 fail-open 的：宿主没有 `modelDirectories` 服务、当前模型没有 `reasoning.efforts`、只有一档、菜单没开、或者写入被拒，都退回「什么都不加」。锚点只用语义属性（`aria-haspopup="menu"` + `aria-controls` 找菜单、`role="menuitem"` 的行配上行首标签文字认出「推理等级」、`[data-composer-card]` 判归属），不认 DSH 的哈希类名。
 
-### 八个智能体工具
+### Web 测试与电脑控制
+
+3.0.0 新增两条实时操作面，共用一个控制租约、急停与审计：
+
+- **`web_test`（默认不抢鼠标）**：在一个一次性 profile 的无头 Chromium 里打开网页，用 CDP 点击、填表、按键、读取、等待、执行表达式、截图，并查看 console / network。页面输入走浏览器自己的输入管线，**真实光标与前台窗口不会移动**；`open` 只接受 http(s)、`about:blank`、`data:text/html`，浏览器空闲 10 分钟自动关闭。截图写 `<DSH home>/compression-tiers/web-test/shots/`，有 `attachments` 服务时同时作为图片块返回。
+- **`computer_use`（Windows）**：通过 UI Automation 列窗口、读控件树、按元素 id 点击 / 赋值 / 按键；没有可寻址元素时才用真实鼠标键盘。worker 是独立的 Windows PowerShell 5.1 进程，元素 id 只对最近一次 snapshot 有效，DSH 自己的窗口会被 pid 拒绝。截图用 `PrintWindow`，失败才回退屏幕捕获。
+- **人类接管**：面板「电脑」页或右下角浮层可以随时停止；停止快捷键默认 `Esc`（可在面板改成 `Ctrl+Alt+Q` 这类组合）。停止会同时清租约、关闭 Web 浏览器、结束 UIA worker，本轮不得重试；恢复只允许在面板点「恢复」，agent 没有 resume 动作。每个动作写一行审计（最多 500 条）。
+- **设置**：`settings.json` 的 `computer.stopHotkey` / `computer.leaseMinutes` / `computer.audit` 与 `webTest.headless` / `webTest.timeoutMs`；面板「电脑」页可改停止键与租约分钟。
+- **限制**：只做 Windows 桌面；不做 macOS / Linux、虚拟机 / 远程桌面隔离、OCR 或视觉定位；Web 测试一次一个页面，暂不支持多标签、iframe 切换、上传下载。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
+- **验证状态**：`npm test` 覆盖租约、Web 纯函数与电脑控制格式化；本机已实测 headless CDP 的点击 / 填表 / 截图不移动光标、UIA 只读与离屏测试窗口的 Invoke / SetValue。**面板与浮层尚未在装好的 DSH 窗口里复验，视觉按「渲染未验证」记录。**
+
+### 十个智能体工具
 
 | 工具 | 作用 |
 | :--- | :--- |
@@ -283,6 +296,8 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 | `memory_search` | 按词与字符二元组检索记忆，可按 kind / scope 过滤，默认排除隔离区 |
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
 | `memory_dream` | 离线归并近重复、退役过期条目、重建索引；默认只预览 |
+| `web_test` | 无头 CDP Web 测试：打开 / 点击 / 填表 / 按键 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标 |
+| `computer_use` | Windows UIA 电脑控制：列窗口 / snapshot / 按元素点击 / 赋值 / 按键 / 滚动 / 截图 / 等待；允许前台输入，停止键随时中断 |
 
 主动压缩永远让位于真人输入：你开口，排队就作废；正在跑的压缩不中断，但结束后不再注入续跑消息。多仓库场景由智能体在各自会话里调用 `github_push`——插件没有仓库列表，也没有推送按钮。记忆工具只写当前会话工作目录下 `<cwd>/memory/`，没有工作目录时直接拒绝。
 
@@ -329,10 +344,10 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `2.10.2`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.0.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
-- **Host / Client 两个半区**：`index.js` 注册八个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=2.10.2` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.0.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。
@@ -407,7 +422,7 @@ npm test               # node:test：档位、路由、状态、引擎同步、�
 npm run check:secrets  # 仓库密钥扫描（CI 与本地共用）
 ```
 
-文档分工：本文件（以及英文版 [docs/README.en.md](docs/README.en.md)）面向使用者，插件详情页在 [docs/DETAIL.zh.md](docs/DETAIL.zh.md) / [docs/DETAIL.md](docs/DETAIL.md)；逐版本变更见 [docs/CHANGELOG.md](docs/CHANGELOG.md)，旧版本归档在 [docs/HISTORY.md](docs/HISTORY.md)；面板与弹层的实现规范在 [docs/UI.md](docs/UI.md)。截图由 `scripts/stage/render.mjs` + `scripts/stage/shoot.mjs` 生成（不在包内）。
+文档分工：本文件（以及英文版 [docs/README.en.md](docs/README.en.md)）面向使用者，插件详情页在 [docs/DETAIL.zh.md](docs/DETAIL.zh.md) / [docs/DETAIL.md](docs/DETAIL.md)；逐版本变更见 [docs/CHANGELOG.md](docs/CHANGELOG.md)，旧版本归档在 [docs/HISTORY.md](docs/HISTORY.md)；Web 测试与电脑控制的机制、租约与限制在 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)；面板与弹层的实现规范在 [docs/UI.md](docs/UI.md)。截图由 `scripts/stage/render.mjs` + `scripts/stage/shoot.mjs` 生成（不在包内）。
 
 ```text
 dsh-harness-toolbox/
@@ -415,8 +430,8 @@ dsh-harness-toolbox/
 ├── LICENSE / NOTICE              # GPL-3.0 全文 + 衍生作品署名与修改说明
 ├── THIRD_PARTY_NOTICES.md        # 上游及其吸收的 MIT 项目的完整声明
 ├── icon.svg                      # 面板图标
-├── index.js                      # Host 入口：八个工具、系统提示、面板路由、reconciler、vendor 路由
-├── client.js                     # 客户端：侧栏面板（五个分页）、输入框 dock、试管、用量热力图、自绘弹层
+├── index.js                      # Host 入口：十个工具、系统提示、面板路由、reconciler、vendor 路由
+├── client.js                     # 客户端：侧栏面板（六个分页）、输入框 dock、试管、用量热力图、接管浮层、自绘弹层
 ├── vendor/obsidian-prism/        # 移植的 UMD 模块（vial-core.js）
 ├── src/
 │   ├── levels.js                 # 五档参数与阈值公式（唯一来源）

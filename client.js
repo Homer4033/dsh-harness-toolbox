@@ -25,8 +25,9 @@ window.__ModuleLoader__.load({
     const USAGE_API = '/compression-tiers/api/usage'
 const MEMORY_API = '/compression-tiers/api/memory'
 const DREAM_API = '/compression-tiers/api/memory/dream'
+const CONTROL_API = '/compression-tiers/api/control'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '2.10.2'
+    const PLUGIN_VERSION = '3.0.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -390,6 +391,7 @@ const DREAM_API = '/compression-tiers/api/memory/dream'
       { id: 'rules', navLabel: 'navRules', icon: 'M4 2.5h5.5L12.5 5.5v8H4zM9.5 2.5v3h3M6 8h4M6 10.5h3' },
       { id: 'components', navLabel: 'navComponents', icon: 'M6 2.5h4v3H6zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z' },
       { id: 'github', navLabel: 'navGithub', icon: 'M8 2.5a5.5 5.5 0 0 0-1.7 10.7c.3.1.4-.1.4-.3v-1c-1.5.3-1.9-.7-1.9-.7-.2-.6-.6-.8-.6-.8-.5-.3 0-.3 0-.3.5 0 .8.5.8.5.5.9 1.3.6 1.6.5 0-.4.2-.6.3-.7-1.2-.1-2.5-.6-2.5-2.7 0-.6.2-1.1.5-1.5-.1-.1-.2-.7 0-1.4 0 0 .5-.2 1.5.5a5 5 0 0 1 2.8 0c1-.7 1.5-.5 1.5-.5.3.7.1 1.3.1 1.4.3.4.5.9.5 1.5 0 2.1-1.3 2.6-2.5 2.7.2.2.4.5.4 1v1.5c0 .2.1.4.4.3A5.5 5.5 0 0 0 8 2.5z' },
+      { id: 'computer', navLabel: 'navComputer', icon: 'M2.5 4.5h11v6.5h-11zM6 13.5h4M8 11v2.5' },
     ]
 
     const DICTIONARIES = {
@@ -602,6 +604,39 @@ const DREAM_API = '/compression-tiers/api/memory/dream'
         repoNetwork: '网络不通，读不到仓库',
         repoFailed: '读取仓库失败',
         repoSaveFailed: '保存失败：',
+        navComputer: '电脑',
+        computerTitle: '电脑控制',
+        computerStatus: '状态',
+        computerWorker: '桌面 worker',
+        computerWeb: 'Web 测试',
+        computerControl: '控制权',
+        computerStopHotkey: '停止快捷键',
+        computerLease: '租约（分钟）',
+        computerAudit: '最近操作',
+        computerNoAudit: '还没有操作记录',
+        computerStop: '停止 / 接管',
+        computerResume: '恢复',
+        computerRelease: '释放',
+        computerProbe: '重新检测',
+        computerSave: '保存设置',
+        computerSaved: '已保存。',
+        computerLoadFailed: '读取控制状态失败：',
+        computerActionFailed: '操作失败：',
+        computerUnsupported: '当前系统不可用',
+        computerRunning: '运行中',
+        computerStopped: '已停止',
+        computerActive: '控制中',
+        computerIdle: '空闲',
+        computerNone: '当前没有进行中的控制',
+        computerHeadless: '无头',
+        computerHeaded: '有窗口',
+        controlActive: 'AI 正在控制{scope}',
+        controlStopped: 'AI 控制已停止',
+        controlWeb: '网页',
+        controlDesktop: '电脑',
+        controlStop: '停止',
+        controlResume: '恢复',
+        controlRelease: '释放',
       },
       en: {
         sectionLabel: 'Compression tiers',
@@ -812,6 +847,39 @@ const DREAM_API = '/compression-tiers/api/memory/dream'
         repoNetwork: 'Network blocked the list',
         repoFailed: 'Could not list repositories',
         repoSaveFailed: 'Could not save: ',
+        navComputer: 'Computer',
+        computerTitle: 'Computer control',
+        computerStatus: 'Status',
+        computerWorker: 'Desktop worker',
+        computerWeb: 'Web testing',
+        computerControl: 'Control',
+        computerStopHotkey: 'Stop hotkey',
+        computerLease: 'Lease (minutes)',
+        computerAudit: 'Recent actions',
+        computerNoAudit: 'No actions recorded yet',
+        computerStop: 'Stop / take over',
+        computerResume: 'Resume',
+        computerRelease: 'Release',
+        computerProbe: 'Re-check',
+        computerSave: 'Save settings',
+        computerSaved: 'Saved.',
+        computerLoadFailed: 'Could not read the control state: ',
+        computerActionFailed: 'Action failed: ',
+        computerUnsupported: 'Unavailable on this system',
+        computerRunning: 'running',
+        computerStopped: 'stopped',
+        computerActive: 'active',
+        computerIdle: 'idle',
+        computerNone: 'No control is active',
+        computerHeadless: 'headless',
+        computerHeaded: 'windowed',
+        controlActive: 'AI is controlling {scope}',
+        controlStopped: 'AI control stopped',
+        controlWeb: 'the web',
+        controlDesktop: 'the computer',
+        controlStop: 'Stop',
+        controlResume: 'Resume',
+        controlRelease: 'Release',
       },
     }
 
@@ -1085,6 +1153,88 @@ const DREAM_API = '/compression-tiers/api/memory/dream'
 .ct-status:empty,
 .ct-note:empty {
   display: none;
+}
+/* Floating human-takeover pill. It is portalled to <body>, so its geometry is
+   viewport-relative and it never participates in the dock row's layout. */
+.ct-control-layer {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+  pointer-events: none;
+}
+.ct-control-pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 36px));
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--ct-glass-edge);
+  border-radius: 999px;
+  background: var(--ct-glass-fill);
+  background-image: var(--ct-glass-sheen);
+  box-shadow: var(--ct-glass-shadow), var(--ct-glass-inner);
+  backdrop-filter: blur(14px);
+}
+.ct-control-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
+}
+.ct-control-dot[data-state='stopped'] {
+  background: var(--dsw-alias-state-warn-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent);
+}
+.ct-control-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+}
+.ct-audit {
+  display: grid;
+  gap: 2px;
+}
+.ct-audit-row {
+  display: grid;
+  grid-template-columns: 132px 84px minmax(0, 1fr) 18px;
+  gap: 8px;
+  align-items: baseline;
+  padding: 3px 0;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.ct-audit-time {
+  white-space: nowrap;
+}
+.ct-audit-action {
+  color: var(--dsw-alias-label-secondary);
+}
+.ct-audit-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-audit-state[data-ok='true'] {
+  color: var(--dsw-alias-state-success-primary);
+}
+.ct-audit-state[data-ok='false'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+@container (max-width: 560px) {
+  .ct-audit-row {
+    grid-template-columns: 104px 72px minmax(0, 1fr) 18px;
+  }
 }
 .ct-meta {
   display: grid;
@@ -4447,6 +4597,81 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
     }
 
     /**
+     * Floating takeover pill. It is portalled so it is available while the
+     * panel is closed; it only exists while a lease is active or stopped.
+     */
+    function ControlOverlay(props) {
+      const t = props.t
+      const appearance = props.appearance || APPEARANCE
+      const [payload, setPayload] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      React.useEffect(function () {
+        let alive = true
+        let timer = 0
+        function load() {
+          fetch(CONTROL_API, { credentials: 'same-origin' })
+            .then(readJson)
+            .then(function (body) {
+              if (alive) setPayload(body)
+            })
+            .catch(function () {})
+        }
+        load()
+        timer = window.setInterval(load, 2500)
+        return function () {
+          alive = false
+          window.clearInterval(timer)
+        }
+      }, [])
+      const control = payload && payload.control ? payload.control : null
+      if (!control || (!control.active && !control.stopped)) return null
+      function act(action) {
+        if (busy) return
+        setBusy(true)
+        fetch(CONTROL_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: action }),
+        })
+          .then(readJson)
+          .then(function (body) { setPayload(body) })
+          .catch(function () {})
+          .then(function () { setBusy(false) })
+      }
+      const stopped = control.stopped === true
+      const scope = control.scope === 'desktop' ? t('controlDesktop') : t('controlWeb')
+      const label = stopped ? t('controlStopped') : t('controlActive').replace('{scope}', scope)
+      const layer = h('div', {
+        key: 'control-layer',
+        className: 'ct-control-layer ct-skin',
+        'data-palette': appearance.palette,
+        'data-motion': appearance.motion,
+      },
+      h('div', { className: 'ct-control-pill', role: 'status', 'aria-live': 'polite' },
+        h('span', { className: 'ct-control-dot', 'data-state': stopped ? 'stopped' : 'active', 'aria-hidden': 'true' }),
+        h('span', { className: 'ct-control-label' }, label),
+        stopped
+          ? actionButton('controlResume', t('controlResume'), {
+            primary: true,
+            disabled: busy,
+            onClick: function () { act('resume') },
+          })
+          : actionButton('controlStop', t('controlStop'), {
+            primary: true,
+            disabled: busy,
+            onClick: function () { act('stop') },
+          }),
+        actionButton('controlRelease', t('controlRelease'), {
+          disabled: busy,
+          onClick: function () { act('release') },
+        })))
+      return typeof document !== 'undefined' && ReactDOM && typeof ReactDOM.createPortal === 'function'
+        ? ReactDOM.createPortal(layer, document.body)
+        : layer
+    }
+
+    /**
      * Composer dock row: which online repository this session publishes to.
      * The row sits above the input card, so a blank Session shows it too (the
      * title cluster is hidden there) and the listbox can open upward.
@@ -4714,7 +4939,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             motion: appearance.motion,
             t: t,
           }),
-          h(UsageHeatmap, { key: 'card', t: t, heat: heat, footer: repoSlot }))
+          h(UsageHeatmap, { key: 'card', t: t, heat: heat, footer: repoSlot }),
+          h(ControlOverlay, { key: 'control', t: t, appearance: appearance }))
       }
 
       // The dock row renders in place above the composer: the vial trigger, an
@@ -4742,6 +4968,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         }),
         note ? h('span', { className: 'ct-repo-note', role: 'status', title: note }, note) : null,
         repoGroup),
+      h(ControlOverlay, { key: 'control', t: t, appearance: appearance }),
       )
     }
 
@@ -4865,6 +5092,168 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           'aria-hidden': 'true',
         }, h('path', { d: 'M4.5 6.25 8 9.75l3.5-3.5' }))),
         menu)
+    }
+
+    /**
+     * The live control page: both surfaces, the stop/resume buttons, the lease
+     * settings and the append-only audit tail. It reads only the control route;
+     * the rest of the settings page is not involved.
+     */
+    function ComputerPage(props) {
+      const t = props.t
+      const [payload, setPayload] = React.useState(null)
+      const [message, setMessage] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [hotkey, setHotkey] = React.useState('')
+      const [lease, setLease] = React.useState('')
+      const mounted = React.useRef(true)
+      React.useEffect(function () {
+        mounted.current = true
+        load()
+        const timer = window.setInterval(load, 2500)
+        return function () {
+          mounted.current = false
+          window.clearInterval(timer)
+        }
+      }, [])
+      function apply(body) {
+        setPayload(body)
+        const settings = body && body.settings && body.settings.computer ? body.settings.computer : null
+        if (settings) {
+          setHotkey(function (current) { return current || settings.stopHotkey || '' })
+          setLease(function (current) { return current || String(settings.leaseMinutes || 10) })
+        }
+      }
+      function load() {
+        fetch(CONTROL_API, { credentials: 'same-origin' })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            apply(body)
+            setMessage(body && body.error ? t('computerLoadFailed') + body.error : '')
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setMessage(t('computerLoadFailed') + messageOf(error))
+          })
+      }
+      function act(action, extra) {
+        if (busy) return
+        setBusy(true)
+        setMessage('')
+        fetch(CONTROL_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: action, ...(extra || {}) }),
+        })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            apply(body)
+            setMessage(t('computerSaved'))
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setMessage(t('computerActionFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+      function save() {
+        act('settings', { stopHotkey: hotkey, leaseMinutes: Number(lease) })
+      }
+      const computer = payload && payload.computer ? payload.computer : null
+      const web = payload && payload.webTest ? payload.webTest : null
+      const control = payload && payload.control ? payload.control : null
+      const supported = Boolean(computer && computer.supported === true)
+      const running = Boolean(computer && computer.worker && computer.worker.running === true)
+      const active = Boolean(control && control.active === true)
+      const stopped = Boolean(control && control.stopped === true)
+      const scope = control && control.scope === 'desktop' ? t('controlDesktop') : t('controlWeb')
+      const workerText = computer
+        ? (running ? t('computerRunning') + ' · pid ' + computer.worker.pid : t('computerStopped'))
+        : '—'
+      const webText = web
+        ? (web.running ? t('computerRunning') : t('computerStopped')) + ' · ' + (web.headless ? t('computerHeadless') : t('computerHeaded'))
+        : '—'
+      const controlText = control
+        ? (control.stopped ? t('computerStopped') : (control.active ? t('computerActive') + ' · ' + scope : t('computerIdle')))
+        : '—'
+      const statusText = !payload ? t('loading') : (!supported ? t('computerUnsupported') : workerText)
+      const audit = control && Array.isArray(control.audit) ? control.audit : []
+      const auditNodes = audit.length
+        ? audit.slice().reverse().map(function (entry, index) {
+          return h('div', { className: 'ct-audit-row', key: (entry.at || '') + index },
+            h('span', { className: 'ct-audit-time' }, entry.at ? timeLabel(entry.at) : ''),
+            h('span', { className: 'ct-audit-action' }, String(entry.action || '')),
+            h('span', { className: 'ct-audit-target', title: String(entry.target || '') }, String(entry.target || '')),
+            h('span', { className: 'ct-audit-state', 'data-ok': entry.ok !== false ? 'true' : 'false' }, entry.ok === false ? '×' : '✓'))
+        })
+        : [h('p', { className: 'ct-note', key: 'audit-empty' }, t('computerNoAudit'))]
+      return h('section', { className: 'ct-panel', key: 'computer', 'data-computer': true },
+        h('div', { className: 'ct-rules-head' },
+          h('h3', null, t('computerTitle')),
+          h('p', { className: 'ct-note', role: 'status' }, statusText)),
+        h('p', { className: 'ct-note' }, t('computerWorker') + t('sep') + workerText),
+        h('p', { className: 'ct-note' }, t('computerWeb') + t('sep') + webText),
+        h('p', { className: 'ct-note' }, t('computerControl') + t('sep') + controlText
+          + (computer && computer.stopHotkey ? ' · ' + t('computerStopHotkey') + t('sep') + computer.stopHotkey : '')),
+        actionRow([
+          actionButton('computerStop', t('computerStop'), {
+            primary: true,
+            disabled: busy || !active,
+            title: active ? '' : t('computerNone'),
+            onClick: function () { act('stop') },
+          }),
+          actionButton('computerResume', t('computerResume'), {
+            disabled: busy || !stopped,
+            title: stopped ? '' : t('computerNone'),
+            onClick: function () { act('resume') },
+          }),
+          actionButton('computerRelease', t('computerRelease'), {
+            disabled: busy || (!active && !stopped),
+            title: (!active && !stopped) ? t('computerNone') : '',
+            onClick: function () { act('release') },
+          }),
+          actionButton('computerProbe', t('computerProbe'), {
+            disabled: busy || !supported,
+            title: supported ? '' : t('computerUnsupported'),
+            onClick: function () { act('probe') },
+          }),
+        ]),
+        h('div', { className: 'ct-section', key: 'computer-settings' },
+          h('label', { className: 'ct-field' },
+            h('span', null, t('computerStopHotkey')),
+            h('input', {
+              className: 'ct-input',
+              type: 'text',
+              value: hotkey,
+              disabled: busy,
+              onChange: function (event) { setHotkey(event.target.value) },
+            })),
+          h('label', { className: 'ct-field' },
+            h('span', null, t('computerLease')),
+            h('input', {
+              className: 'ct-input',
+              type: 'number',
+              min: '1',
+              max: '60',
+              value: lease,
+              disabled: busy,
+              onChange: function (event) { setLease(event.target.value) },
+            })),
+          actionRow([
+            actionButton('computerSave', t('computerSave'), {
+              primary: true,
+              disabled: busy,
+              onClick: save,
+            }),
+          ])),
+        h('h4', { className: 'ct-list-head' }, t('computerAudit')),
+        h('div', { className: 'ct-audit' }, auditNodes),
+        h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, message))
     }
 
     function Page(props) {
@@ -6150,6 +6539,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         rules: [rulesPanel, workspacePanel],
         components: [componentsPanel],
         github: [ghAuthPanel],
+        computer: [h(ComputerPage, { key: 'computer-page', t: t })],
       }
 
       return h('section', {
@@ -6222,6 +6612,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           cache: usageHeat,
           load: loadUsageHeatmap,
           overlay: HeatOverlay,
+        },
+        // The takeover pill and the live control page.
+        control: {
+          overlay: ControlOverlay,
+          page: ComputerPage,
         },
         // The shared settings snapshot: the panel writes it, the dock subscribes.
         settings: {

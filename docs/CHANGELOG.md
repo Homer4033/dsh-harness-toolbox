@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.0.0 — 2026-11-29
+
+- **新增 `web_test`（无头 Web 测试）与 `computer_use`（Windows 电脑控制）**（用户：「插件添加 AI agents『WEB 测试』工具不抢鼠标，以及 AI 控制电脑工具。提供人类接管手段、先上网调研」）。调研结论：Web 可以靠无头 Chromium + CDP 做到真不移动系统光标；Windows 桌面没有第二个光标，UIA 能后台操作控件，但 Chromium 内部 / Canvas / 游戏仍只能借用真实输入。于是按「Web 默认不抢鼠标、桌面允许前台输入、两条面共用人类接管」落地。
+- `src/cdp.js` + `src/web-test.js`：Node 24 全局 `WebSocket` 的最小 CDP 客户端；`web_test` 动作 `status/open/click/fill/type/press/read/screenshot/wait/eval/console/network/stop/close`；默认 `--headless=new`、一次性临时 profile、`--remote-debugging-port=0`；URL 只放 http(s) / about:blank / data:text/html；截图走 `Page.captureScreenshot` + `attachments.saveImage`；本机 POC 与真实 smoke 均确认点击命中、光标坐标不变、前台窗口不变。
+- `src/computer.js` + `src/native/windows-uia.ps1` + `src/native/windows-hotkey.ps1`：持久 Windows PowerShell 5.1 / UIA worker（JSON 行协议）、`list_windows` / `snapshot` / `invoke` / `setValue` / `type` / `key` / `scroll` / `screenshot` / `wait`；元素 id 名称/类型/中心漂移 fail closed；`PrintWindow(PW_RENDERFULLCONTENT)` 截图；`DenyPid` 拒绝 DSH 自己的窗口；全局停止键默认 `Esc`，与面板共用同一个 stop 文件。
+- `src/control.js`：单租约、stop/resume、stop 文件、审计 `audit.jsonl`；`web_test` / `computer_use` 每个动作前 `assert`；stop 后本轮不得重试，resume 只允许面板。
+- 面板新增第六个「电脑」分页（状态、五个常显按钮、停止键/租约设置、审计尾）与右下角 `.ct-control-layer` 接管浮层（active 停止 / stopped 恢复）；字典中英同步。
+- 测试 **325 条（324 passed / 1 skipped live）**：新增 `test/control.test.js` 6 条、`test/web-test.test.js` 7 条（含 `CT_WEB_LIVE=1` 的真实 headless 用例）、`test/computer.test.js` 8 条与 `test/client.test.js` 2 条控制页/浮层断言；分页断言从 5 项改为 6 项；本机额外验证了 UIA 只读、离屏 WinForms 测试窗口的 Invoke/SetValue、真实 UIA 截图与 headless CDP 点击。
+- 文档：新增 [docs/WEB-COMPUTER.md](WEB-COMPUTER.md)；[docs/UI.md](UI.md) 新增「电脑控制页与接管浮层」；AGENTS.md 范围 / 事实来源 / 第 25–27 条 / 验证要求 / 文档索引 / 变更记录；README 与英文版、详情页、locale、`package.json` 3.0.0。**面板与浮层尚未在装好的 DSH 窗口里复验，视觉按「渲染未验证」记录。**
+
 ## 2.10.2 — 2026-11-28
 
 - **修 `memory_reconcile` 工具必然失败**（用户：「最新的插件安装了，测试一下」——装好 2.10.1 后第一次真调用就报 `memory_reconcile failed: reconcileText is not defined`）：`index.js` 的成功路径调 `reconcileText(report)`，但 2.9.0 引入这个工具时 import 列表漏了 `reconcileText`，于是**只要对账成功就抛 ReferenceError**，该工具从 2.9.0 起一直不可用；`src/memory.js` 里的函数本身没问题（单测直接 import 它，所以 287 条用例全绿也照不出来）。修法是补 import，并新增 `test/wiring.test.js`：扫 `src/*.js` 的导出名，凡是 `index.js` 里以 `name(` 形式调用的，必须出现在它的 `import` 或本地声明里——这类「接线漏一手」不是类型错误，只有真正跑到才会炸。

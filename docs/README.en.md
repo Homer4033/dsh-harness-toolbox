@@ -12,7 +12,7 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-2.10.2-0f172a?style=flat-square" alt="Version 2.10.2" />
+  <img src="https://img.shields.io/badge/Version-3.0.0-0f172a?style=flat-square" alt="Version 3.0.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-297%20passing-16a34a?style=flat-square" alt="297 tests passing" />
@@ -38,14 +38,14 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 - [Highlights](#highlights)
 - [Screens](#screens)
   - [1. The conversation: vial and the row above the input](#1-the-conversation-vial-and-the-row-above-the-input)
-  - [2. The panel: glass shell, five pages](#2-the-panel-glass-shell-five-pages)
+  - [2. The panel: glass shell, six pages](#2-the-panel-glass-shell-six-pages)
   - [3. A blank session: the local usage board](#3-a-blank-session-the-local-usage-board)
 - [Install](#install)
   - [Way one: from npm](#way-one-from-npm-recommended)
   - [Way two: from a local checkout](#way-two-from-a-local-checkout-developers)
   - [Upgrading and rolling back](#upgrading-and-rolling-back)
 - [Usage](#usage)
-  - [The five pages](#the-five-pages)
+  - [The six pages](#the-six-pages)
   - [Memory](#memory)
   - [Rules: global and per workspace](#rules-global-and-per-workspace)
   - [Theme art and the glow](#theme-art-and-the-glow)
@@ -53,7 +53,7 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
   - [The row above the input](#the-row-above-the-input)
   - [The usage board of a blank session](#the-usage-board-of-a-blank-session)
   - [The reasoning slider inside the official model menu](#the-reasoning-slider-inside-the-official-model-menu)
-  - [The eight agent tools](#the-eight-agent-tools)
+  - [The ten agent tools](#the-ten-agent-tools)
 - [The five tiers](#the-five-tiers)
 - [Managed components](#managed-components)
 - [Internals](#internals)
@@ -96,7 +96,7 @@ The row right above the input card holds only a right-aligned tool cluster: the 
 
 That row also decides where `github_push` publishes: the repository selected in the pill is the target of this session.
 
-### 2. The panel: glass shell, five pages
+### 2. The panel: glass shell, six pages
 
 <p align="center">
   <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local model in the same card list" />
@@ -120,7 +120,7 @@ Requires **Node.js ≥ 24.9** and a DSH runtime between **`0.2.2-rc.3` (inclusiv
 
 ### Way one: from npm (recommended)
 
-1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@2.10.2`);
+1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.0.0`);
 2. after it installs, open a new session — a **compression tiers** panel shows up in the sidebar;
 3. the first page is the five tier buttons; pick one.
 
@@ -166,7 +166,7 @@ A successful install is whatever the plugin page's `application` result and the 
 
 ## Usage
 
-### The five pages
+### The six pages
 
 | Page | What it does | Single source of truth |
 | :--- | :--- | :--- |
@@ -266,7 +266,18 @@ The model button in the composer opens the official model menu: two rows at the 
 
 Mounting is fail-open: no `modelDirectories` service, a model without `reasoning.efforts`, a single level, a closed menu or a rejected write all leave the official menu exactly as it was. The anchors are semantic only (`aria-haspopup="menu"` + `aria-controls` to find the menu, a `role="menuitem"` row whose leading label reads "reasoning effort", `[data-composer-card]` to decide ownership) — never a hashed class name.
 
-### The eight agent tools
+### Web testing and computer control
+
+3.0.0 adds two live surfaces that share one control lease, stop key and audit trail:
+
+- **`web_test` (the mouse stays put)**: an isolated headless Chromium is driven over the DevTools Protocol to open, click, fill, press, read, wait, evaluate, screenshot, and read console / network. Input goes through the browser's own pipeline, so the real cursor and the foreground window never move. `open` accepts only http(s), `about:blank` and `data:text/html`; the browser closes after 10 idle minutes. Screenshots land under `<DSH home>/compression-tiers/web-test/shots/` and are also returned as image blocks when the host has an `attachments` service.
+- **`computer_use` (Windows)**: UI Automation lists windows, snapshots a control tree and clicks / sets values by element id; real mouse and keyboard are the fallback when no element can be addressed. The worker is a persistent Windows PowerShell 5.1 process; element ids belong to the latest snapshot; the DSH host window is refused by pid. Screenshots use `PrintWindow`, falling back to the screen only when it fails.
+- **Human takeover**: the Computer page in the panel and the floating pill stop both surfaces; the stop key defaults to `Esc` (configurable to `Ctrl+Alt+Q`). Stop clears the lease, closes the web browser, ends the UIA worker, and the turn must not retry; resuming is panel-only and the agent has no resume action. Every action appends one audit line (up to 500).
+- **Settings**: `computer.stopHotkey` / `leaseMinutes` / `audit` and `webTest.headless` / `timeoutMs` in `settings.json`.
+- **Limits**: Windows only for desktop control; no macOS / Linux, VM or remote-desktop isolation, OCR or vision grounding. Web testing is one page at a time and does not yet switch iframes or handle uploads/downloads. Full mechanics in [WEB-COMPUTER.md](WEB-COMPUTER.md).
+- **Verification**: `npm test` covers the lease, the pure web functions and the computer formatting; a live run on this machine confirmed headless CDP click / fill / screenshot without moving the cursor, plus UIA read-only and off-screen Invoke / SetValue. **The panel and the floating pill have not been re-checked in an installed DSH window.**
+
+### The ten agent tools
 
 | Tool | What it does |
 | :--- | :--- |
@@ -324,10 +335,10 @@ The six managed components live under one configurable root. The first four are 
 <details>
 <summary><strong>Halves, vial physics, thresholds, palette plumbing and safety boundaries</strong></summary>
 
-**Version `2.10.2`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
+**Version `3.0.0`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
 
-- **Two halves, Host and Client**: `index.js` registers the eight tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
-- **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=2.10.2` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
+- **Two halves, Host and Client**: `index.js` registers the ten tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
+- **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.0.0` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
 - **The vial is physical**: `vial-core.js` exports `createWaterVialPhysics` and `mountPhysicalWaterVial`, running a 24-node shallow-water simulation with damping and surface tension on a 96×220 canvas; the host drives RAF and `step(dt)` and stops redrawing when `isSettled()` is true. The fill ratio and the threshold tick are computed by the panel from the official formula — the physics layer knows nothing about tokens.
 - **Numbers come from official projections**: occupancy and window from `useProjection('contextPressure')`, the three-part split from `useProjection('contextBreakdown')`. With no reading at all (before the first message of a new session) the vial is not rendered — the host does not paint its own `ContextMeter` then either, so there is no dead grey "—". The popover environment (port, theme, `reducedMotion`) is passed in by the client; the ported module reads no host globals.
 - **Repainting has two legs**: the plugin's own panel, dock and popovers use the tokens declared on `.ct-skin[data-palette='…']` (so the host UI is unaffected and the plugin still has a skin when the theme service is missing); the whole DSH interface is repainted by layering `ctx.theme.overrideTokens('compression-tiers', tokens)`, which the host writes as inline CSS variables on `<body>`. Every token must be a `{ light, dark }` pair (the service deliberately rejects bare strings) and both modes must be complete — that is exactly how the skin follows DSH's light/dark: the host picks which half to use.
@@ -340,7 +351,7 @@ The six managed components live under one configurable root. The first four are 
 - **Local usage is read-only**: `<DSH home>/storages/session_projcache/sessions/*.json` is written by the host; the plugin only reads it, never writes it, never copies it.
 - **Managed installs**: download → `.staging` → self-check → `moveIntoPlace()` atomic swap → rollback on failure. A finished archive is reused on the next attempt instead of being downloaded twice — but **only a complete download becomes an archive** (a body shorter than `content-length` is a retryable resume), and an archive that does not yield the expected binary, or whose staged build fails its self-check, is deleted first so the next attempt downloads fresh instead of unpacking the same broken file again.
 - **Publishing boundary**: a session's bound repository only changes `github_push`'s target — no clone, no branch switch, no change to the session's working directory; bindings are normalised to `owner/name`, invalid values are dropped, at most 200 are kept.
-- **Tests**: `npm test` runs 270 `node:test` cases covering the tiers and the formula, routes, engine sync, the global rules and the workspace managed block (create / replace / keep the body / read only the block / a whole-line marker returns 400), `gh` / components / the download root (short reads, the 60-second stall, the PowerShell fallback, a failed copy that leaves the second half retryable), source-tree components (`any` assets, stripping GitHub's wrapper directory, marker-file detection, no PATH entry, one row shape, dock ordering), the component and model lists (one card, two lists, two trailing buttons, no `ct-component`), the local model (pinned file list and total bytes, endpoint order and fallback, `DSH_HF_ENDPOINT`, three states, `.part` resume, 409 while downloading, 404 for an unknown id), **the local usage heatmap** (four token buckets and invalid ones, broken JSON / no usage row / missing directory, 26-week Monday alignment and future days, several sessions on one day, monotone intensity up to 5, local-day bucketing, the three windows, 182 cells for a blank session, yielding to a reading, no board without data, the 16px gap above the composer, the seat shift only while the switch is present, and **blankness read only from the host's `session.blank`**), the publishing flow, the ported UMD loading and attribution (the whitelist is `vial-core.js` alone), the single skin pair's token sets / an old `appearance` block dropped on read / one skin layer, the slider (level mapping, rail geometry, semantic anchors, directory backoff and rebuild, writes and rollback), renderer fallback, the settings snapshot push, the `::before` glow and `--ct-glow-height`, hiding the host's context ring, the manifest and the locale; CI runs the same suite on Windows and Linux.
+- **Tests**: `npm test` runs 325 `node:test` cases covering the tiers and the formula, routes, engine sync, the global rules and the workspace managed block (create / replace / keep the body / read only the block / a whole-line marker returns 400), `gh` / components / the download root (short reads, the 60-second stall, the PowerShell fallback, a failed copy that leaves the second half retryable), source-tree components (`any` assets, stripping GitHub's wrapper directory, marker-file detection, no PATH entry, one row shape, dock ordering), the component and model lists (one card, two lists, two trailing buttons, no `ct-component`), the local model (pinned file list and total bytes, endpoint order and fallback, `DSH_HF_ENDPOINT`, three states, `.part` resume, 409 while downloading, 404 for an unknown id), **the local usage heatmap** (four token buckets and invalid ones, broken JSON / no usage row / missing directory, 26-week Monday alignment and future days, several sessions on one day, monotone intensity up to 5, local-day bucketing, the three windows, 182 cells for a blank session, yielding to a reading, no board without data, the 16px gap above the composer, the seat shift only while the switch is present, and **blankness read only from the host's `session.blank`**), the publishing flow, the ported UMD loading and attribution (the whitelist is `vial-core.js` alone), the single skin pair's token sets / an old `appearance` block dropped on read / one skin layer, the slider (level mapping, rail geometry, semantic anchors, directory backoff and rebuild, writes and rollback), renderer fallback, the settings snapshot push, the `::before` glow and `--ct-glow-height`, hiding the host's context ring, the manifest and the locale; CI runs the same suite on Windows and Linux.
 
 </details>
 
@@ -410,8 +421,8 @@ dsh-harness-toolbox/
 ├── LICENSE / NOTICE              # the full GPL-3.0 text + derivative attribution and changes
 ├── THIRD_PARTY_NOTICES.md        # full notices for upstream and the MIT projects it absorbed
 ├── icon.svg                      # the panel icon
-├── index.js                      # host half: eight tools, system prompt, panel routes, reconciler, vendor route
-├── client.js                     # client half: sidebar panel (five pages), composer dock, vial, usage heatmap, self-drawn popovers
+├── index.js                      # host half: ten tools, system prompt, panel routes, reconciler, vendor route
+├── client.js                     # client half: sidebar panel (six pages), composer dock, vial, usage heatmap, self-drawn popovers
 ├── vendor/obsidian-prism/        # the ported UMD module (vial-core.js)
 ├── src/
 │   ├── levels.js                 # the five tiers and the threshold formula (single source)

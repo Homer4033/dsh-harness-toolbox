@@ -4,6 +4,7 @@ import { DEFAULT_LEVEL, compactLevel } from './levels.js'
 import { normalizeRoutes } from './routes.js'
 import { normalizeToolsPath } from './tools-path.js'
 import { defaultDreamSettings, normalizeDreamSettings } from './memory-dream.js'
+import { DEFAULT_STOP_HOTKEY, normalizeHotkey, normalizeLeaseMinutes } from './control.js'
 
 /**
  * Plugin-owned state. The selected tier and the optional per-route overrides
@@ -26,6 +27,29 @@ export function defaultGithubSettings() {
   }
 }
 
+/** Desktop control: one lease, one global stop key, one audit switch. */
+export function defaultComputerSettings() {
+  return {
+    stopHotkey: DEFAULT_STOP_HOTKEY,
+    leaseMinutes: 10,
+    audit: true,
+  }
+}
+
+/** Headless web testing: no window, no real mouse, one throw-away profile. */
+export function defaultWebTestSettings() {
+  return {
+    headless: true,
+    timeoutMs: 30_000,
+  }
+}
+
+function normalizeWebTimeout(value, fallback = 30_000) {
+  const number = Number(value)
+  if (!Number.isInteger(number) || number < 5_000 || number > 120_000) return fallback
+  return number
+}
+
 export function defaultSettings() {
   return {
     level: DEFAULT_LEVEL,
@@ -40,6 +64,9 @@ export function defaultSettings() {
     toolsPath: '',
     // Nightly memory maintenance (2.10.0): schedule plus the last bounded report.
     memory: { dream: defaultDreamSettings() },
+    // Web testing and desktop control (3.0.0).
+    computer: defaultComputerSettings(),
+    webTest: defaultWebTestSettings(),
   }
 }
 
@@ -94,6 +121,20 @@ export function normalizeSettings(value) {
   // this block starts disabled at the default interval.
   const memory = value && typeof value === 'object' && value.memory && typeof value.memory === 'object' ? value.memory : {}
   next.memory = { dream: normalizeDreamSettings(memory.dream) }
+  // 3.0.0 adds two live surfaces. They are normalized here (not in the panel)
+  // so a hand-edited settings.json cannot arm a hotkey the helper cannot parse
+  // or a lease longer than an hour.
+  const computer = value && typeof value === 'object' && value.computer && typeof value.computer === 'object' ? value.computer : {}
+  next.computer = {
+    stopHotkey: normalizeHotkey(computer.stopHotkey, DEFAULT_STOP_HOTKEY),
+    leaseMinutes: normalizeLeaseMinutes(computer.leaseMinutes, 10),
+    audit: computer.audit !== false,
+  }
+  const webTest = value && typeof value === 'object' && value.webTest && typeof value.webTest === 'object' ? value.webTest : {}
+  next.webTest = {
+    headless: webTest.headless !== false,
+    timeoutMs: normalizeWebTimeout(webTest.timeoutMs),
+  }
   return next
 }
 

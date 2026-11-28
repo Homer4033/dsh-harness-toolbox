@@ -503,7 +503,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'downloadRunning', 'downloadDone', 'downloadUnsupported',
       'stateMissing', 'statePartial', 'stateFailed', 'stateSystem',
       'repoSelectLabel', 'repoNone', 'repoTitle',
-      'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub',
+      'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer',
       'memoryTitle', 'memoryWorkspaceLabel', 'memoryNone', 'memoryDir', 'memoryEntries',
       'memoryIndex', 'memoryPromises', 'memoryRecent', 'memoryNoEntries', 'memoryOver',
       'memoryReload', 'memoryRebuild', 'memoryDream', 'memoryFailed', 'memoryLoadFailed',
@@ -1173,7 +1173,7 @@ test('the workspace block stays on the rules page and says there is no workspace
   const nodes = renderSection('rules', { workspaceRules: workspaceRulesPayload([]) })
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
   // Four pages, always: an empty registry is a state, not a missing page.
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer'])
   const content = nodes.find((node) => String(node.props.className || '') === 'ct-content')
   assert.match(deepText(content), /workspaceRulesTitle/)
   assert.match(deepText(content), /workspaceNone/)
@@ -1205,8 +1205,8 @@ test('the panel is a shell: one navigation rail and one page at a time', () => {
   assert.equal(nav.type, 'nav')
   assert.equal(nav.props['aria-label'], 'navAria')
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github'])
-  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer'])
+  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1, 'exactly one page is current')
   assert.equal(current[0].props['data-section'], 'components')
@@ -1355,7 +1355,7 @@ test('the appearance page is gone: no rail entry and no palette controls', () =>
   // An old bookmark to the page falls back to the first page instead of a blank.
   const nodes = renderSection('appearance')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer'])
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-swatch')), false)
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-segment')), false)
   assert.equal(buttonOf(nodes, 'appearanceArt'), null, 'the art switch went with the page')
@@ -1502,7 +1502,7 @@ test('the composer stats line moves into the vial', () => {
 test('a four-page rail keeps every page in the navigation', () => {
   const nodes = renderSection('components')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1)
   assert.equal(current[0].props['data-section'], 'components')
@@ -2632,4 +2632,65 @@ test('nightly dreaming cannot be run before a workspace is registered', () => {
   })
   assert.equal(buttonOf(nodes, 'memoryDreamRun').props.disabled, true)
   assert.equal(buttonOf(nodes, 'memoryDreamToggle').props.disabled, false)
+})
+
+test('the control page renders status, the takeover buttons, settings and the audit tail', () => {
+  const { module } = loadClient()
+  const payload = {
+    control: {
+      active: true,
+      scope: 'desktop',
+      stopped: false,
+      stopHotkey: 'Esc',
+      audit: [{ at: Date.now(), scope: 'desktop', action: 'click', target: 'e2', ok: true }],
+    },
+    computer: { supported: true, worker: { running: true, pid: 123 }, stopHotkey: 'Esc' },
+    webTest: { running: false, headless: true },
+    settings: { computer: { stopHotkey: 'Esc', leaseMinutes: 10 }, webTest: { headless: true } },
+  }
+  const plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([payload, '', false, 'Esc', '10'])))
+  const tree = plugin.__test.control.page({ t: (key) => key })
+  const nodes = collect(tree)
+  const buttons = nodes.filter((node) => node.props && node.props['data-action'])
+  assert.deepEqual(buttons.map((node) => node.props['data-action']), [
+    'computerStop', 'computerResume', 'computerRelease', 'computerProbe', 'computerSave',
+  ])
+  assert.equal(buttons[0].props.disabled, false)
+  assert.equal(buttons[1].props.disabled, true)
+  assert.equal(buttons[2].props.disabled, false)
+  assert.equal(buttons[3].props.disabled, false)
+  const audit = nodes.filter((node) => hasClass(node, 'ct-audit-row'))
+  assert.equal(audit.length, 1)
+  assert.match(deepText(audit[0]), /clicke2/)
+  assert.match(source, /navComputer: '电脑'/)
+  assert.match(source, /navComputer: 'Computer'/)
+})
+
+test('the floating takeover pill shows stop while active and resume after a stop', () => {
+  const { module } = loadClient()
+  const active = {
+    control: { active: true, scope: 'web', stopped: false, stopHotkey: 'Esc' },
+  }
+  let plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([active, false])))
+  let nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
+  assert.ok(nodes.some((node) => hasClass(node, 'ct-control-pill')))
+  let buttons = nodes.filter((node) => node.props && node.props['data-action'])
+  assert.deepEqual(buttons.map((node) => node.props['data-action']), ['controlStop', 'controlRelease'])
+  assert.match(deepText(nodes.find((node) => hasClass(node, 'ct-control-label'))), /controlActive/)
+
+  const stopped = {
+    control: { active: false, scope: 'desktop', stopped: true, stopHotkey: 'Esc' },
+  }
+  plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([stopped, false])))
+  nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
+  buttons = nodes.filter((node) => node.props && node.props['data-action'])
+  assert.deepEqual(buttons.map((node) => node.props['data-action']), ['controlResume', 'controlRelease'])
+  assert.match(source, /\.ct-control-layer \{/)
+  assert.match(source, /\.ct-audit-row \{/)
 })

@@ -17,6 +17,7 @@
 - [控件](#控件)
 - [输入框上方那一行](#输入框上方那一行)
 - [本机用量热力图（空白会话）](#本机用量热力图空白会话)
+- [电脑控制页与接管浮层](#电脑控制页与接管浮层)
 - [推理滑块（注入官方模型菜单）](#推理滑块注入官方模型菜单)
 - [下拉与弹层](#下拉与弹层)
 - [动效](#动效)
@@ -184,7 +185,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 
 ## 分页导航
 
-1. 五个分页固定顺序：档位（`levels`）、记忆（`memory`）、规则（`rules`）、模型和组件（`components`）、GitHub（`github`），由 `SECTIONS` 常量统一给出（2.9.0 加入记忆页，2.8.2 删掉了外观页）。**五个分页始终都在导航里**：某个页面没有数据时页面照常打开、在页内说明状态，不能因为没数据就把页面或导航项拿掉——分页是固定的地图，不是可选清单。2.4.8 起全局规则与工作区规则合并在同一页（`rules` 一张卡放全局 `AGENTS.md`，下一张卡放所选工作区的补充规则），独立的「工作区」分页删除；2.5.0 起「组件」页改名「模型和组件」，页尾多一段本地模型；2.6.2 起六套组件与本地模型并成一张卡片里的两段列表（见「卡片」里的列表行）；2.9.0 起「记忆」页只有一张卡片：工作区选择器 + 状态行 + 最近记忆列表 + 三个常显动作。
+1. 六个分页固定顺序：档位（`levels`）、记忆（`memory`）、规则（`rules`）、模型和组件（`components`）、GitHub（`github`）、电脑（`computer`），由 `SECTIONS` 常量统一给出（2.9.0 加入记忆页，2.8.2 删掉了外观页，3.0.0 加入电脑页）。**六个分页始终都在导航里**：某个页面没有数据时页面照常打开、在页内说明状态，不能因为没数据就把页面或导航项拿掉——分页是固定的地图，不是可选清单。2.4.8 起全局规则与工作区规则合并在同一页（`rules` 一张卡放全局 `AGENTS.md`，下一张卡放所选工作区的补充规则），独立的「工作区」分页删除；2.5.0 起「组件」页改名「模型和组件」，页尾多一段本地模型；2.6.2 起六套组件与本地模型并成一张卡片里的两段列表（见「卡片」里的列表行）；2.9.0 起「记忆」页只有一张卡片：工作区选择器 + 状态行 + 最近记忆列表 + 三个常显动作。
 2. 导航栏 `.ct-nav`：`position: sticky; top: 0`，玻璃底（`--ct-glass-rail`）+ 20px 圆角 + 内高光；品牌行是 14px 的 accent 图标 + 11px 大写文字。**`top` 只能是 0**：正值会把导航栏相对滚动口重新定位，静止状态就往下一段，导航栏顶部与右侧第一张卡片对不齐（1400×792 实测 `top: 18px` 时档位页差 13px、规则页差 18px，用户看到的就是「点击规则的时候页面有小小的位移」）。`top: 0` 下静止时两列都在 `padding-top` 的 22px 处（实测差值 0），滚动时导航栏也不再跳动。改回正值前先读这一条。
 3. 导航项 `.ct-nav-item`：34px 高、12px 圆角、15px 图标 + 13px 文字、`justify-content: flex-start`；默认透明底 + 透明描边。
 4. 当前页用 `aria-current="page"` 标记，样式是 accent 16% 淡染 + 40% accent 描边 + `inset 2px 0 0` 左竖条 + 22px 柔光；图标转 accent。**不要**用右侧箭头或加粗字号来区分。
@@ -252,6 +253,15 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 8. **五档强度**：格子 `data-level` 0–5（0 空日、1–5 由 `src/usage-heatmap.js` 的 `levelOf()` 按窗口内当日峰值取对数），颜色全部 `color-mix(in srgb, var(--dsw-alias-state-business-primary) N%, transparent)`——18 / 34 / 52 / 72 / 92%；`data-level='0'` 是 `label-secondary` 6% 淡底，未来日与窗口外的日子（`data-active='false'`）3%；悬停 `scale(1.3)` + 一圈 55% `label-primary` 描边。**不得**写死十六进制蓝，也不得给空日画灰「—」。
 9. **读数如实**：格子悬停给「日期 / token · 会话数」；右栏按会话 `modelSelection.val.lastUsed` 归桶（缓存只留每个会话最后的模型，卡片标题写「按会话归属」）；没有缓存就整块不画，**不得**用假数据或 0 冒充（上游演示图里的热力图是 hash 出来的假数据，这里不跟）。口径写在 [AGENTS.md](../AGENTS.md)「事实来源」的「本机用量唯一来源」段。
 10. **卡底栏**：`.ct-heat-bar`（`border-top`、`padding: 8px 18px`、`justify-content: flex-end`）放仓库胶囊与状态小字——空会话不再有独立 dock 行，胶囊跟着卡片走；`:empty` 时不占位。
+
+## 电脑控制页与接管浮层
+
+- 导航第六项 `computer`（中「电脑」/ 英 `Computer`），页内一张 `.ct-panel`：标题行（标题 + 当前状态）→ worker / web / control 三条状态 → 动作行 → 设置 `.ct-section`（停止键、租约分钟、保存）→ 审计 `.ct-audit`。
+- 五个动作按钮常显：`computerStop`（主操作，没有活跃控制时置灰）、`computerResume`（没有 stopped 时置灰）、`computerRelease`、`computerProbe`、`computerSave`；禁用一律用 `title` 说明原因。按钮只经 `actionButton()` / `actionRow()`。
+- 审计行 `.ct-audit-row` 为 `132px 84px minmax(0,1fr) 18px` 四列（时间 / 动作 / 目标 / 结果），顶部发丝线；窄于 560px 收成 `104px 72px minmax(0,1fr) 18px`。目标用 `title` 放完整文本，行内省略。
+- 接管浮层 `.ct-control-layer` **portal 到 `<body>`**、`position: fixed; right: 18px; bottom: 18px; z-index: 60; pointer-events: none`，所以它不占 dock 行、不参与 `.ct-repo-dock` 的布局；只有租约活跃或已停止时渲染。胶囊 `.ct-control-pill` 自己 `pointer-events: auto`、`border-radius: 999px`、玻璃表面与阴影；状态点 `.ct-control-dot` 活跃用 business accent、停止用 warn；文字 `.ct-control-label` 单行省略。active 显示 `controlStop` + `controlRelease`，stopped 显示 `controlResume` + `controlRelease`。
+- 浮层与面板都只读写 `GET/POST /compression-tiers/api/control`；不得在客户端伪造租约、不得提供 agent 可调的 resume。
+- 页面与浮层**不在本次视觉复验范围内**（没有在装好的 DSH 窗口里打开），按「渲染未验证」记录。
 
 ## 推理滑块（注入官方模型菜单）
 
@@ -368,6 +378,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] `container-type` 在 `.ct-page` 上；面板 ≤720px 时导航栏是换行的横向条，没有被裁掉的页面。
 - [ ] 卡片仍是 20px 圆角、同一套玻璃配方；导航栏比卡片低一层。
 - [ ] 导航栏 `sticky` 的 `top` 是 0，导航栏顶部与第一张卡片同一水平线；`.ct-page` 有 `scrollbar-gutter: stable`，切分页时外壳不会横向挪动。
+- [ ] 电脑控制页：第六个分页在导航里，五个动作按钮常显、禁用有 `title`，审计行四列且目标可读；浮层固定在右下角、active/stopped 两种按钮，不占 dock 行。
 - [ ] 所有动作按钮常显，禁用时有 `title`。
 - [ ] 没有原生 `<select>`；弹层是 layer-3 + portal + `data-side`，表面不是 layer-2。
 - [ ] 键盘：↑ / ↓ / Home / End / Enter / Esc 与外部点击都能走通。

@@ -1,6 +1,6 @@
 # Compression tiers & workbench
 
-> DSH plugin `dsh-harness-toolbox` · version **2.10.2** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH plugin `dsh-harness-toolbox` · version **3.0.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and one local model, one palette that follows the host theme, global and per-workspace rules, project memory, and per-session repository publishing.
 
@@ -8,8 +8,8 @@ Five context compression tiers plus the workbench around them: a context vial ab
 
 - [What it is](#what-it-is)
 - [Three screens](#three-screens)
-- [Five pages](#five-pages)
-- [Eight tools](#eight-tools)
+- [Six pages](#six-pages)
+- [Ten tools](#eight-tools)
 - [Install](#install)
 - [Boundaries and license](#boundaries-and-license)
 
@@ -30,7 +30,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
   <img src="screenshots/hero.png" width="100%" alt="The context vial popover and the repository pill above the input, obsidian palette" />
 </p>
 
-**The panel: glass shell, five pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, two buttons at each row's trailing edge, path / progress / errors spanning the row.
+**The panel: glass shell, six pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, two buttons at each row's trailing edge, path / progress / errors spanning the row.
 
 <p align="center">
   <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local model in one card list" />
@@ -42,7 +42,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
   <img src="screenshots/heat.png" width="100%" alt="The local usage board in a blank session" />
 </p>
 
-## Five pages
+## Six pages
 
 | Page | What it does |
 | :--- | :--- |
@@ -62,7 +62,7 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `aggressive` | 50% | 10% |
 | `max` | 40% | 6% |
 
-## Eight tools
+## Ten tools
 
 | Tool | What it does |
 | :--- | :--- |
@@ -74,10 +74,14 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `memory_search` | term / CJK-bigram search, filterable by kind and scope |
 | `memory_reconcile` | read-only health check: overdue promises, index budget, evidence drift, expired entries, duplicates, conflicts, quarantine |
 | `memory_dream` | merges near-duplicates offline, retires expired entries, rebuilds `MEMORY.md`; preview by default |
+| `web_test` | headless CDP web testing: open / click / fill / press / read / screenshot / wait / eval / console / network; the real mouse does not move |
+| `computer_use` | Windows UIA desktop control: list windows / snapshot / element click / set value / key / scroll / screenshot / wait; foreground input is allowed and the stop key interrupts |
+
+Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to `Esc`, a stopped turn must not retry, and only the panel can resume; every action is audited. See [WEB-COMPUTER.md](WEB-COMPUTER.md).
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@2.10.2`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js ≥ 24.9 and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.0.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js ≥ 24.9 and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 
