@@ -12,10 +12,10 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.6.2-0f172a?style=flat-square" alt="Version 3.6.2" />
+  <img src="https://img.shields.io/badge/Version-3.7.0-0f172a?style=flat-square" alt="Version 3.7.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-401%20passing-16a34a?style=flat-square" alt="401 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-413%20passing-16a34a?style=flat-square" alt="413 tests passing" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -56,7 +56,7 @@
   - [空白会话的用量看板](#空白会话的用量看板)
   - [官方模型菜单里的推理滑块](#官方模型菜单里的推理滑块)
   - [Web 测试与电脑控制](#web-测试与电脑控制)
-  - [十个智能体工具](#十个智能体工具)
+  - [十一个智能体工具](#十一个智能体工具)
 - [五档参数](#五档参数)
 - [组件管理](#组件管理)
 - [技术细节](#技术细节)
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.7.0**：新增**应用内渲染自检 `app_test`**（「参考 Trae 是怎么进行 WEB 渲染测试的……引入像 browserTab 那样驱动应用自己的 webContents」）。Trae 的做法是驱动应用自己的 BrowserView/webContents，所以不用另开浏览器、也不动鼠标；本插件把同一思路落到自己的面板上：浏览器半区常驻一条到 `/compression-tiers/api/app-test` 的长轮询，`app_test` 在宿主侧排队一条命令（open / snapshot / read / styles / click / fill / wait / console），页面在 `.ct-page` 内执行并存回结果。`open` 只走官方 `ctx.layout.selectPanel('compression-tiers')`，选择器必须落在面板根内，`click` 派发页面内 DOM 事件、`fill` 只写 input/textarea；不截图、不读宿主其它 DOM、不碰宿主窗口、不移动真实鼠标。客户端断开按 0.8s→15s 退避重连，插件卸载时拒绝所有等待中的调用。测试 401 → 413。
 - **3.6.2**：修 `web_test` 的**元素截图在滚动后截错位置**——按 `selector` 裁剪时把 `getBoundingClientRect()` 的视口坐标直接当成了 `Page.captureScreenshot.clip`，而 Chrome 的 clip 是页面坐标，滚动后落盘的是文档同偏移处的另一块（实测目标 300×200 元素截成全红）。现在 clip 加上 `window.scrollX/Y`，裁剪截图统一带 `captureBeyondViewport: true`，高于视口的元素也能完整落盘；实测 2400px 滚动后元素截图为全绿、1500px 高元素完整 300×1500。此修复参照 Trae 的截图 clip 计算（`getBoundingClientRect()` + `scrollX/Y`）。测试 400 → 401。
 - **3.6.1**：修 3.6.0 的 `memory_dream action:'review'` 在真实宿主里报 `tool "memory_dream" returned invalid output: value is not lossless JSON`——review 行里按提案类型缺省的 `importance` / `ageDays` / `similarity` 写成了 `undefined`，宿主对工具结果做严格 JSON 往返校验时整次拒收。现在 review 行统一由 `src/memory.js` 的 `proposalReviewRows()` 生成：字段恒定存在、缺失数值写 `null`，并补上 `key` / `drop` / `reason`；测试 399 → 400。
 - **3.6.0**：**做梦改成提案制**（「做梦改成『提案制』和矛盾处理一起由 AI 来筛选吧。遗忘策略、重复识别加强。知识提炼先不做」）。做梦不再改条目：每轮只往 `<项目>/memory/proposals.jsonl` 追加 `merge` / `retire` / `conflict` 三类提案，同一组目标只提一次；`decideProposals()` 是唯一会把提案变成 tombstone 的函数，会话里的 AI 用 `memory_dream` 的 `review` → `decide` 筛选，人在面板「记忆」页的提案段接受 / 驳回，旧参数 `apply: true` 被明确拒绝。重复识别升级为 CJK 二元组 / ASCII 词 / 包含度三通道混合，数字不一致时不会误判重复；遗忘分按类型权重 + 访问 + 新鲜度 − 年龄惩罚计算，`rule` / `decision` 与未决承诺永不进退役提案。访问记录写 `touches.jsonl`。不做知识提炼。
@@ -343,7 +344,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 - **限制**：只做 Windows 桌面；不做 macOS / Linux、虚拟机 / 远程桌面隔离、OCR 或视觉定位；iframe 切换、文件上传下载尚未实现，HTML5 原生拖放可能需要页面自身配合；密码管理器等受保护应用没有「仍然允许」开关。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
 - **验证状态**：`npm test` 覆盖租约、Web 纯函数与按会话分页、电脑控制格式化与黑帧判定；本机已实测 headless 的遮挡拒绝与 `force` 复核、`select_option` / `hover` / `scroll` / `drag` / 前进后退 / 双会话分页、导航后旧 ref 失效、截图不移动光标，以及 UIA 的窗口列表进程名、受保护应用拒绝、快照与 `PrintWindow` 截图。**面板与浮层尚未在装好的 DSH 窗口里复验，视觉按「渲染未验证」记录。**
 
-### 十个智能体工具
+### 十一个智能体工具
 
 | 工具 | 作用 |
 | :--- | :--- |
@@ -356,6 +357,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
 | `memory_dream` | 提案制整理：`propose` 只写合并 / 退役 / 矛盾提案（不改条目），`review` 看 open 提案，`decide` 传 `approve` / `reject` / `keep` 才落 tombstone；`all: true` 跨工作区批量提案 |
 | `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 命中测试后点击、悬停、拖拽 / 填表、选下拉 / 滚动、前进后退刷新 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标，按会话分页 |
+| `app_test` | 应用内渲染自检：在 DSH 页面里驱动本插件自己的面板（open / snapshot / read / styles / click / fill / wait / console），不移动鼠标、不碰宿主其它 UI |
 | `computer_use` | Windows UIA 电脑控制：列窗口（带进程名）/ snapshot / 按元素点击、悬停、拖拽、赋值、按键 / 滚动 / 窗口最小化、最大化、还原、关闭 / 截图 / 等待；受保护应用直接拒绝，停止键随时中断 |
 
 主动压缩永远让位于真人输入：你开口，排队就作废；正在跑的压缩不中断，但结束后不再注入续跑消息。多仓库场景由智能体在各自会话里调用 `github_push`——插件没有仓库列表，也没有推送按钮。记忆工具只写当前会话工作目录下 `<cwd>/memory/`，没有工作目录时直接拒绝。
@@ -403,10 +405,10 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.6.2`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.7.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.6.2` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.7.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。

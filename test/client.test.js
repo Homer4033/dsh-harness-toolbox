@@ -16,6 +16,7 @@ function loadClient(options = {}) {
           loaded.push(module)
         },
       },
+      ...(options.window || {}),
     },
     document: {
       createElement: () => ({ dataset: {}, setAttribute() {}, textContent: '', parentNode: null }),
@@ -29,6 +30,7 @@ function loadClient(options = {}) {
         },
       },
       querySelector: () => null,
+      ...(options.document || {}),
     },
     fetch: options.fetch || (() => Promise.resolve({ ok: true, json: async () => ({}) })),
     setTimeout: options.setTimeout || setTimeout,
@@ -3090,4 +3092,87 @@ test('the floating takeover pill shows stop while active and resume after a stop
   assert.deepEqual(buttons.map((node) => node.props['data-action']), ['controlResume', 'controlRelease'])
   assert.match(source, /\.ct-control-layer \{/)
   assert.match(source, /\.ct-audit-row \{/)
+})
+
+/** A minimal DOM node for the in-page probe tests. */
+function appTestElement(overrides) {
+  const element = {
+    tagName: 'DIV',
+    id: '',
+    className: '',
+    children: [],
+    innerText: '',
+    textContent: '',
+    getAttribute: () => '',
+    getBoundingClientRect: () => ({ left: 10, top: 20, width: 100, height: 30 }),
+    querySelector: () => null,
+    contains: () => false,
+    scrollIntoView() {},
+    ...(overrides || {}),
+  }
+  return element
+}
+
+function appTestPage() {
+  const button = appTestElement({
+    tagName: 'BUTTON',
+    className: 'ct-btn',
+    innerText: '生成提案',
+    click() {
+      button.clicks = (button.clicks || 0) + 1
+    },
+  })
+  const root = appTestElement({
+    className: 'ct-page',
+    children: [button],
+    querySelector(selector) {
+      return selector === '.ct-btn' ? button : null
+    },
+    contains(node) {
+      return node === button
+    },
+  })
+  return {
+    button,
+    root,
+    document: { querySelector: (selector) => (selector === '.ct-page' ? root : null) },
+  }
+}
+
+test('the in-page probe drives the panel without a mouse and refuses escapes', async () => {
+  const page = appTestPage()
+  const { module } = loadClient({ document: page.document })
+  const plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact(null)))
+  const probe = plugin.__test.appTest
+  assert.equal(probe.root, '.ct-page')
+  assert.equal(probe.panelId, 'compression-tiers')
+  // open selects the main panel through the official layout service
+  let selected = ''
+  const opened = await probe.run({ action: 'open', args: {} }, { layout: { selectPanel(id) { selected = id } } }, null)
+  assert.equal(opened.opened, true)
+  assert.equal(selected, 'compression-tiers')
+  // a click inside the panel runs the real DOM click, no pointer involved
+  const clicked = await probe.run({ action: 'click', args: { selector: '.ct-btn' } }, { layout: {} }, null)
+  assert.equal(clicked.clicked, true)
+  assert.equal(page.button.clicks, 1)
+  assert.match(clicked.text, /生成提案/)
+  // snapshot is a bounded outline that carries boxes and leaf text
+  const snapshot = await probe.run({ action: 'snapshot', args: {} }, { layout: {} }, null)
+  assert.ok(snapshot.nodes >= 2)
+  assert.match(snapshot.text, /div\.ct-page/)
+  assert.match(snapshot.text, /button\.ct-btn "生成提案"/)
+  assert.equal(snapshot.tree.box.width, 100)
+  // anything the panel does not contain is refused
+  const outsider = appTestElement({ tagName: 'A', className: 'host' })
+  page.root.querySelector = () => outsider
+  page.root.contains = () => false
+  await assert.rejects(
+    probe.run({ action: 'read', args: { selector: '.host' } }, { layout: {} }, null),
+    /escapes the panel/,
+  )
+  // console returns what the driver captured
+  const logs = await probe.run({ action: 'console', args: {} }, { layout: {} }, { entries: [{ level: 'error', text: 'boom' }] })
+  assert.match(logs.text, /\[error\] boom/)
 })

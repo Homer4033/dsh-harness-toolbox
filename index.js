@@ -13,6 +13,7 @@ import { ffmpegDownloadRunning, ffmpegStatus, prependFfmpegPath, startFfmpegDown
 import { COMPONENT_IDS, componentBinDirs, componentDownloadRunning, componentStatus, prependComponentPath, startComponentDownload } from './src/components.js'
 import { COMPONENT_ORDER, componentRows } from './src/component-rows.js'
 import { MODEL_IDS, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
+import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCommand } from './src/app-test.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
 import { decideProposals, dream, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
@@ -394,10 +395,15 @@ export function apply(ctx) {
     trace,
     pluginRoot: PLUGIN_ROOT,
   })
+  // In-page rendering probe: the plugin's client half holds a long-poll and
+  // runs commands against the panel it renders in the DSH window. No separate
+  // browser, no mouse; selectors are confined to the panel root.
+  const appTestBridge = new AppTestBridge()
   ctx.effect(() => () => {
     control.dispose()
     void webTester.dispose()
     void computer.dispose()
+    appTestBridge.close('plugin unloaded')
   }, 'compression-tiers: live surfaces')
   attachContextMeter(ctx, {
     readService: (serviceName) => safeGet(ctx, serviceName),
@@ -668,6 +674,48 @@ export function apply(ctx) {
       return computer.run(args, exec)
     },
   })), 'compression-tiers: computer use tool')
+
+  // In-page rendering probe: the plugin's own client half is already inside
+  // the running DSH window, so it can inspect and drive the panel it renders
+  // without a second browser and without moving the mouse. The host tool only
+  // queues one command; the page executes it inside `.ct-page` and posts back.
+  ctx.effect(() => ctx.tools.register(defineTool({
+    name: 'app_test',
+    description: 'Verify and drive this plugin\'s own rendered panel inside the running DSH window: no separate browser, no authentication workaround and no real mouse. The plugin\'s browser half holds a local long-poll, executes one command in the live page and returns DOM outlines, text, boxes and computed styles. Start with `open` to bring the panel up, then `snapshot` / `read` / `styles` / `click` / `fill` / `wait`; `console` returns client errors and `status` says whether the page is listening. Selectors are confined to the plugin panel (`.ct-page`); this is rendering verification for this plugin, not general host control.',
+    parameters: {
+      action: { type: 'string', description: `One of ${APP_TEST_ACTIONS.join(', ')}, plus open and status.` },
+      selector: { type: 'string', description: 'CSS selector inside the plugin panel; defaults to `.ct-page` for snapshot.' },
+      value: { type: 'string', description: 'fill: text to write into an input or textarea.' },
+      maxNodes: { type: 'number', description: 'snapshot: node budget (10-600, default 300).' },
+      depth: { type: 'number', description: 'snapshot: maximum depth (1-20, default 8).' },
+      waitMs: { type: 'number', description: 'wait: polling budget in ms (100-8000, default 3000).' },
+    },
+    output: toolOutput(),
+    async execute(args, exec) {
+      const action = typeof args.action === 'string' && args.action.trim() ? args.action.trim() : 'status'
+      if (action === 'status') {
+        const status = appTestBridge.status()
+        return { ok: true, action, ...status, text: appTestStatusText(status) }
+      }
+      let command
+      try {
+        const normalized = normalizeAppTestCommand(args)
+        command = appTestBridge.create(normalized.action, normalized.args)
+        const result = await appTestBridge.run(command)
+        const ok = Boolean(result && result.ok !== false)
+        return {
+          ok,
+          action: normalized.action,
+          result,
+          text: ok
+            ? (typeof result.text === 'string' && result.text ? result.text : `${normalized.action} ok`)
+            : `app_test failed: ${result && result.error ? result.error : 'the page reported a failure'}`,
+        }
+      } catch (error) {
+        return { ok: false, action, text: `app_test failed: ${error instanceof Error ? error.message : String(error)}` }
+      }
+    },
+  })), 'compression-tiers: app test tool')
 
   // Memory for one project directory: append-only JSONL records below
   // `<cwd>/memory`, an injected index the plugin regenerates, and the gates
@@ -1323,6 +1371,44 @@ export function apply(ctx) {
         }
       },
     }), 'compression-tiers: memory dream route')
+  })
+
+  // In-page rendering probe for the plugin's own panel. GET is the client's
+  // long-poll (held up to 25 s); POST posts the page result back. The route is
+  // behind the same browser-authentication gate as every /compression-tiers
+  // route, and the command set is confined to the panel root by the client.
+  ctx.inject(['webServer', 'connection'], (child) => {
+    child.effect(() => child.webServer.register({
+      kind: 'exact',
+      path: '/compression-tiers/api/app-test',
+      handler: async (req, res) => {
+        if (guard(child, req, res)) return
+        try {
+          if (req.method === 'GET') {
+            const wait = Number(queryParam(req, 'wait'))
+            const ticket = appTestBridge.nextCommand(Number.isFinite(wait) ? wait : undefined)
+            const abort = () => ticket.cancel()
+            req.once('aborted', abort)
+            const command = await ticket.promise
+            req.off('aborted', abort)
+            sendJson(res, 200, { ok: true, command })
+            return
+          }
+          if (req.method === 'POST') {
+            const body = await readBody(req, 512 * 1024)
+            const id = typeof body.id === 'string' ? body.id : ''
+            if (!id) throw httpError(400, 'id is required')
+            const applied = appTestBridge.submit(id, body.result)
+            if (!applied) throw httpError(404, 'unknown or expired command id')
+            sendJson(res, 200, { ok: true })
+            return
+          }
+          sendJson(res, 405, { error: 'GET or POST' })
+        } catch (error) {
+          sendJson(res, errorStatus(error), { error: error instanceof Error ? error.message : String(error) })
+        }
+      },
+    }), 'compression-tiers: app test route')
   })
 
   // Local backups: one snapshot at a time, one settings save, and the folder in

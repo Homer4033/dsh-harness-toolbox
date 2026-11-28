@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.7.0 — 2026-11-29
+
+- **新增第十一个工具 `app_test`：应用内渲染自检**（用户：「Trae 那个也不会强鼠标，引入像 Trae 的 browserTab 那样驱动应用自己的 webContents」）。Trae 的 browserTab 驱动的是它自己的 BrowserView/webContents，所以不另开浏览器、不动鼠标；本插件把同一思路落到自己的面板上：插件浏览器半区本来就跑在 DSH 页面里，`GET /compression-tiers/api/app-test` 常驻一条长轮询取命令，在页面内执行后 `POST` 回传。宿主侧 `src/app-test.js` 的 `AppTestBridge` 一次只跑一条命令（15 秒超时、256,000 字符结果上限、断开即 504 文案），客户端断开按 0.8s→15s 退避重连，插件卸载时 `close()` 拒绝所有等待。
+- **命令与边界**：`open` / `snapshot` / `read` / `styles` / `click` / `fill` / `wait` / `console`，`status` 仅宿主；`open` 只调官方 `ctx.layout.selectPanel('compression-tiers')`，其余选择器必须落在 `.ct-page` 内（`root.contains()` 校验，越界拒绝）；`click` 派发页面内 DOM 事件、`fill` 只写 input/textarea。**不截图、不读宿主其它 DOM、不驱动宿主窗口、不移动真实鼠标**；它不替代 `web_test` 的隔离 headless 浏览器。
+- **面板验收终于闭环**：此前 headless 浏览器没有 DSH 会话、宿主窗口又被 `computer_use` 按可执行文件路径拒绝，提案段只能靠单测；现在 `app_test open` → `snapshot` → `click` 切页可以读到真实渲染的 `.ct-page`、`.ct-item[data-proposal]` 与计算样式。
+- 测试 401 → **413**：`test/app-test.test.js` 10 条（动作白名单与钳位、状态行、排队命令交给长轮询、先挂起的长轮询、cancel、504 超时、空等待、超大/非对象结果、close 释放）、`test/client.test.js` 新增执行器用例（open 走 selectPanel、click 真触发 DOM click、snapshot 带 box 与叶子文本、面板外选择器被拒、console 捕获行、单测沙箱不启动轮询）、`test/wiring.test.js` 接线。
+- 契约：AGENTS 范围改为十一个工具、事实来源新增一行、第 25 条尾补 `app_test` 边界、验证表新增「应用内渲染自检」；[FACTS.md](FACTS.md)、[CONSTRAINTS.md](CONSTRAINTS.md#第-25-条)、[VERIFY.md](VERIFY.md)、README 中英、DETAIL 中英同步；版本 3.7.0。
+
 ## 3.6.2 — 2026-11-29
 
 - **修 `web_test` 的元素截图在滚动后截错位置**（对照 Trae 的截图实现时现场复现）：`screenshot` 按 `selector` 裁剪时把 `getBoundingClientRect()` 的**视口坐标**直接当成了 `Page.captureScreenshot` 的 `clip`，而 Chrome 的 clip 是**页面坐标**。先在 5000px 页面上滚动再截 `#t`，实际落盘的是文档同偏移处的另一块（实测全红，目标本应是绿色），并且高于视口的元素不会被完整捕获。

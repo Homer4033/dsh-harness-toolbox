@@ -28,8 +28,11 @@ const DREAM_API = '/compression-tiers/api/memory/dream'
 const CONTROL_API = '/compression-tiers/api/control'
     const BACKUP_API = '/compression-tiers/api/backup'
     const TRASH_API = '/compression-tiers/api/session-purge'
+    const APP_TEST_API = '/compression-tiers/api/app-test'
+    const APP_TEST_PANEL_ID = 'compression-tiers'
+    const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.6.2'
+    const PLUGIN_VERSION = '3.7.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -7801,6 +7804,316 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       }
     }
 
+    // ---- in-page rendering probe -------------------------------------------
+    // The agent's `app_test` tool queues one command; this half long-polls the
+    // plugin route, executes the command against the panel it renders in the
+    // live DSH page and posts the result back. It never moves the mouse and it
+    // only accepts selectors inside the panel root. This is how the panel is
+    // verified in the real window instead of in a separate headless browser.
+    function appTestSleep(ms) {
+      return new Promise(function (resolve) { setTimeout(resolve, ms) })
+    }
+
+    function appTestPanelRoot() {
+      try {
+        return document.querySelector(APP_TEST_ROOT)
+      } catch {
+        return null
+      }
+    }
+
+    function appTestText(element, limit) {
+      if (!element) return ''
+      const raw = typeof element.innerText === 'string' ? element.innerText : (element.textContent || '')
+      return String(raw).replace(/\s+/g, ' ').trim().slice(0, limit || 160)
+    }
+
+    function appTestBox(element) {
+      try {
+        const rect = element.getBoundingClientRect()
+        return {
+          x: Math.round(rect.left),
+          y: Math.round(rect.top),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        }
+      } catch {
+        return null
+      }
+    }
+
+    /** Bounded tree of the panel subtree the agent asked to inspect. */
+    function appTestSerialize(element, maxNodes, maxDepth) {
+      const budget = { left: maxNodes, count: 0 }
+      function walk(node, depth) {
+        if (!node || budget.left <= 0) return null
+        budget.left -= 1
+        budget.count += 1
+        const childCount = node.children ? node.children.length : 0
+        const row = {
+          tag: String(node.tagName || '').toLowerCase(),
+          id: typeof node.id === 'string' ? node.id : '',
+          class: typeof node.className === 'string' ? node.className.slice(0, 160) : '',
+          role: node.getAttribute ? String(node.getAttribute('role') || '') : '',
+          text: childCount === 0 ? appTestText(node, 120) : '',
+          box: appTestBox(node),
+          children: [],
+        }
+        if (depth < maxDepth) {
+          for (let index = 0; index < childCount; index += 1) {
+            if (budget.left <= 0) {
+              row.truncated = true
+              break
+            }
+            const child = walk(node.children[index], depth + 1)
+            if (child) row.children.push(child)
+          }
+        } else if (childCount > 0) {
+          row.truncated = true
+        }
+        return row
+      }
+      const tree = walk(element, 0)
+      return { tree: tree, count: budget.count }
+    }
+
+    function appTestOutline(node, lines, depth) {
+      if (!node || lines.length >= 140) return
+      const indent = '  '.repeat(depth)
+      const classes = String(node.class || '').split(/\s+/).filter(Boolean).slice(0, 3).map(function (name) { return '.' + name }).join('')
+      const id = node.id ? '#' + node.id : ''
+      const text = node.text ? ' "' + node.text.slice(0, 80) + '"' : ''
+      const box = node.box ? ' @' + node.box.x + ',' + node.box.y + ' ' + node.box.width + 'x' + node.box.height : ''
+      lines.push(indent + node.tag + id + classes + text + box)
+      for (const child of node.children) appTestOutline(child, lines, depth + 1)
+      if (node.truncated && lines.length < 140) lines.push(indent + '  …')
+    }
+
+    const APP_TEST_STYLE_KEYS = ['display', 'position', 'width', 'height', 'color', 'backgroundColor', 'borderColor', 'borderRadius', 'fontSize', 'fontWeight', 'lineHeight', 'padding', 'margin', 'gap', 'overflow', 'opacity', 'visibility']
+
+    function appTestStyles(element) {
+      const computed = window.getComputedStyle(element)
+      const style = {}
+      for (const key of APP_TEST_STYLE_KEYS) {
+        const value = computed[key]
+        style[key] = value === undefined ? '' : String(value)
+      }
+      return style
+    }
+
+    function appTestClick(element) {
+      if (typeof element.scrollIntoView === 'function') element.scrollIntoView({ block: 'center', inline: 'nearest' })
+      if (typeof element.click === 'function') element.click()
+      else element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }))
+    }
+
+    function appTestFill(element, value) {
+      const tag = String(element.tagName || '').toLowerCase()
+      if (tag !== 'input' && tag !== 'textarea') throw new Error('fill only accepts an input or textarea (got ' + tag + ')')
+      if (element.disabled === true) throw new Error('the field is disabled')
+      const prototype = tag === 'textarea' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype
+      const setter = Object.getOwnPropertyDescriptor(prototype, 'value')
+      if (setter && setter.set) setter.set.call(element, String(value))
+      else element.value = String(value)
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+      element.dispatchEvent(new Event('change', { bubbles: true }))
+      return element.value
+    }
+
+    /** Capture client errors while the probe is mounted, for `console`. */
+    function appTestConsole() {
+      const entries = []
+      let active = true
+      function push(level, values) {
+        if (!active) return
+        const text = values.map(function (value) {
+          if (typeof value === 'string') return value
+          if (value instanceof Error) return value.message
+          try {
+            return JSON.stringify(value)
+          } catch {
+            return String(value)
+          }
+        }).join(' ').replace(/\s+/g, ' ').trim().slice(0, 400)
+        if (!text) return
+        entries.push({ level: level, text: text, at: new Date().toISOString() })
+        if (entries.length > 50) entries.shift()
+      }
+      const originalError = console.error
+      const originalWarn = console.warn
+      console.error = function () {
+        push('error', Array.prototype.slice.call(arguments))
+        return originalError.apply(console, arguments)
+      }
+      console.warn = function () {
+        push('warn', Array.prototype.slice.call(arguments))
+        return originalWarn.apply(console, arguments)
+      }
+      const onError = function (event) { push('error', [event && event.message ? event.message : 'window error']) }
+      const onRejection = function (event) {
+        const reason = event && event.reason
+        push('error', ['unhandled rejection: ' + (reason && reason.message ? reason.message : String(reason))])
+      }
+      window.addEventListener('error', onError)
+      window.addEventListener('unhandledrejection', onRejection)
+      return {
+        entries: entries,
+        stop: function () {
+          active = false
+          console.error = originalError
+          console.warn = originalWarn
+          window.removeEventListener('error', onError)
+          window.removeEventListener('unhandledrejection', onRejection)
+        },
+      }
+    }
+
+    async function appTestRunCommand(command, ctx, consoleLog) {
+      const action = command && command.action
+      const args = command && command.args && typeof command.args === 'object' ? command.args : {}
+      if (action === 'open') {
+        if (!ctx.layout || typeof ctx.layout.selectPanel !== 'function') throw new Error('layout service is unavailable in this client')
+        ctx.layout.selectPanel(APP_TEST_PANEL_ID)
+        const started = Date.now()
+        let root = null
+        while (Date.now() - started < 4000) {
+          root = appTestPanelRoot()
+          if (root) break
+          await appTestSleep(100)
+        }
+        if (!root) throw new Error('panel did not render after selectPanel')
+        return { ok: true, opened: true, text: '面板已打开：' + APP_TEST_ROOT }
+      }
+      const root = appTestPanelRoot()
+      if (!root) throw new Error('面板没有打开：先执行 app_test action:"open"')
+      if (action === 'console') {
+        const entries = consoleLog ? consoleLog.entries.slice(-50) : []
+        return {
+          ok: true,
+          entries: entries,
+          text: entries.length ? entries.map(function (entry) { return '[' + entry.level + '] ' + entry.text }).join('\n') : '没有捕获到客户端错误或警告。',
+        }
+      }
+      const selector = typeof args.selector === 'string' && args.selector ? args.selector : (action === 'snapshot' ? APP_TEST_ROOT : '')
+      if (!selector) throw new Error(action + ' needs a selector')
+      let element = selector === APP_TEST_ROOT ? root : null
+      if (!element) {
+        try {
+          element = root.querySelector(selector)
+        } catch {
+          throw new Error('invalid selector: ' + selector)
+        }
+      }
+      if (!element) throw new Error('selector not found inside the panel: ' + selector)
+      if (element !== root && !root.contains(element)) throw new Error('selector escapes the panel root')
+      if (action === 'snapshot') {
+        const maxNodes = Math.min(Math.max(Number(args.maxNodes) || 300, 10), 600)
+        const maxDepth = Math.min(Math.max(Number(args.depth) || 8, 1), 20)
+        const serialized = appTestSerialize(element, maxNodes, maxDepth)
+        const lines = []
+        appTestOutline(serialized.tree, lines, 0)
+        return { ok: true, nodes: serialized.count, tree: serialized.tree, text: lines.join('\n') }
+      }
+      if (action === 'read') {
+        return { ok: true, text: appTestText(element, 4000), box: appTestBox(element) }
+      }
+      if (action === 'styles') {
+        const style = appTestStyles(element)
+        return {
+          ok: true,
+          style: style,
+          text: Object.keys(style).map(function (key) { return key + ': ' + style[key] }).join('\n'),
+        }
+      }
+      if (action === 'click') {
+        appTestClick(element)
+        return { ok: true, clicked: true, tag: String(element.tagName || '').toLowerCase(), text: '已点击 ' + selector + '「' + appTestText(element, 80) + '」' }
+      }
+      if (action === 'fill') {
+        const value = appTestFill(element, args.value === undefined ? '' : args.value)
+        return { ok: true, value: value, text: '已填入 ' + selector + '：「' + String(value).slice(0, 80) + '」' }
+      }
+      if (action === 'wait') {
+        const waitMs = Math.min(Math.max(Number(args.waitMs) || 3000, 100), 8000)
+        const started = Date.now()
+        let found = null
+        while (Date.now() - started < waitMs) {
+          found = root.querySelector(selector)
+          if (found) break
+          await appTestSleep(100)
+        }
+        if (!found) throw new Error('timed out after ' + waitMs + 'ms waiting for ' + selector)
+        if (found !== root && !root.contains(found)) throw new Error('selector escapes the panel root')
+        return { ok: true, found: true, box: appTestBox(found), text: '已等到 ' + selector }
+      }
+      throw new Error('unknown command: ' + action)
+    }
+
+    function installAppTestDriver(ctx) {
+      // No listener support or no fetch in a non-page context: the probe stays
+      // uninstalled and no request is ever issued (the unit-test sandbox).
+      if (typeof document === 'undefined' || !document) return function () {}
+      if (typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') return function () {}
+      if (typeof fetch !== 'function') return function () {}
+      const consoleLog = appTestConsole()
+      let stopped = false
+      let started = false
+      async function loop() {
+        let delay = 800
+        while (!stopped) {
+          try {
+            const response = await fetch(APP_TEST_API + '?wait=20000', { credentials: 'same-origin', cache: 'no-store' })
+            if (!response || response.ok !== true) throw new Error('app-test route answered ' + (response ? response.status : 'nothing'))
+            const body = await response.json()
+            if (stopped) break
+            if (body && body.command && typeof body.command.id === 'string') {
+              let result
+              try {
+                result = await appTestRunCommand(body.command, ctx, consoleLog)
+              } catch (error) {
+                result = { ok: false, error: error && error.message ? error.message : String(error) }
+              }
+              if (!stopped) {
+                await fetch(APP_TEST_API, {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ id: body.command.id, result: result }),
+                }).catch(function () {})
+              }
+            }
+            delay = 800
+          } catch {
+            if (stopped) break
+            await appTestSleep(delay)
+            delay = Math.min(delay * 2, 15000)
+          }
+        }
+      }
+      function start() {
+        if (started || stopped) return
+        started = true
+        void loop()
+      }
+      // The client bundle can run before <body> exists; poll briefly instead of
+      // giving up, because the probe has to survive a cold page load.
+      let tries = 0
+      function waitForBody() {
+        if (stopped || started) return
+        if (document.body) {
+          start()
+          return
+        }
+        tries += 1
+        if (tries <= 50) setTimeout(waitForBody, 100)
+      }
+      waitForBody()
+      return function () {
+        stopped = true
+        consoleLog.stop()
+      }
+    }
+
     /** Five descending bars: the sidebar row's mark for the tier control. */
     function PanelIcon(props) {
       const size = props && props.size ? props.size : 16
@@ -7858,6 +8171,14 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           bin: RecycleBinOverlay,
           dialog: SessionPurgeOverlay,
           state: trashUi,
+        },
+        // The in-page probe: the page executor is reachable without a real
+        // browser renderer, so the confinement rules can be unit-tested.
+        appTest: {
+          run: appTestRunCommand,
+          install: installAppTestDriver,
+          root: APP_TEST_ROOT,
+          panelId: APP_TEST_PANEL_ID,
         },
         // The shared settings snapshot: the panel writes it, the dock subscribes.
         settings: {
@@ -7930,6 +8251,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         ctx.effect(function () {
           return ctx.locale.register(NS, DICTIONARIES)
         }, 'compression-tiers: locale')
+        // The in-page rendering probe: one long-poll held open while the DSH
+        // page lives, so an agent tool can inspect the panel it renders here.
+        ctx.effect(function () {
+          return installAppTestDriver(ctx)
+        }, 'compression-tiers: app-test driver')
         const t = ctx.locale.bind(NS)
         function ToolboxPanel() {
           return h(Page, { t: t })
