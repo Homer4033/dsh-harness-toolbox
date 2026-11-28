@@ -13,7 +13,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { join } from 'node:path'
 
 export const CONTROL_SCOPES = ['web', 'desktop']
-export const DEFAULT_STOP_HOTKEY = 'Esc'
+export const DEFAULT_STOP_HOTKEY = 'Ctrl+Shift+E'
 export const MAX_AUDIT_ENTRIES = 500
 const MAX_AUDIT_FILE_LINES = MAX_AUDIT_ENTRIES * 2
 const STOP_FILE = 'stop'

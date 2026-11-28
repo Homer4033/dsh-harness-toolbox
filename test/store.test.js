@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { normalizeRepoName, normalizeSessionRepos, readSettings, settingsPaths, writeJson, writeSettings, writeText } from '../src/store.js'
@@ -283,6 +283,21 @@ test('local backup settings keep the schedule and reject a directory inside the 
     assert.equal(legacy.settings.level, 'max')
     assert.equal(legacy.settings.backup.enabled, true)
     assert.equal(legacy.settings.backup.keep, 7)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('the old Esc stop hotkey migrates to the combo and a custom key is kept', () => {
+  const home = tempHome()
+  try {
+    mkdirSync(join(home, 'compression-tiers'), { recursive: true })
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ computer: { stopHotkey: 'Esc', leaseMinutes: 10 } }))
+    assert.equal(readSettings(home).settings.computer.stopHotkey, 'Ctrl+Shift+E')
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ computer: { stopHotkey: 'ctrl+alt+q' } }))
+    assert.equal(readSettings(home).settings.computer.stopHotkey, 'Ctrl+Alt+Q')
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({}))
+    assert.equal(readSettings(home).settings.computer.stopHotkey, 'Ctrl+Shift+E')
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

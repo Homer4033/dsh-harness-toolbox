@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.7.0'
+    const PLUGIN_VERSION = '3.7.1'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -694,6 +694,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlWeb: '网页',
         controlDesktop: '电脑',
         controlStop: '停止',
+        controlHint: '按 {hotkey} 中止',
         controlResume: '恢复',
         controlRelease: '释放',
         backupTitle: '本地备份',
@@ -1029,6 +1030,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlWeb: 'the web',
         controlDesktop: 'the computer',
         controlStop: 'Stop',
+        controlHint: 'Press {hotkey} to stop',
         controlResume: 'Resume',
         controlRelease: 'Release',
         backupTitle: 'Local backups',
@@ -1344,16 +1346,29 @@ const CONTROL_API = '/compression-tiers/api/control'
 .ct-note:empty {
   display: none;
 }
-/* Floating human-takeover pill. It is portalled to <body>, so its geometry is
-   viewport-relative and it never participates in the dock row's layout. */
+/* Floating human-takeover layer. It is portalled to <body>, so its geometry is
+   viewport-relative and it never participates in the dock row's layout. The
+   layer spans the viewport so the full-frame edge can be drawn; only the pill
+   takes pointer events. */
 .ct-control-layer {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  inset: 0;
   z-index: 60;
   pointer-events: none;
 }
+.ct-control-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 2px solid var(--dsw-alias-state-business-primary);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 30%, transparent),
+    inset 0 0 28px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
+}
 .ct-control-pill {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -1367,6 +1382,13 @@ const CONTROL_API = '/compression-tiers/api/control'
   background-image: var(--ct-glass-sheen);
   box-shadow: var(--ct-glass-shadow), var(--ct-glass-inner);
   backdrop-filter: blur(14px);
+}
+.ct-control-hint {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
 }
 .ct-control-dot {
   flex: 0 0 auto;
@@ -4949,6 +4971,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           .then(function () { setBusy(false) })
       }
       const stopped = control.stopped === true
+      const live = control.active === true && !stopped
+      const hotkey = typeof control.stopHotkey === 'string' && control.stopHotkey ? control.stopHotkey : 'Ctrl+Shift+E'
       const scope = control.scope === 'desktop' ? t('controlDesktop') : t('controlWeb')
       const label = stopped ? t('controlStopped') : t('controlActive').replace('{scope}', scope)
       const layer = h('div', {
@@ -4957,9 +4981,15 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         'data-palette': appearance.palette,
         'data-motion': appearance.motion,
       },
+      live ? h('div', {
+        className: 'ct-control-edge',
+        'data-state': 'active',
+        'aria-hidden': 'true',
+      }) : null,
       h('div', { className: 'ct-control-pill', role: 'status', 'aria-live': 'polite' },
         h('span', { className: 'ct-control-dot', 'data-state': stopped ? 'stopped' : 'active', 'aria-hidden': 'true' }),
         h('span', { className: 'ct-control-label' }, label),
+        live ? h('span', { className: 'ct-control-hint' }, t('controlHint').replace('{hotkey}', hotkey)) : null,
         stopped
           ? actionButton('controlResume', t('controlResume'), {
             primary: true,

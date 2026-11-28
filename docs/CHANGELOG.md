@@ -2,6 +2,13 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.7.1 — 2026-11-29
+
+- **接管提示对齐 Trae**（用户：「加全屏边缘接管提示 + 中止快捷键文案，快捷键改组合快捷键 ctrl+shift+e」）：接管浮层 `.ct-control-layer` 改为铺满视口（`inset: 0`、`pointer-events: none`），接管中画一圈 `.ct-control-edge`（2px business accent 边框 + 内发光，停止后不画），胶囊里新增 `.ct-control-hint`「按 <热键> 中止」；热键取自 `control.stopHotkey`。胶囊改为绝对定位到右下，按钮与审计逻辑不动。
+- **默认停止热键从 `Esc` 改为 `Ctrl+Shift+E`**（`Esc` 会和大大小小的对话框抢键）：`DEFAULT_STOP_HOTKEY` 与工具文案同步；`src/store.js` 读库时把旧的 `Esc` 迁移到新默认，其它自定义键原样保留。hotkey worker 的解析器本来就支持修饰键组合，无需改动。
+- 测试 413 → **414**：`test/control.test.js` 更新默认回退并新增 `ctrl+shift+e → Ctrl+Shift+E`；`test/store.test.js` 新增旧 Esc 迁移 / 自定义键保留用例；`test/client.test.js` 断言接管中边缘与中止提示存在、停止后两者都不渲染。
+- 契约：[AGENTS.md](../AGENTS.md) 第 27 条、[FACTS.md](FACTS.md)、[UI.md](UI.md)（接管浮层一节）、[VERIFY.md](VERIFY.md)、README 中英。版本 3.7.1。
+
 ## 3.7.0 — 2026-11-29
 
 - **新增第十一个工具 `app_test`：应用内渲染自检**（用户：「Trae 那个也不会强鼠标，引入像 Trae 的 browserTab 那样驱动应用自己的 webContents」）。Trae 的 browserTab 驱动的是它自己的 BrowserView/webContents，所以不另开浏览器、不动鼠标；本插件把同一思路落到自己的面板上：插件浏览器半区本来就跑在 DSH 页面里，`GET /compression-tiers/api/app-test` 常驻一条长轮询取命令，在页面内执行后 `POST` 回传。宿主侧 `src/app-test.js` 的 `AppTestBridge` 一次只跑一条命令（15 秒超时、256,000 字符结果上限、断开即 504 文案），客户端断开按 0.8s→15s 退避重连，插件卸载时 `close()` 拒绝所有等待。

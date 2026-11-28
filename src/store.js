@@ -128,8 +128,12 @@ export function normalizeSettings(value, options = {}) {
   // so a hand-edited settings.json cannot arm a hotkey the helper cannot parse
   // or a lease longer than an hour.
   const computer = value && typeof value === 'object' && value.computer && typeof value.computer === 'object' ? value.computer : {}
+  // 3.7.1: the takeover stop key moved from a bare Esc (which collides with
+  // every dialog) to Ctrl+Shift+E. A stored old default is migrated; any other
+  // custom key is kept as the user typed it.
+  const storedHotkey = computer.stopHotkey
   next.computer = {
-    stopHotkey: normalizeHotkey(computer.stopHotkey, DEFAULT_STOP_HOTKEY),
+    stopHotkey: storedHotkey === 'Esc' ? DEFAULT_STOP_HOTKEY : normalizeHotkey(storedHotkey, DEFAULT_STOP_HOTKEY),
     leaseMinutes: normalizeLeaseMinutes(computer.leaseMinutes, 10),
     audit: computer.audit !== false,
   }

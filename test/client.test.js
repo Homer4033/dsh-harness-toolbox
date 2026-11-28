@@ -3067,22 +3067,26 @@ test('the control page renders status, the takeover buttons, settings and the au
   assert.match(source, /navComputer: 'Computer'/)
 })
 
-test('the floating takeover pill shows stop while active and resume after a stop', () => {
+test('the floating takeover pill shows a full-frame edge, the stop hotkey and the resume state', () => {
   const { module } = loadClient()
   const active = {
-    control: { active: true, scope: 'web', stopped: false, stopHotkey: 'Esc' },
+    control: { active: true, scope: 'web', stopped: false, stopHotkey: 'Ctrl+Shift+E' },
   }
   let plugin = module.factory((specifier) => (specifier === 'react-dom'
     ? { createPortal: (node) => node }
     : fakeReact([active, false])))
-  let nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
+  let nodes = collect(plugin.__test.control.overlay({ t: (key) => (key === 'controlHint' ? '按 {hotkey} 中止' : key) }))
   assert.ok(nodes.some((node) => hasClass(node, 'ct-control-pill')))
+  assert.ok(nodes.some((node) => hasClass(node, 'ct-control-edge')), 'the full-frame edge marks a live lease')
+  const hint = nodes.find((node) => hasClass(node, 'ct-control-hint'))
+  assert.ok(hint, 'the stop shortcut is visible')
+  assert.equal(deepText(hint), '按 Ctrl+Shift+E 中止')
   let buttons = nodes.filter((node) => node.props && node.props['data-action'])
   assert.deepEqual(buttons.map((node) => node.props['data-action']), ['controlStop', 'controlRelease'])
   assert.match(deepText(nodes.find((node) => hasClass(node, 'ct-control-label'))), /controlActive/)
 
   const stopped = {
-    control: { active: false, scope: 'desktop', stopped: true, stopHotkey: 'Esc' },
+    control: { active: false, scope: 'desktop', stopped: true, stopHotkey: 'Ctrl+Shift+E' },
   }
   plugin = module.factory((specifier) => (specifier === 'react-dom'
     ? { createPortal: (node) => node }
@@ -3090,7 +3094,11 @@ test('the floating takeover pill shows stop while active and resume after a stop
   nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
   buttons = nodes.filter((node) => node.props && node.props['data-action'])
   assert.deepEqual(buttons.map((node) => node.props['data-action']), ['controlResume', 'controlRelease'])
+  assert.equal(nodes.some((node) => hasClass(node, 'ct-control-edge')), false, 'a stopped lease draws no edge')
+  assert.equal(nodes.some((node) => hasClass(node, 'ct-control-hint')), false, 'no stop hint after the stop')
   assert.match(source, /\.ct-control-layer \{/)
+  assert.match(source, /\.ct-control-edge \{/)
+  assert.match(source, /\.ct-control-hint \{/)
   assert.match(source, /\.ct-audit-row \{/)
 })
 
