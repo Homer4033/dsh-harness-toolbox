@@ -16,7 +16,7 @@ import { MODEL_IDS, modelDownloadRunning, modelsStatus, startModelDownload } fro
 import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCommand } from './src/app-test.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
 import { decideProposals, dream, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
-import { DREAM_CHECK_MS, dreamDue, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
+import { DREAM_CHECK_MS, dreamDue, dreamForProject, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
 import { BACKUP_CHECK_MS, backupDue, backupStatus, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
 import { migrateTools, parseToolsPath, resolveToolsPath, toolsStatus } from './src/tools-path.js'
@@ -821,16 +821,16 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'memory_dream',
-    description: 'Screen project memory offline, proposal-first: a pass writes merge / retire / conflict proposals into <project>/memory/proposals.jsonl and changes no entry. Use action:"review" to read the open proposals with their claims, then action:"decide" with approve / reject to apply them: approving a merge tombstones the duplicates, a retirement tombstones the stale entry, a conflict keeps one side and tombstones the other. Use all: true to propose across every registered workspace. It never invents text and never merges on its own.',
+    description: 'Consolidate project memory: the profile\'s default model reads the active entries of <project>/memory/ and proposes merges / retirements / conflicts; the safe subset (no rule / decision / open promise, merge similarity above the floor) is applied immediately with decideProposals(by:"ai") and everything else stays open. Without a model, or when it fails, the deterministic rules propose and nothing is applied (the report says so). Use action:"review" to read what is still open, then action:"decide" with approve / reject. Use all: true to run across every registered workspace. It never invents text and never merges outside the guarded path.',
     parameters: {
       action: { type: 'string', description: 'propose (default) writes new proposals; review lists the open ones; decide applies approve / reject.' },
-      approve: { type: 'array', items: { type: 'string' }, description: 'decide: proposal ids to accept. This is the only path that writes a tombstone.' },
+      approve: { type: 'array', items: { type: 'string' }, description: 'decide: proposal ids to accept. The guarded AI auto-apply is the other tombstone path; both go through decideProposals.' },
       reject: { type: 'array', items: { type: 'string' }, description: 'decide: proposal ids to reject; no entry changes, and the same targets are not proposed again.' },
       keep: { type: 'string', description: 'decide: for conflict proposals, the entry id that wins; the proposal suggestion is used when omitted.' },
       reason: { type: 'string', description: 'decide: short reason stored with the decision.' },
       all: { type: 'boolean', description: 'propose across every registered workspace instead of this session\'s project.' },
       limit: { type: 'number', description: 'Maximum new proposals per project (1-100, default 40).' },
-      apply: { type: 'boolean', description: 'Deprecated and refused: dreaming is proposal-first; review then decide.' },
+      apply: { type: 'boolean', description: 'Deprecated and refused: application is guarded auto-apply inside a propose pass or a review/decide call, never a blanket switch.' },
     },
     output: toolOutput(),
     async execute(args, exec) {
@@ -838,7 +838,7 @@ export function apply(ctx) {
       if (args.apply === true) {
         return {
           ok: false,
-          text: 'apply is refused: dreaming is proposal-first now. It only writes proposals; call memory_dream with action:"review", then action:"decide" with the ids you approve.',
+          text: 'apply is refused: application happens only through the guarded auto-apply of a propose pass or through action:"decide" with explicit ids. Call action:"review" to see what is still open.',
         }
       }
       if (!['propose', 'review', 'decide'].includes(action)) {
@@ -846,13 +846,13 @@ export function apply(ctx) {
       }
       if (action === 'propose' && args.all === true) {
         try {
-          const report = await dreamProjects(listWorkspaces(homeDir()), { trigger: 'manual', limit: args.limit })
+          const report = await dreamProjects(listWorkspaces(homeDir()), { trigger: 'manual', limit: args.limit, ai: dreamAi() })
           return {
             ok: true,
             all: true,
             action,
             totals: report.totals,
-            roots: report.roots.map((root) => ({ id: root.id, ok: root.ok, proposed: root.proposed, open: root.open, error: root.error })),
+            roots: report.roots.map((root) => ({ id: root.id, ok: root.ok, proposed: root.proposed, applied: root.applied, open: root.open, ai: root.ai, fallback: root.fallback, error: root.error })),
             text: dreamReportText(report),
           }
         } catch (error) {
@@ -889,15 +889,21 @@ export function apply(ctx) {
             text: result.text,
           }
         }
-        const result = dream(root, { limit: args.limit })
+        const result = await dreamForProject(root, { limit: args.limit, ai: dreamAi() })
+        const index = result.index || reconcile(root).index
         return {
           ok: true,
           action,
+          ai: result.ai === true,
+          model: result.model || '',
+          fallback: result.fallback || '',
+          applied: result.autoApplied || 0,
+          pending: result.pending || 0,
           proposed: result.proposed,
           open: result.open,
           byKind: result.byKind,
-          created: result.created.map((record) => record.id),
-          index: { lines: result.index.lines, bytes: result.index.bytes, over: result.index.over },
+          created: (result.created || []).map((record) => record.id),
+          index: { lines: index.lines, bytes: index.bytes, over: index.over },
           text: result.text,
         }
       } catch (error) {
@@ -924,11 +930,69 @@ export function apply(ctx) {
     return true
   }
 
+  /**
+   * The profile's default model, resolved through the official service. A
+   * missing route only means the pass stays rule-only; it is never an error.
+   */
+  function defaultDreamRoute() {
+    const service = safeGet(ctx, 'agentDefaultModel')
+    if (!service || typeof service.currentSelection !== 'function') return null
+    try {
+      const selection = service.currentSelection()
+      if (selection && typeof selection.provider === 'string' && selection.provider && typeof selection.model === 'string' && selection.model) {
+        return { provider: selection.provider, model: selection.model }
+      }
+    } catch (error) {
+      trace('memory-dream:route-failed', error instanceof Error ? error.message : String(error))
+    }
+    return null
+  }
+
+  /** One model call through `ctx.llm`: text deltas only, bounded by a timeout. */
+  async function callDreamModel(request) {
+    const service = safeGet(ctx, 'llm')
+    if (!service || typeof service.stream !== 'function') throw new Error('the llm service is unavailable')
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), Math.max(1_000, Number(request.timeoutMs) || 60_000))
+    if (timer && typeof timer.unref === 'function') timer.unref()
+    try {
+      let text = ''
+      const stream = service.stream({
+        provider: request.provider,
+        model: request.model,
+        system: request.system,
+        messages: [{ role: 'user', content: [{ type: 'text', text: request.user }] }],
+        maxTokens: request.maxTokens,
+        temperature: 0.1,
+        purpose: 'memory-dream',
+        signal: controller.signal,
+      })
+      for await (const chunk of stream) {
+        if (!chunk || typeof chunk !== 'object') continue
+        if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
+        if (chunk.type === 'finish' && chunk.reason && chunk.reason.kind !== 'stop' && chunk.reason.kind !== 'max-tokens') {
+          const code = chunk.reason.failure && chunk.reason.failure.code ? chunk.reason.failure.code : chunk.reason.kind
+          throw new Error(`model call failed: ${code}`)
+        }
+      }
+      return text
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /** The optional AI half of a dream pass; `null` keeps the rule engine alone. */
+  function dreamAi() {
+    const route = defaultDreamRoute()
+    if (!route) return null
+    return { route, call: callDreamModel }
+  }
+
   // The pass pauses between projects, so a cancel POST is actually read while
   // the batch is still going. The project in flight always finishes.
   async function runDreamPass(projects, trigger) {
     try {
-      const report = await dreamProjects(projects, { trigger, shouldStop: () => dreamRuntime.cancel })
+      const report = await dreamProjects(projects, { trigger, shouldStop: () => dreamRuntime.cancel, ai: dreamAi() })
       const current = dreamSettingsNow()
       writeSettings(homeDir(), {
         settings: { memory: { dream: { ...current, lastRunAt: report.ranAt, lastReport: report } } },

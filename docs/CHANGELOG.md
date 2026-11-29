@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.9.0 — 2026-11-29
+
+- **提案转由 AI 生成并自动决定**（用户：「提案转由 AI 处理。」，并选定「生成 + 自动决定」与「全局默认模型」）。新增 [src/memory-ai.js](../src/memory-ai.js)：`aiDream()` 通过官方 `ctx.llm.stream` 调模型，provider / model 取自 `ctx.agentDefaultModel.currentSelection()`；提示里只给 `id / kind / 截断 claim / ageDays / confidence / accessCount` 与已存在的提案 key，模型只回 `{"proposals":[{"kind":"merge","ids":[...],"keep":"…","reason":"…"}]}`（退役用单 id，矛盾用 `suggestKeep`）。
+- **护栏**（写进 AGENTS 第 24 条）：模型只挑选对象，`claims` / `similarity` / `importance` / `ageDays` 全部本地重算，不在 active 集合里的 id 直接丢弃；`rule` / `decision` / 未决 `promise`、相似度 < 0.45 的合并、每项目每轮 20 条之后的提案**只写不改**；自动应用统一走 `decideProposals(..., { by: 'ai' })`（tombstone 的唯一入口）；模型不可用 / 超时 / 输出非法时整套回退规则引擎（只提案、不自动应用），报告记 `fallback`。
+- `src/memory.js` 新增 `writeProposals()`（与 `dream()` 同结构、同去重、同预算的写入器）与 `activeEntries()`，`PROPOSAL_DECIDERS` 增加 `'ai'`；`src/memory-dream.js` 的 `dreamProjects(projects, { ai })` 逐项目先试 AI、失败回退规则，报告新增 `ai` / `model` / `applied` / `pending` / `fallback` 与 totals `aiRoots` / `fallbackRoots` / `applied` / `pending`；`index.js` 用 `safeGet(ctx,'llm')` 与 `safeGet(ctx,'agentDefaultModel')` 接线，`memory_dream` 的单项目与 `all: true` 提案、夜间批次都走同一条管线。
+- **面板**：夜间做梦状态行的最近总量追加「自动应用 n / AI 工作区 n / 回退规则 n」，字典中英同步。
+- **测试 424 → 436**：新增 `test/memory-ai.test.js` 10 条（提示上限与 claim 截断、围栏与非法 JSON、未知 id / 非法 kind / 重复组丢弃、keep / suggestKeep 校正、payload 本地重算、护栏拒绝受保护与低相似度、空库不调模型、AI 自动应用与 `decidedBy: 'ai'`、受保护提案保持 open 且二跑去重、失败 / 非法输出回退规则）；`test/memory.test.js` 补 `writeProposals()` 去重与 `by:'ai'` 决策、`activeEntries()`；`test/memory-dream.test.js` 文案断言更新。
+- 契约与文档：[AGENTS.md](../AGENTS.md) 事实来源与第 24 条、[FACTS.md](FACTS.md)、[CONSTRAINTS.md](CONSTRAINTS.md#第-24-条)、[VERIFY.md](VERIFY.md)、[UI.md](UI.md)（夜间做梦区）、README 中英、`package.json` description。版本 3.9.0。**AI 生成的提案质量与真实模型调用需要在装好 3.9.0 后复验**（默认路由是否可用、回退是否触发）。
+
 ## 3.8.3 — 2026-11-29
 
 - **修「立即提案」一直显示「处理中…」**（用户：「点『立即提案』一直显示处理中…。提案是 AI 处理吗？」）：`runDreamNow()` 把 `memoryBusy`（「处理中…」）当成了 POST 成功后的提示文案，而 `action: 'run'` 的 202 只表示「已开始」——真正的批次在后台跑，轮询看到 `running` 变回 false 时没有任何代码去改这条消息，于是它永远停在「处理中…」。实机核对：19:58:29 那次手动批次其实已经跑完（4 个工作区全部 ok、proposed 0、protectedCandidates 1），只是界面没更新。

@@ -12,6 +12,7 @@ import {
   NEAR_DUPLICATE_CONTAINMENT,
   PROPOSALS_FILE,
   RETIRE_IMPORTANCE,
+  activeEntries,
   contradicting,
   decideProposals,
   dream,
@@ -37,6 +38,7 @@ import {
   touchStats,
   validateEntryInput,
   writeMemory,
+  writeProposals,
 } from '../src/memory.js'
 
 function tempProject() {
@@ -274,6 +276,50 @@ test('approving a merge proposal tombstones the duplicates and rebuilds the inde
     assert.equal(readProposals(project).open.length, 0)
     assert.ok(result.index.lines > 0, 'the injected index is rebuilt after an approval')
     assert.match(result.text, /已退役/)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('model-authored proposals share the queue, de-duplicate and can be decided as ai', () => {
+  const project = tempProject()
+  try {
+    const a = writeMemory(project, { kind: 'fact', claim: '发布 npm 包必须用 npm stage publish' }, { now: NOW })
+    const b = writeMemory(project, { kind: 'fact', claim: '发布 npm 包必须用 npm stage publish，并让用户批准', force: true }, { now: NOW })
+    const payload = {
+      keep: a.entry.id,
+      ids: [a.entry.id, b.entry.id],
+      drop: [b.entry.id],
+      claims: [
+        { id: a.entry.id, kind: 'fact', claim: a.entry.claim },
+        { id: b.entry.id, kind: 'fact', claim: b.entry.claim },
+      ],
+      similarity: { score: 0.9 },
+    }
+    const written = writeProposals(project, [{ kind: 'merge', ids: [a.entry.id, b.entry.id], payload }], { now: NOW, by: 'ai' })
+    assert.equal(written.created.length, 1)
+    assert.equal(written.created[0].by, 'ai')
+    assert.equal(readProposals(project).open.length, 1)
+    const again = writeProposals(project, [{ kind: 'merge', ids: [a.entry.id, b.entry.id], payload }], { now: NOW, by: 'ai' })
+    assert.equal(again.created.length, 0, 'the same targets are not proposed twice')
+    assert.equal(again.skipped, 1)
+    const decided = decideProposals(project, { approve: [written.created[0].id] }, { now: NOW, by: 'ai' })
+    assert.deepEqual(decided.accepted, [written.created[0].id])
+    assert.equal(readMemory(project).active.length, 1)
+    assert.equal(readProposals(project).accepted[0].decidedBy, 'ai')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('activeEntries lists the active store and leaves quarantined sources out', () => {
+  const project = tempProject()
+  try {
+    writeMemory(project, { kind: 'fact', claim: '普通事实' }, { now: NOW })
+    writeMemory(project, { kind: 'fact', claim: '外部抓来的话', source: 'external' }, { now: NOW })
+    const active = activeEntries(project)
+    assert.equal(active.length, 1)
+    assert.equal(active[0].claim, '普通事实')
   } finally {
     rmSync(project, { recursive: true, force: true })
   }

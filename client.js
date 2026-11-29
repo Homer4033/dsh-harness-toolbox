@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.8.3'
+    const PLUGIN_VERSION = '3.9.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -551,6 +551,9 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryDreamRoots: '工作区',
         memoryDreamProposed: '新增提案',
         memoryDreamOpen: '待处理',
+        memoryDreamApplied: '自动应用',
+        memoryDreamAi: 'AI 工作区',
+        memoryDreamFallback: '回退规则',
         memoryDreamCompute: '下次自动运行',
         workspaceRulesLabel: '补充规则（置于 AGENTS.md 开头）',
         workspaceRulesPlaceholder: '例如：本工作区只改 src/；提交前跑测试。',
@@ -891,6 +894,9 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryDreamRoots: 'roots',
         memoryDreamProposed: 'proposed',
         memoryDreamOpen: 'open',
+        memoryDreamApplied: 'auto-applied',
+        memoryDreamAi: 'AI workspaces',
+        memoryDreamFallback: 'rule fallback',
         memoryDreamCompute: 'next automatic run',
         workspaceRulesLabel: 'Supplemental rules (placed at the top of AGENTS.md)',
         workspaceRulesPlaceholder: 'For example: this workspace only touches src/; run the tests before committing.',
@@ -7632,6 +7638,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         ? t('memoryDreamRoots') + t('sep') + (dreamInfo.lastReport.totals.roots || 0)
           + ' · ' + t('memoryDreamProposed') + ' ' + (dreamInfo.lastReport.totals.proposed || 0)
           + ' · ' + t('memoryDreamOpen') + ' ' + (dreamInfo.lastReport.totals.open || 0)
+          + (dreamInfo.lastReport.totals.applied ? ' · ' + t('memoryDreamApplied') + ' ' + dreamInfo.lastReport.totals.applied : '')
+          + (dreamInfo.lastReport.totals.aiRoots ? ' · ' + t('memoryDreamAi') + ' ' + dreamInfo.lastReport.totals.aiRoots : '')
+          + (dreamInfo.lastReport.totals.fallbackRoots ? ' · ' + t('memoryDreamFallback') + ' ' + dreamInfo.lastReport.totals.fallbackRoots : '')
         : ''
       const dreamSection = h('div', { className: 'ct-section', 'data-dream': true, key: 'dream' },
         h('h4', { className: 'ct-list-head' }, t('memoryDreamTitle')),

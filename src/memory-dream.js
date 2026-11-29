@@ -1,31 +1,30 @@
 /**
  * Nightly memory maintenance across every registered workspace.
  *
- * Consolidation itself lives in `memory.js` and is proposal-first: one pass
- * writes merge / retire / conflict proposals into each project's own
- * `memory/proposals.jsonl` and changes no entry. This module adds the three
- * things a scheduled pass needs and a single project does not: a due-time
- * calculation, a batch runner that keeps going when one project is broken, and
- * a bounded report that can be persisted into `settings.json` and painted in
- * the panel without growing forever.
+ * Consolidation itself lives in `memory.js` and `memory-ai.js`: one pass writes
+ * merge / retire / conflict proposals into each project's own
+ * `memory/proposals.jsonl`. Since 3.9.0 the profile's default model authors the
+ * proposals and a guarded subset is applied immediately; without a model (or
+ * when it fails) the deterministic rule engine proposes and nothing is applied.
+ * This module adds the three things a scheduled pass needs and a single project
+ * does not: a due-time calculation, a batch runner that keeps going when one
+ * project is broken, and a bounded report that can be persisted into
+ * `settings.json` and painted in the panel without growing forever.
  *
- * There is deliberately no `autoApply`: an agent decides proposals through the
- * `memory_dream` tool and a human through the panel's proposal list. The batch
- * only ever proposes.
- *
- * The batch is asynchronous even though every step of it is synchronous work:
- * one pass can touch fifty projects, and a single blocking loop would starve the
+ * The batch is asynchronous even though the rule pass is synchronous work: one
+ * pass can touch fifty projects, and a single blocking loop would starve the
  * host's event loop for its whole duration — a "cancel the rest" request could
  * not even be read until the pass it wanted to stop had already finished. The
  * pass therefore yields to the event loop between projects, never inside one,
  * so the project being consolidated is still finished before the next
  * `shouldStop` check.
  *
- * No model is called and nothing is written outside the projects' own
- * `memory/` directories; the report is the only new state.
+ * Nothing is written outside the projects' own `memory/` directories; the report
+ * is the only new state.
  */
 
 import { dream, memoryRoot, reconcile } from './memory.js'
+import { aiDream } from './memory-ai.js'
 
 export const DREAM_DEFAULT_INTERVAL_HOURS = 24
 export const DREAM_MIN_INTERVAL_HOURS = 1
@@ -80,6 +79,12 @@ export function compactReport(report) {
       retire: Number(root.retire) || 0,
       conflict: Number(root.conflict) || 0,
       protectedCandidates: Number(root.protectedCandidates) || 0,
+      // 3.9.0: model-authored proposals and the guarded auto-apply.
+      ai: root.ai === true,
+      model: typeof root.model === 'string' ? root.model.slice(0, 120) : '',
+      applied: Number(root.applied) || 0,
+      pending: Number(root.pending) || 0,
+      fallback: typeof root.fallback === 'string' ? root.fallback.slice(0, 300) : '',
       // Legacy fields of a report written before 3.6.0; kept so an old stored
       // report still renders instead of turning into undefined.
       merged: Number(root.merged) || 0,
@@ -143,6 +148,11 @@ function entryOf(project, outcome, error) {
     retire: 0,
     conflict: 0,
     protectedCandidates: 0,
+    ai: false,
+    model: '',
+    applied: 0,
+    pending: 0,
+    fallback: '',
     indexLines: 0,
     over: false,
     foreign: false,
@@ -152,6 +162,9 @@ function entryOf(project, outcome, error) {
     error: error ? String(error instanceof Error ? error.message : error).slice(0, 300) : '',
   }
   if (!outcome) return base
+  // The AI pass does not compute an index report; the reconcile that follows it
+  // already carries one, so `report.index` is the fallback.
+  const index = outcome.index || (outcome.report && outcome.report.index) || null
   return {
     ...base,
     proposed: outcome.proposed || 0,
@@ -160,9 +173,14 @@ function entryOf(project, outcome, error) {
     retire: outcome.retire || 0,
     conflict: outcome.conflicts || 0,
     protectedCandidates: outcome.protectedCandidates || 0,
-    indexLines: outcome.index && Number.isFinite(outcome.index.lines) ? outcome.index.lines : 0,
-    over: Boolean(outcome.index && outcome.index.over),
-    foreign: Boolean(outcome.index && outcome.index.foreign),
+    ai: outcome.ai === true,
+    model: typeof outcome.model === 'string' ? outcome.model : '',
+    applied: Number(outcome.autoApplied) || 0,
+    pending: Number(outcome.pending) || 0,
+    fallback: typeof outcome.fallback === 'string' ? outcome.fallback : '',
+    indexLines: index && Number.isFinite(index.lines) ? index.lines : 0,
+    over: Boolean(index && index.over),
+    foreign: Boolean(index && index.foreign),
     missing: outcome.report && outcome.report.drift ? outcome.report.drift.missingEvidence.length : 0,
     expiredEntries: outcome.report && outcome.report.drift ? outcome.report.drift.expired.length : 0,
     overduePromises: outcome.report && outcome.report.promises ? outcome.report.promises.overdue.length : 0,
@@ -175,11 +193,39 @@ export function yieldToHost() {
 }
 
 /**
+ * One project: the model authors and applies proposals when a route and a
+ * caller are available; otherwise — or when the model fails — the deterministic
+ * rules propose and nothing is applied. The fallback reason rides in the report
+ * so the panel can say why a pass was rule-only.
+ */
+export async function dreamForProject(root, options = {}) {
+  const now = options.now instanceof Date ? options.now : new Date()
+  const ai = options.ai && typeof options.ai === 'object' ? options.ai : null
+  if (!ai || !ai.route || typeof ai.call !== 'function') {
+    return dream(root, { now, limit: options.limit })
+  }
+  try {
+    const outcome = await aiDream(root, { now, limit: options.limit, route: ai.route, call: ai.call })
+    return { ...outcome, ai: true, fallback: '' }
+  } catch (error) {
+    const fallback = dream(root, { now, limit: options.limit })
+    return {
+      ...fallback,
+      ai: false,
+      model: '',
+      autoApplied: 0,
+      pending: fallback.open || 0,
+      fallback: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+/**
  * One proposal pass over many projects. A missing directory or a corrupt store
  * fails that project alone; the rest still run. `shouldStop` is checked between
  * projects so a manual cancel stops the remaining work without interrupting the
- * project currently being scanned. No entry is ever changed here: the pass only
- * appends proposals.
+ * project currently being scanned. The model, when configured, runs per project;
+ * without it the rule engine only proposes and changes no entry.
  *
  * Resolves to the bounded report. `options.pause` replaces the default
  * `yieldToHost` between projects (tests use it to land a cancel inside the gap).
@@ -200,7 +246,7 @@ export async function dreamProjects(projects, options = {}) {
     const project = queue[index]
     try {
       memoryRoot(project.path)
-      const outcome = dream(project.path, { now, limit: options.limit })
+      const outcome = await dreamForProject(project.path, { now, limit: options.limit, ai: options.ai })
       const report = reconcile(project.path, { now })
       entries.push(entryOf(project, { ...outcome, report }))
     } catch (error) {
@@ -220,9 +266,13 @@ export async function dreamProjects(projects, options = {}) {
     acc.retire += entry.retire
     acc.conflict += entry.conflict
     acc.protectedCandidates += entry.protectedCandidates
+    acc.applied += entry.applied
+    acc.pending += entry.pending
     acc.missing += entry.missing
     acc.expiredEntries += entry.expiredEntries
     acc.overduePromises += entry.overduePromises
+    if (entry.ai) acc.aiRoots += 1
+    if (entry.fallback) acc.fallbackRoots += 1
     if (entry.over) acc.overIndex += 1
     if (entry.foreign) acc.foreignIndex += 1
     return acc
@@ -236,6 +286,10 @@ export async function dreamProjects(projects, options = {}) {
     retire: 0,
     conflict: 0,
     protectedCandidates: 0,
+    applied: 0,
+    pending: 0,
+    aiRoots: 0,
+    fallbackRoots: 0,
     missing: 0,
     expiredEntries: 0,
     overduePromises: 0,
@@ -257,8 +311,9 @@ export function dreamReportText(report) {
   const lines = []
   lines.push(`夜间做梦 · ${report.ranAt || ''}（${report.trigger || 'manual'}）`)
   lines.push(`工作区 ${totals.roots || 0} · 成功 ${totals.ok || 0} / 失败 ${totals.failed || 0}`)
-  lines.push(`新增提案 ${totals.proposed || 0} 条（合并 ${totals.merge || 0} / 退役 ${totals.retire || 0} / 矛盾 ${totals.conflict || 0}）· 待处理 ${totals.open || 0}${totals.protectedCandidates ? ` · 受保护 ${totals.protectedCandidates}` : ''}`)
-  lines.push(`提案不写入条目：批准后才落 tombstone（memory_dream action:'decide' 或面板提案区）`)
+  lines.push(`新增提案 ${totals.proposed || 0} 条（合并 ${totals.merge || 0} / 退役 ${totals.retire || 0} / 矛盾 ${totals.conflict || 0}）· 自动应用 ${totals.applied || 0} 条 · 待处理 ${totals.open || 0}${totals.protectedCandidates ? ` · 受保护 ${totals.protectedCandidates}` : ''}`)
+  lines.push(`AI 提案 ${totals.aiRoots || 0} 个工作区${totals.fallbackRoots ? ` · 回退规则 ${totals.fallbackRoots}` : ''}`)
+  lines.push(`自动应用经 decideProposals(by:'ai') 落 tombstone；rule / decision / 未决承诺与相似度不足的提案仍留给人处理`)
   lines.push(`索引超限 ${totals.overIndex || 0} · 外部写入 ${totals.foreignIndex || 0} · 证据漂移 ${totals.missing || 0} · 过期条目 ${totals.expiredEntries || 0} · 逾期承诺 ${totals.overduePromises || 0}`)
   for (const root of report.roots || []) {
     const name = root.title || root.id || root.path
@@ -267,7 +322,10 @@ export function dreamReportText(report) {
       continue
     }
     const flags = []
+    if (root.ai && root.model) flags.push(`AI ${root.model}`)
+    if (root.fallback) flags.push(`回退规则（${root.fallback}）`)
     if (root.proposed) flags.push(`提案 ${root.proposed}（合并 ${root.merge || 0} / 退役 ${root.retire || 0} / 矛盾 ${root.conflict || 0}）`)
+    if (root.applied) flags.push(`自动应用 ${root.applied}`)
     if (root.missing) flags.push(`漂移 ${root.missing}`)
     if (root.over) flags.push('索引超限')
     if (root.foreign) flags.push('外部写入')

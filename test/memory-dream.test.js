@@ -87,7 +87,7 @@ test('a batch proposes for every healthy project and isolates the broken one', a
     const text = dreamReportText(report)
     assert.match(text, /工作区 2 · 成功 1 \/ 失败 1/)
     assert.match(text, /新增提案 2 条（合并 1 \/ 退役 1 \/ 矛盾 0）/)
-    assert.match(text, /批准后才落 tombstone/)
+    assert.match(text, /自动应用经 decideProposals/)
     assert.match(text, /失败 Missing/)
     // The batch only proposed: nothing in the project was tombstoned.
     assert.equal(readMemory(good).active.length, 3)

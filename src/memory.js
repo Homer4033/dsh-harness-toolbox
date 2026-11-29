@@ -45,7 +45,7 @@ export const PROMISE_STATUS = ['open', 'done', 'dropped']
 /** Consolidation is proposal-first: these are the only things dreaming produces. */
 export const PROPOSAL_KINDS = ['merge', 'retire', 'conflict']
 export const PROPOSAL_STATUS = ['open', 'accepted', 'rejected']
-export const PROPOSAL_DECIDERS = ['dream', 'agent', 'human']
+export const PROPOSAL_DECIDERS = ['dream', 'agent', 'human', 'ai']
 /** The proposals file is append-only; this caps how many distinct ones we keep. */
 export const MAX_PROPOSALS = 2_000
 /** New proposals per project per pass, so one bad store cannot flood the queue. */
@@ -966,6 +966,15 @@ function proposalKey(kind, ids) {
 }
 
 /**
+ * Every active (non-quarantined) entry, external sources excluded. The AI pass
+ * needs the whole set, not just the six rows the panel shows.
+ */
+export function activeEntries(root) {
+  const projectRoot = memoryRoot(root)
+  return readMemory(projectRoot).active.filter((entry) => entry.trust !== 'untrusted')
+}
+
+/**
  * The proposal queue: append-only proposals plus append-only decisions. A
  * proposal is `open` until a status record says otherwise; the last status
  * wins, exactly like a tombstone over an entry.
@@ -1010,6 +1019,59 @@ export function readProposals(root) {
 
 function claimRow(entry) {
   return { id: entry.id, kind: entry.kind, claim: entry.claim }
+}
+
+/**
+ * Append model-authored proposals. The record shape is identical to `dream()`'s,
+ * so the queue, the review rows and `decideProposals()` need no special case;
+ * only the origin (`by`) and the candidate source differ. Targets are validated
+ * and de-duplicated here, so a candidate is a payload plus its ids and nothing
+ * from the caller is trusted beyond that.
+ */
+export function writeProposals(root, candidates, options = {}) {
+  const projectRoot = memoryRoot(root)
+  const now = options.now instanceof Date ? options.now : new Date()
+  const at = now.toISOString()
+  const by = PROPOSAL_DECIDERS.includes(options.by) ? options.by : 'ai'
+  const list = Array.isArray(candidates) ? candidates : []
+  const requested = Number(options.limit)
+  const limit = Number.isFinite(requested) ? Math.min(Math.max(Math.round(requested), 1), 100) : MAX_PROPOSALS_PER_PASS
+  const queue = readProposals(projectRoot)
+  const known = new Set(queue.proposals.map((proposal) => proposal.key).filter(Boolean))
+  const taken = new Set(queue.proposals.map((proposal) => proposal.id))
+  const budget = Math.max(0, Math.min(limit, MAX_PROPOSALS - queue.proposals.length))
+  const created = []
+  let skipped = 0
+  for (const candidate of list) {
+    if (!candidate || typeof candidate !== 'object') continue
+    const kind = PROPOSAL_KINDS.includes(candidate.kind) ? candidate.kind : ''
+    const ids = asStringList(candidate.ids)
+    const payload = candidate.payload && typeof candidate.payload === 'object' ? candidate.payload : null
+    if (!kind || !payload || ids.length === 0) {
+      skipped += 1
+      continue
+    }
+    const key = proposalKey(kind, ids)
+    if (known.has(key) || created.length >= budget) {
+      skipped += 1
+      continue
+    }
+    known.add(key)
+    const record = {
+      type: 'proposal',
+      v: 1,
+      id: entryId(kind, taken),
+      kind,
+      key,
+      at,
+      by,
+      payload,
+    }
+    taken.add(record.id)
+    appendRecord(projectRoot, PROPOSALS_FILE, record)
+    created.push(record)
+  }
+  return { created, skipped }
 }
 
 function proposalTextOf(proposal) {
