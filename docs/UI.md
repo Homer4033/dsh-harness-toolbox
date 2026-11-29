@@ -259,12 +259,12 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 
 ## 电脑控制页与接管浮层
 
-- 导航第六项 `computer`（中「电脑」/ 英 `Computer`），页内一张 `.ct-panel`：标题行（标题 + 当前状态）→ worker / web / control 三条状态 → 动作行 → 设置 `.ct-section`（停止键、租约分钟、保存）→ 审计 `.ct-audit`。
-- 五个动作按钮常显：`computerStop`（主操作，没有活跃控制时置灰）、`computerResume`（没有 stopped 时置灰）、`computerRelease`（**只在租约活跃时可用**；停止后租约已经没了，置灰）、`computerProbe`、`computerSave`；禁用一律用 `title` 说明原因，可用时 `title` 说明这一动作的含义——「停止＝立即停止并记为人工停止」「恢复＝清除人工停止」「释放＝只让出租约、不记为人工停止」。按钮只经 `actionButton()` / `actionRow()`。
+- 导航第六项 `computer`（中「电脑」/ 英 `Computer`），页内一张 `.ct-panel`：标题行（标题 + 当前状态）→ worker / web / control 三条状态 → 错误注记（有错才出现）→ 设置 `.ct-section`（停止键、租约分钟、保存）→ 审计 `.ct-audit`。
+- **这一页只有一个按钮：`computerSave`（保存设置）**。停止 / 恢复 / 释放 / 重新检测四个动作按钮已在 3.11.0 撤掉——它们在设置页里平时大半是灰的，用户不会为一次急停跑进来（用户：「不需要备用，单入口减少用户信息决策，三个按钮全撤」）。接管只有两个界面入口：**停止热键**与右下角**浮层**（有租约给「停止 / 释放」，被停止后只给「恢复」）；help 出错时页面上以 `.ct-note--error`（`--dsw-alias-state-warn-primary`，`overflow-wrap: anywhere`）直接列出 `hotkeyError` / `overlayError` 文本，不再藏进按钮。`POST /compression-tiers/api/control` 的 `probe` 动作保留给宿主侧与 `computer_use`，没有界面入口。
 - 审计行 `.ct-audit-row` 为 `132px 84px minmax(0,1fr) 18px` 四列（时间 / 动作 / 目标 / 结果），顶部发丝线；窄于 560px 收成 `104px 72px minmax(0,1fr) 18px`。目标用 `title` 放完整文本，行内省略。
 - 接管浮层 `.ct-control-layer` **portal 到 `<body>`**、`position: fixed; inset: 0; z-index: 60; pointer-events: none`（整层只做提示，不抢事件），所以它不占 dock 行、不参与 `.ct-repo-dock` 的布局；只有租约活跃或已停止时渲染。胶囊 `.ct-control-pill` 绝对定位到右下（`right/bottom: 18px`）、自己 `pointer-events: auto`、`border-radius: 999px`、玻璃表面与阴影；状态点 `.ct-control-dot` 活跃用 business accent、停止用 warn；文字 `.ct-control-label` 单行省略；活跃时还有 `.ct-control-hint` 显示「按 <热键> 中止」，热键取自 `control.stopHotkey`（默认 **Ctrl+Shift+E**）。active 显示 `controlStop` + `controlRelease`，stopped 只显示 `controlResume`（停止后租约已释放，再给「释放」只会让人以为还要点一次）。三个按钮都带 `title` 说明语义。
 - 页面内那圈 `.ct-control-edge`（`position: absolute; inset: 0; border: 2px solid` business accent + 内发光、`pointer-events: none`、停止后不画）**只在两种情况下出现**：`web_test` 租约，或者宿主根本画不出原生光晕（`computer.supported !== true` / `overlay.error` 非空）。它不再等「光晕是否 running」——那样在 helper 启动的 1–3 秒里会先闪一圈只框住 DSH 窗口的旧边缘。desktop 租约正常时由 `src/native/windows-overlay.ps1` 的原生光晕负责——覆盖整个虚拟屏幕的 topmost 透明窗口，按每块屏画三圈渐变边（青 → 紫 → 粉 → 琥珀，中带缓慢旋转 + 呼吸），主屏底部胶囊写「AI 接管中 · 按 <热键> 中止」，鼠标穿透、不抢焦点、不进 Alt+Tab；这不是网页元素，`app_test` 的选择器看不到也点不到它。
-- 浮层与面板都只读写 `GET/POST /compression-tiers/api/control`；不得在客户端伪造租约、不得提供 agent 可调的 resume。
+- 浮层与面板都只读写 `GET/POST /compression-tiers/api/control`；不得在客户端伪造租约、不得提供 agent 可调的 resume。**租约消失不一定要人操作（3.11.0）**：agent 自停与空闲 120 秒自动收尾都只是 `release`，浮层随即消失、面板回到「没有活跃控制」的置灰态；只有 `stopped` 才是需要人点「恢复」的那种状态。
 - 页面与浮层**不在本次视觉复验范围内**（没有在装好的 DSH 窗口里打开），按「渲染未验证」记录。
 
 ## 本地备份页
@@ -407,7 +407,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] `container-type` 在 `.ct-page` 上；面板 ≤720px 时导航栏是换行的横向条，没有被裁掉的页面。
 - [ ] 卡片仍是 20px 圆角、同一套玻璃配方；导航栏比卡片低一层。
 - [ ] 导航栏 `sticky` 的 `top` 是 0，导航栏顶部与第一张卡片同一水平线；`.ct-page` 有 `scrollbar-gutter: stable`，切分页时外壳不会横向挪动。
-- [ ] 电脑控制页：第六个分页在导航里，五个动作按钮常显、禁用有 `title`，审计行四列且目标可读；浮层固定在右下角、active/stopped 两种按钮，不占 dock 行。
+- [ ] 电脑控制页：第六个分页在导航里，**只有一个动作按钮**（`computerSave`），状态三条 + 错误注记，审计行四列且目标可读；浮层固定在右下角、active/stopped 两种按钮，不占 dock 行。
 - [ ] 备份页：第七个分页在导航里，页面只有值 / 路径 / 结果，没有教学段；五个动作按钮常显（保存干净时置灰、运行中禁用「立即备份」「打开」与「导出可导入包」并写原因、平台不支持打开目录时禁用「打开」），快照列表为空时写「还没有快照」。
 - [ ] 所有动作按钮常显，禁用时有 `title`。
 - [ ] 没有原生 `<select>`；弹层是 layer-3 + portal + `data-side`，表面不是 layer-2。

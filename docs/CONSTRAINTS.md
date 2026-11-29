@@ -157,16 +157,22 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 
 ### 第 27 条
 
-**人类接管（3.0.0，3.8.0 补齐热键与屏幕级提示）**：`control` 只允许一个租约；stop 同时清租约、写 stop 文件、停 hotkey、停光晕、杀 worker/关 web 浏览器；停后工具必须返回 `stopped` 且不得重试；`resume` 只能由面板 POST，agent 无 resume 动作；审计每个动作一行，最多 500 条；浮层停止条常显于活跃/停止状态，按钮走 `actionButton()`；默认停止热键是 **Ctrl+Shift+E**（3.7.1 起，旧配置里的 `Esc` 读时迁移）。
+**人类接管（3.0.0，3.8.0 补齐热键与屏幕级提示，3.11.0 把 agent 自停与人工停止分开）**：`control` 只允许一个租约；**人工停止只来自热键与浮层**——它们同时清租约、写 stop 文件、停 hotkey、停光晕、杀 worker/关 web 浏览器，停后工具必须返回 `stopped` 且不得重试；**agent 自己调的 `computer_use stop` 只是「释放租约 + 拆除 helper」**：不写人工停止、不清已经生效的人工停止，返回 `released: true` 与 `stopped: false`，所以人不需要再点一次「恢复」；`resume` 只能由人从浮层 POST，agent 无 resume 动作；审计每个动作一行，最多 500 条；浮层停止条常显于活跃/停止状态，按钮走 `actionButton()`；默认停止热键是 **Ctrl+Shift+E**（3.7.1 起，旧配置里的 `Esc` 读时迁移）。
 
 **3.8.0：热键与光晕是两个独立于 UIA worker 的 helper 进程。** 3.7.2 实测 `Ctrl+Shift+E` 其实按到了——热键进程 `Stop-Process -Force` 杀掉 worker，退出码正是 `4294967295`（`-1`）——但页面里的 `.ct-control-edge` 是网页浮层、只能框住 DSH 渲染区，`control.status()` 又不读 stop 文件，于是面板一直显示「接管中」，看起来像没中止。现在：
 
 - **热键**：`startHotkey()` 不再要求 worker 存活（`-KillPid 0` 表示没有要杀的 pid）；`windows-hotkey.ps1` 的 `-Mode auto` 先试 `RegisterHotKey`，失败（组合键被别的软件占用）自动退到 `SetWindowsHookEx(WH_KEYBOARD_LL)`，钩子回调在 C# 里直接写 stop 文件、杀 worker、`PostThreadMessage` 唤醒消息循环退出；`ready` 行回报 `mode: register|hook`，`computer_use status` 的 `hotkey: { running, pid, mode, error }` 照实回报。两条路径都用 `keybd_event` 注入真实按键验证过会写出 `{"at":…,"reason":"hotkey Ctrl+Shift+E"}`。
 - **光晕**：`ensureTakeover()` 在每次 mutating 动作写心跳 `<stateDir>/takeover.json`（`until` = 租约到期、`at`、`hotkey`），再确保 `windows-overlay.ps1` 存活。窗口覆盖整个虚拟屏幕（`SetProcessDpiAwarenessContext` 优先，逐级退回），按 `Screen.AllScreens` 每块屏画三圈渐变边（青→紫→粉→琥珀，中带旋转 + 呼吸），主屏底部写「AI 接管中 · 按 <热键> 中止」；`WS_EX_TRANSPARENT|NOACTIVATE|TOOLWINDOW` + `ShowActivated=False` 保证鼠标穿透、不抢焦点、不上 Alt+Tab。它自己盯 stop 文件、心跳 `until`、父进程 pid（以及可选 TTL），任一成立即关闭——三种关闭路径都已实机验证，不留孤儿窗口。WPF 不可用时只报 `error` 并降级。
-- **停止语义**：worker 退出、请求超时、`killWorker` 三条路径都用 `tagStop()` 打 `code: 'stopped'`，`run()` 返回 `{ ok: false, stopped: true, control }` 并停掉光晕/热键，不再报成崩溃；`control.status()` 消费 stop 文件，面板轮询就能翻成「AI 控制已停止」并给出恢复按钮。
+- **停止语义**：worker 退出、请求超时、`killWorker` 三条路径都用 `tagStop()` 打 `code: 'stopped'`，`run()` 返回 `{ ok: false, stopped: true, control }` 并停掉光晕/热键，不再报成崩溃；`control.status()` 消费 stop 文件，浮层轮询就能翻成「AI 控制已停止」并给出恢复按钮。
 - **页面浮层边界（3.8.2 修正）**：`.ct-control-edge` 只给 `web_test` 租约，或宿主根本画不出原生光晕（`computer.supported !== true` / `overlay.error` 非空）时兜底；**不得按 `overlay.running` 判断**——租约在 `ensureWorker` 之前建立、光晕要等 helper 启动，按 running 判断会让页面先闪 1–3 秒只框住 DSH 窗口的旧边缘（用户：「为啥启动彩虹边缘前还有之前 DSH 窗口的边缘显示」）。
 
 **3.8.2：三个动作的区别写进界面。** `stop()` 停一切并记为人工停止（下一动作被拒）、`resume()` 只清「人工停止」记录、`release()` 只让出当前租约且不记停止——因此「释放」只在有活跃租约时可用（停止后租约已经没了，置灰），三个按钮都带说明语义的 `title`；右下角浮层在停止状态只给「恢复」，不再并列一个点了也不会改变状态的「释放」。
+
+**3.11.0：agent 自停不再记成人工停止，收尾跟着工作走。** 3.8.2 之前 `computer_use` 的 `stop` 动作与面板 / 热键共用同一个 `stop()`，于是 **AI 自己收尾**也会留下一条人工停止记录：面板写「AI 控制已停止」，人却被要求点「恢复」才能让我继续（用户就是被这个卡住的：「『AI 控制已停止』之后我为什么还要人工停止？」——那一次停止其实是 agent 自己调的）。现在 agent 的 `stop` 走 `release('computer_use stop')` + 拆掉 worker / 热键 / 光晕，返回 `released: true` 与 `stopped: false`，租约没了、人工停止记录也没写，下次动作自己重新取租约；**如果调用时人工停止已经生效**（人或热键刚按过），它只拆 helper，原样保留 `stopped: true`，绝不会代替人清除。人工停止的粘性、`resume` 只能由人从浮层 POST、agent 无 resume 动作——这三条都不变，仍然是「急停开关握在人手里」的落点。
+
+**同一版的第三个改动：接管按钮只留一个入口。** 面板电脑页原来并排放着「停止 / 接管」「恢复」「释放」「重新检测」四个按钮，而它们在设置页里、平时大半是灰的，用户根本不会为一次急停跑进去（用户：「不需要备用，单入口减少用户信息决策，三个按钮全撤」）。现在面板只显示状态（worker / Web 测试 / 控制权）、错误文本、停止键与租约设置、最近操作；停止走热键、恢复与释放走右下角浮层（只在有租约或已停止时出现）。「重新检测」也一并撤掉——那是给 agent 诊断用的（`computer_use probe` 仍保留），人要的只是**出错时能看到错误**：`hotkeyError` / `overlayError` 直接以 `.ct-note--error` 渲染在页面上；`POST /compression-tiers/api/control` 的 `probe` 动作保留给宿主侧与工具，但不再有界面入口。
+
+**同一版的第四个改动：收尾不再等租约到期。** 一次实机复验结束后 agent 没有调用 `stop`，接管光晕与 worker 就一直留到租约 10 分钟到期（用户：「你结束对话为什么不关掉电脑控制？」）。两处补上：其一，契约要求**桌面任务结束必须自己调 `stop`**，写进 `computer_use` 工具描述；其二，最后一次 mutating 动作之后 `IDLE_RELEASE_MS`（120 秒）没有新动作时，控制器自己 `release('idle')` 并停掉 worker / 热键 / 光晕、删心跳文件——是 release 不是人工停止，下一次动作照常取新租约；`actionStamp` 保证新动作会把旧定时器作废，`dispose()` 与显式 `stop` 都会取消它（`unref()` 不让它拖住院进程退出）。
 
 ### 第 28 条
 

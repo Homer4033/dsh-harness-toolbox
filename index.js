@@ -643,7 +643,7 @@ export function apply(ctx) {
   // foreground input allowed. The lease, hotkey and audit are the guard rails.
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'computer_use',
-    description: 'Control native Windows applications. Since 3.10.0 this lane is mouse-first: click and type move the real cursor (a click goes to the element centre; typing clicks into the field first) and UI Automation patterns are the fallback when an element has no clickable point. Call status or list_windows (each row carries the process name), snapshot a window for element ids, then click/move/drag/type/key/scroll by elementId; use x/y only when no element exists, and snapshot again after mutating actions. Protected applications are refused (password managers, the Windows credential/UAC/lock screens, the security UI) and so is the DSH host window; a refusal is not retried. window minimize/maximize/restore/close takes an hwnd. A screenshot whose frame is empty is reported as a failure with the reason, not as a picture. The user can stop at any time with the stop hotkey (default Ctrl+Shift+E) or the panel; do not assume an input landed without re-reading the window.',
+    description: 'Control native Windows applications. Since 3.10.0 this lane is mouse-first: click and type move the real cursor (a click goes to the element centre; typing clicks into the field first) and UI Automation patterns are the fallback when an element has no clickable point. Call status or list_windows (each row carries the process name), snapshot a window for element ids, then click/move/drag/type/key/scroll by elementId; use x/y only when no element exists, and snapshot again after mutating actions. Protected applications are refused (password managers, the Windows credential/UAC/lock screens, the security UI) and so is the DSH host window; a refusal is not retried. window minimize/maximize/restore/close takes an hwnd. A screenshot whose frame is empty is reported as a failure with the reason, not as a picture. The user can stop at any time with the stop hotkey (default Ctrl+Shift+E) or the panel; do not assume an input landed without re-reading the window. Your own stop action tears the worker, the hotkey helper and the takeover overlay down and releases the lease — it is not a human stop, so nothing needs to be resumed afterwards; a hotkey or panel stop is recorded and only a human can clear it. End every desktop run with that stop action instead of leaving the takeover to the lease clock: an idle lease also releases itself after two minutes without an action, but the user should never be left with the screen glow after you are done.',
     parameters: {
       action: { type: 'string', description: `One of ${COMPUTER_ACTIONS.join(', ')}.` },
       hwnd: { type: 'number', description: 'Window handle from list_windows.' },
@@ -1183,6 +1183,9 @@ export function apply(ctx) {
             return
           }
           if (action === 'probe') {
+            // Kept for the agent: `computer_use probe` pings the worker. The
+            // panel no longer offers it — a human only needs the error text, and
+            // the page shows hotkey/overlay errors directly (3.11.0).
             const probe = await computer.run({ action: 'probe' }, {})
             sendJson(res, 200, { ...(await controlPayload()), probe })
             return

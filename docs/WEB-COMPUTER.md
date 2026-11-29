@@ -18,7 +18,7 @@
 
 - `web_test`：在一个一次性 profile 的无头 Chromium 里打开网页、点击、填表、按键、读取、等待、执行表达式、截图、查看 console / network。页面输入走浏览器自己的输入管线（CDP），**不移动真实鼠标，也不改变前台窗口**。
 - `computer_use`：在 Windows 上通过 UI Automation 读取窗口/控件，按元素操作默认走**真实鼠标**（把光标移到元素中心再点击），没有可点击点或窗口拒绝前台输入时才回落到 UIA 模式。worker 是独立的 Windows PowerShell 5.1 进程。
-- 两条面都受同一个 `control` 租约约束：同一时间只有一个会话能操作；面板或浮层的停止按钮、全局停止快捷键（默认 `Ctrl+Shift+E`，3.7.1 起；旧配置里的 `Esc` 读时迁移）可以中断当前动作；每个动作写审计。
+- 两条面都受同一个 `control` 租约约束：同一时间只有一个会话能操作；浮层的停止按钮或全局停止快捷键（默认 `Ctrl+Shift+E`）可以中断当前动作；每个动作写审计。面板电脑页只显示状态、错误与设置，**没有接管按钮**（3.11.0）。
 - 不负责：macOS / Linux 桌面控制、虚拟机或远程桌面隔离、OCR、视觉定位、接管用户自己的浏览器 profile。
 
 ## 工具
@@ -52,6 +52,7 @@
 - **拒绝清单（3.2.0，3.3.3 补宿主进程）**：`DenyPid` 是本进程 pid；但插件可能跑在 utility process 里，而 DSH 窗口属于 Electron 主进程，所以 3.3.3 起同时传 `-DenyExe process.execPath`，worker 用 `Test-DeniedExe` 按**可执行文件路径**拒绝整个 DSH 应用（`list_windows` / `snapshot` / 点击 / 输入 / 截图都过 `Test-DeniedTarget`）。3.3.2 之前只靠 pid，实测在真实宿主里能对 DSH 自己的窗口做 `snapshot`。另外 `list_windows` 会读进程名，**密码管理器**（KeePass / KeePassXC / 1Password / Bitwarden / LastPass / Dashlane / Enpass / NordPass / RoboForm / Proton Pass / Password Safe）与 **Windows 凭据 / UAC / 锁定屏 / 登录界面 / 安全中心**（`CredentialUIBroker`、`LogonUI`、`LockApp`、`WinLogon`、`LSASS`、`consent`、`SecurityHealth*`）一律拒绝；命中时错误里写明进程名与 pid。这份模式由 `src/computer.js` 的 `SENSITIVE_APP_PATTERN` 一处定义、同时传给 worker，两边不会不一致；没有「仍然允许」开关。密码字段（`IsPassword`）照旧拒绝取值与操作。
 - 截图：`PrintWindow(hwnd, hdc, 2)`（`PW_RENDERFULLCONTENT`）；失败时回退 `CopyFromScreen`。**3.2.0 起会判定黑帧**：采样 16×16 网格算平均亮度与颜色数，近全黑（颜色 ≤ 2 且平均亮度 ≤ 12）时改用屏幕捕获重拍一次；仍为空就返回 `ok: false` 并说明原因（窗口可能已最小化或没有绘制），不把黑图当截图交回。也可以用 `mode: "screen"` 直接要求屏幕捕获。截图写 `<home>/compression-tiers/computer/shots/`，有 `attachments` 时提交图片块。
 - **快照性能与边界（3.2.0）**：屏外或矩形为空的节点不再探测 7 种 UIA 模式（每个模式都是一次跨进程调用）；UIA 对没有盒子的元素返回 `Rect.Empty`（无穷大），现在先判定再转整数，**不再让整个 snapshot 因为一个无框节点崩掉**。
+- **停止的三种来源（3.11.0 分开）**：面板「停止」与停止热键写**人工停止**——`control` 从此拒绝一切动作，只有人在面板点「恢复」能清；`computer_use` 的 `stop` 动作**不写人工停止**，只释放租约并拆掉 worker / 热键 / 光晕，返回 `released: true` / `stopped: false`，下一次动作自己重新取租约（调用时人工停止已经生效的话，它只拆 helper，原样保留 `stopped: true`）。
 - 限制：UWP / Chromium 内部 / Canvas / 游戏可能没有可寻址元素；**默认就是动真实光标**（3.10.0）——点击会移动光标、输入会把焦点切到前台目标窗口，这是用户明确选择的模式，靠租约 / 停止键 / 受保护应用拒绝 / 审计兜底；UIA 模式只在鼠标路径不可用时兜底，此时不改光标与前台。UAC 提权窗口不操作；受保护应用只能换目标，不能放行。
 
 ## 社区坑点与同类实现

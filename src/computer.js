@@ -11,7 +11,9 @@
  * and typing clicks into the field first. UIA patterns are the fallback for an
  * element with no clickable point or a window that refuses foreground input.
  * The control lease, the stop hotkey and the audit trail are what keep that
- * safe.
+ * safe, and teardown follows the work: an agent `stop` (3.11.0) and an idle
+ * lease both release and tear the helpers down instead of painting the screen
+ * until the lease clock runs out.
  */
 
 import { spawn } from 'node:child_process'
@@ -26,6 +28,15 @@ export const COMPUTER_ACTIONS = [
 ]
 
 const DEFAULT_LEASE_MINUTES = 10
+/**
+ * A desktop run holds the lease for up to `leaseMinutes`, and ending a turn
+ * does not release it by itself: the screen-wide glow stayed up after the agent
+ * had finished and only went away when the lease expired (2026-11-30 report).
+ * Teardown now follows the work — two idle minutes release the lease and stop
+ * the worker, the hotkey helper and the overlay (3.11.0). It is a release, not
+ * a human stop, so the next action simply takes a new lease.
+ */
+const IDLE_RELEASE_MS = 120_000
 const WORKER_TIMEOUT_MS = 30_000
 const TAKE_HELPER_READY_MS = 4_000
 
@@ -167,6 +178,9 @@ export class ComputerController {
     this.overlayError = ''
     this.closed = false
     this.lastWorker = null
+    this.idleTimer = null
+    this.actionStamp = 0
+    this.idleMs = Number.isFinite(options.idleMs) && options.idleMs > 0 ? options.idleMs : IDLE_RELEASE_MS
   }
 
   settings() {
@@ -229,6 +243,46 @@ export class ComputerController {
   }
 
   /**
+   * Teardown follows the work instead of the lease clock: after the last
+   * mutating action this timer releases the lease and stops the worker, the
+   * hotkey helper and the overlay, so a finished run never leaves the screen
+   * painted. Any new action resets it (`actionStamp` invalidates the old one).
+   */
+  scheduleIdleRelease() {
+    this.cancelIdleRelease()
+    const stamp = ++this.actionStamp
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null
+      if (stamp !== this.actionStamp || this.closed) return
+      let status = null
+      try {
+        status = this.controlOf().status()
+      } catch {
+        return
+      }
+      if (!status || !status.active) return
+      this.trace('computer:idle-release', `${status.scope || ''} idle ${this.idleMs}ms`)
+      try {
+        this.controlOf().release('idle')
+      } catch {
+        // The lease may have expired in the meantime; the teardown still matters.
+      }
+      this.stopHotkey()
+      this.stopOverlay()
+      this.killWorker()
+      this.clearLeaseFile()
+    }, this.idleMs)
+    if (this.idleTimer && typeof this.idleTimer.unref === 'function') this.idleTimer.unref()
+  }
+
+  cancelIdleRelease() {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer)
+      this.idleTimer = null
+    }
+  }
+
+  /**
    * One call per mutating action, after the lease was acquired: refresh the
    * overlay heartbeat, then make sure both helper processes are alive — even
    * when the UIA worker is not.
@@ -257,11 +311,49 @@ export class ComputerController {
       return { ok: false, action, text: 'computer_use is Windows-only and needs Windows PowerShell with UI Automation.' }
     }
     if (action === 'stop') {
-      this.controlOf().stop('computer_use stop')
+      // An agent that stops itself only gives the lane back (3.11.0): it must
+      // neither record a human stop — the human did not press anything, and that
+      // would make the user press resume afterwards — nor clear one that is
+      // already in force. The stop file stays the hotkey's and the panel's
+      // business; after a release the next action takes a fresh lease.
+      const before = this.controlOf().status()
+      const alreadyStopped = before.stopped === true
+      this.cancelIdleRelease()
+      if (!alreadyStopped) this.controlOf().release('computer_use stop')
       this.stopHotkey()
       this.stopOverlay()
       this.killWorker()
-      return { ok: true, action, text: 'computer_use stopped. The worker and the takeover overlay are gone; a human can resume control from the panel.' }
+      this.controlOf().appendAudit({
+        scope: 'desktop',
+        sessionId,
+        action,
+        target: '',
+        ok: true,
+        detail: alreadyStopped ? 'already stopped by a human' : 'released the lease',
+      })
+      if (alreadyStopped) {
+        return {
+          ok: true,
+          action,
+          stopped: true,
+          control: this.controlOf().status(),
+          text: [
+            'computer_use stop: control was already stopped by a human, so it stays stopped.',
+            'The worker, the hotkey helper and the takeover overlay are gone; a human can resume control from the panel.',
+          ].join('\n'),
+        }
+      }
+      return {
+        ok: true,
+        action,
+        stopped: false,
+        released: true,
+        control: this.controlOf().status(),
+        text: [
+          'computer_use stop: the worker, the hotkey helper and the takeover overlay are gone, and the desktop lease was released.',
+          'This is not a human stop, so nothing needs to be resumed: the next action takes a new lease. A stop hotkey or the panel still records a human stop that only a human can clear.',
+        ].join('\n'),
+      }
     }
     const mutating = ['click', 'move', 'drag', 'type', 'key', 'scroll', 'window'].includes(action)
     try {
@@ -291,6 +383,8 @@ export class ComputerController {
         ok: result.ok !== false,
         detail: result.detail || '',
       })
+      // A mutating action (re)starts the idle clock; everything else leaves it.
+      if (mutating) this.scheduleIdleRelease()
       return result
     } catch (error) {
       const stopped = error && error.code === 'stopped'
@@ -1060,6 +1154,7 @@ export class ComputerController {
 
   async dispose() {
     this.closed = true
+    this.cancelIdleRelease()
     this.stopHotkey()
     this.stopOverlay()
     this.killWorker()

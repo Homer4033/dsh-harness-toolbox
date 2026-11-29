@@ -28,11 +28,15 @@ function exec(sessionId = 'session-computer-test') {
 function fakeControl() {
   return {
     active: false,
+    stopped: false,
+    stopCalls: 0,
+    releaseCalls: 0,
     acquire() { this.active = true },
     assert() { if (!this.active) throw new Error('no lease') },
-    stop() { this.active = false; return {} },
-    release() { this.active = false; return {} },
-    status() { return { active: this.active, stopped: false, scope: 'desktop' } },
+    stop() { this.active = false; this.stopped = true; this.stopCalls += 1; return this.status() },
+    resume() { this.stopped = false; return this.status() },
+    release() { this.active = false; this.releaseCalls += 1; return this.status() },
+    status() { return { active: this.active, stopped: this.stopped, scope: 'desktop' } },
     appendAudit() {},
   }
 }
@@ -48,6 +52,7 @@ function fakeController(options = {}) {
     env: { SystemRoot: 'C:\\Windows' },
     readSettings: () => ({ computer: { stopHotkey: 'Esc', leaseMinutes: 10 } }),
     control: options.control || fakeControl(),
+    idleMs: options.idleMs,
     saveImage: async (item) => {
       saved.push(item)
       return { type: 'image', bytes: item.data.length }
@@ -574,7 +579,8 @@ test('the takeover heartbeat follows the lease end', async () => {
 })
 
 test('stop tears down the worker, the hotkey and the overlay', async () => {
-  const { controller, home } = fakeController()
+  const control = fakeControl()
+  const { controller, home } = fakeController({ control })
   // The shared harness stubs the teardown helpers; this test wants the real ones.
   controller.stopHotkey = ComputerController.prototype.stopHotkey
   controller.stopOverlay = ComputerController.prototype.stopOverlay
@@ -587,6 +593,92 @@ test('stop tears down the worker, the hotkey and the overlay', async () => {
   assert.equal(controller.hotkey, null)
   assert.equal(overlay.killed, true)
   assert.match(result.text, /overlay/)
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('an agent stop releases the lease instead of recording a human stop', async () => {
+  // 3.11.0: a self-initiated stop must not turn into a sticky human stop, or the
+  // user has to press "resume" after the AI merely tidied up (3.10.0 bug report).
+  const control = fakeControl()
+  control.active = true
+  const { controller, home } = fakeController({ control })
+  const result = await controller.run({ action: 'stop' }, exec())
+  assert.equal(result.ok, true)
+  assert.equal(result.released, true)
+  assert.equal(result.stopped, false)
+  assert.equal(control.stopCalls, 0, 'the agent must not write a human stop')
+  assert.equal(control.releaseCalls, 1)
+  assert.equal(control.active, false)
+  assert.equal(control.stopped, false)
+  assert.match(result.text, /nothing needs to be resumed/)
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('an agent stop never clears a human stop that is already in force', async () => {
+  const control = fakeControl()
+  control.stopped = true
+  const { controller, home } = fakeController({ control })
+  const result = await controller.run({ action: 'stop' }, exec())
+  assert.equal(result.ok, true)
+  assert.equal(result.stopped, true)
+  assert.equal(result.released, undefined)
+  assert.equal(control.stopped, true, 'a human stop stays until the panel resumes it')
+  assert.equal(control.stopCalls, 0)
+  assert.equal(control.releaseCalls, 0)
+  assert.match(result.text, /already stopped by a human/)
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('an idle desktop lease releases itself and stops the helpers', async () => {
+  // 2026-11-30 report: ending a turn left the takeover running until the lease
+  // expired, so the screen stayed painted. Teardown now follows the work.
+  const control = fakeControl()
+  control.active = true
+  const { controller, home } = fakeController({ control, idleMs: 40 })
+  controller.worker = { exitCode: null, pid: 7 }
+  controller.hotkey = { exitCode: null, pid: 8 }
+  controller.overlay = { exitCode: null, pid: 9 }
+  const killed = []
+  controller.killWorker = () => { killed.push('worker'); controller.worker = null }
+  controller.stopHotkey = () => { killed.push('hotkey'); controller.hotkey = null }
+  controller.stopOverlay = () => { killed.push('overlay'); controller.overlay = null }
+  await controller.run({ action: 'move', x: 10, y: 20 }, exec())
+  assert.equal(control.active, true, 'the action still holds the lease while it runs')
+  await new Promise((done) => setTimeout(done, 120))
+  assert.equal(control.releaseCalls, 1, 'the idle clock released the lease')
+  assert.equal(control.stopCalls, 0, 'an idle release is not a human stop')
+  assert.equal(control.stopped, false)
+  assert.deepEqual(killed.sort(), ['hotkey', 'overlay', 'worker'])
+  assert.equal(controller.worker, null)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('a fresh action pushes the idle release out instead of firing it', async () => {
+  const control = fakeControl()
+  control.active = true
+  const { controller, home } = fakeController({ control, idleMs: 60 })
+  await controller.run({ action: 'move', x: 10, y: 20 }, exec())
+  await new Promise((done) => setTimeout(done, 40))
+  await controller.run({ action: 'move', x: 30, y: 40 }, exec())
+  await new Promise((done) => setTimeout(done, 40))
+  assert.equal(control.releaseCalls, 0, 'the second action reset the clock')
+  await controller.dispose()
+  assert.equal(controller.idleTimer, null)
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('stop cancels the idle clock', async () => {
+  const control = fakeControl()
+  control.active = true
+  const { controller, home } = fakeController({ control, idleMs: 40 })
+  await controller.run({ action: 'move', x: 10, y: 20 }, exec())
+  assert.ok(controller.idleTimer, 'a mutating action armed the clock')
+  await controller.run({ action: 'stop' }, exec())
+  assert.equal(controller.idleTimer, null)
+  await new Promise((done) => setTimeout(done, 120))
+  assert.equal(control.releaseCalls, 1, 'only the explicit stop released it')
+  await controller.dispose()
   rmSync(home, { recursive: true, force: true })
 })
 

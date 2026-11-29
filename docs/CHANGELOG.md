@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.11.0 — 2026-11-30
+
+- **agent 自己收尾的 `stop` 不再记成「人工停止」**（用户：「『AI 控制已停止』之后我为什么还要人工停止？」）：装好 3.10.0 后我实机复验完调了一次 `computer_use stop` 收尾，面板随即变成「AI 控制已停止」并只给「恢复」——可那一次停止是我自己做的，用户并没有按停止键或热键，却不得不点一次「恢复」才能让我继续。根因是 `computer_use` 的 `stop` 与面板「停止」、停止热键共用同一个 `control.stop()`，把「agent 让出控制」和「人按下急停」写成了同一条粘性记录。
+- **改法**：`computer_use stop` 改走 `control.release('computer_use stop')` + 拆掉 worker / 热键 / 光晕，返回 `released: true` / `stopped: false`，租约没了、人工停止记录没写，下一次动作自己重新取租约，浮层直接消失（`active === false && stopped === false` 不渲染），面板回到初始置灰态；**调用时人工停止已经生效**的话只拆 helper，原样保留 `stopped: true`，绝不代替人清除。人工停止仍然只有热键与面板能写、只有面板能 `resume`，agent 依旧没有 resume 动作——急停开关还握在人手里；审计里 `stop` 现在也留一行（`released the lease` / `already stopped by a human`）。
+- **顺带补上第二个洞：收尾的光晕会挂到租约到期**（用户：「你结束对话为什么不关掉电脑控制？」）：那次实机复验结束后我没有调 `stop`，接管光晕与 worker 就留在屏幕上，直到 10 分钟租约到期才消失。现在两处收紧：其一，契约（[AGENTS.md](../AGENTS.md) 第 27 条）与 `computer_use` 工具描述都要求**桌面任务结束必须自己调 `stop`**；其二，最后一次 mutating 动作后 `IDLE_RELEASE_MS`（120 秒）没有新动作时，控制器自己 `release('idle')` 并停掉 worker / 热键 / 光晕、删心跳文件——是 release 不是人工停止，新动作照常取租约；`actionStamp` 让新动作作废旧定时器，显式 `stop` 与 `dispose()` 都会取消它，定时器 `unref()` 不拖住院进程退出。
+- **电脑页撤掉接管按钮，只留一个入口**（用户：「不需要备用，单入口减少用户信息决策，三个按钮全撤」）：原来并排的「停止 / 接管」「恢复」「释放」「重新检测」四个按钮都在设置页里、平时大半是灰的，用户不会为一次急停跑进去。现在面板只显示 worker / Web 测试 / 控制权三条状态、错误文本、停止键与租约设置、最近操作，唯一的按钮是「保存设置」；停止走热键、恢复与释放走右下浮层。「重新检测」也撤掉——那是 agent 的诊断入口（`computer_use probe` 与 `POST /api/control` 的 `probe` 都保留），人只需要**在出错时看到错误**：`hotkeyError` / `overlayError` 直接以 `.ct-note--error` 显示在页面上。顺带修掉一处误报：以前点任何动作完成都弹「已保存。」，现在只剩保存会。
+- 测试 439 → **444**：新增「agent 的 stop 只 release、不写人工停止」「agent 的 stop 不清已生效的人工停止」，以及空闲收尾的三条（到点 release 并拆 helper、新动作把时钟推后、显式 `stop` 取消定时器）；`fakeControl` 补 `stopped` / `stopCalls` / `releaseCalls`，`fakeController` 接受 `idleMs`。电脑页断言改成「只有 `computerSave`、四个接管动作一律不出现、错误以 `.ct-note--error` 渲染」。
+- **实机验证空闲收尾**：临时 home + 真实 `control`、真实 helper，`move (40,40)` 拿到租约并起光晕后不再动作，`idleMs` 设成 3 秒 → 到期后 `control.status()` 变 `active=false / stopped=false`、`worker` / `hotkey` / `overlay` 全为 null、心跳 `takeover.json` 删除、`EnumWindows` 查不到 `DSH takeover` 窗口（`windows: 0`）；随后一次 `move (60,60)` 又正常取到新租约。
+- 契约与文档：[AGENTS.md](../AGENTS.md) 第 27 条、[CONSTRAINTS.md](CONSTRAINTS.md#第-27-条)（写明三种停止来源与 3.11.0 的理由）、[FACTS.md](FACTS.md)、[VERIFY.md](VERIFY.md)、[UI.md](UI.md)（电脑控制页）、[WEB-COMPUTER.md](WEB-COMPUTER.md)、README 中英、`computer_use` 工具描述。版本 3.11.0。
+
 ## 3.10.1 — 2026-11-29
 
 - **修 `computer_use type` 在真实宿主里每次都被拒收**：装好 3.10.0 实机一调就报 `tool "computer_use" returned invalid output: value is not lossless JSON`。原因是 `typeView` 把 `value: info.value` 与 `matched: info.matched` 带进了结果，而「点击 + `SendInput`」这条路径的 worker 从来不返回这两个字段——宿主对工具结果做严格 JSON 往返校验，一个 `undefined` 就让整次调用作废。**动作其实已经执行**：实机两次报错的调用分别把 `preexisting鼠标优先 3.10.0` 写进文本框、把 `replaced by 3.10.0` 写进 RichTextBox，只有回给模型的结果被丢掉，所以模型既看不到成功、还可能重试造成重复输入。同一类问题 3.6.1 在 `memory_dream` 上已经遇到过一次。

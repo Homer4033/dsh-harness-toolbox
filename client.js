@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.10.1'
+    const PLUGIN_VERSION = '3.11.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -676,10 +676,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         computerLease: '租约（分钟）',
         computerAudit: '最近操作',
         computerNoAudit: '还没有操作记录',
-        computerStop: '停止 / 接管',
-        computerResume: '恢复',
-        computerRelease: '释放',
-        computerProbe: '重新检测',
         computerSave: '保存设置',
         computerSaved: '已保存。',
         computerLoadFailed: '读取控制状态失败：',
@@ -689,7 +685,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         computerStopped: '已停止',
         computerActive: '控制中',
         computerIdle: '空闲',
-        computerNone: '当前没有进行中的控制',
         computerHeadless: '无头',
         computerHeaded: '有窗口',
         controlActive: 'AI 正在控制{scope}',
@@ -1018,10 +1013,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         computerLease: 'Lease (minutes)',
         computerAudit: 'Recent actions',
         computerNoAudit: 'No actions recorded yet',
-        computerStop: 'Stop / take over',
-        computerResume: 'Resume',
-        computerRelease: 'Release',
-        computerProbe: 'Re-check',
         computerSave: 'Save settings',
         computerSaved: 'Saved.',
         computerLoadFailed: 'Could not read the control state: ',
@@ -1031,7 +1022,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         computerStopped: 'stopped',
         computerActive: 'active',
         computerIdle: 'idle',
-        computerNone: 'No control is active',
         computerHeadless: 'headless',
         computerHeaded: 'windowed',
         controlActive: 'AI is controlling {scope}',
@@ -1339,6 +1329,12 @@ const CONTROL_API = '/compression-tiers/api/control'
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+}
+/* A broken helper is a value the page shows, not an action it hides: the same
+   note geometry, only the warning colour marks it. */
+.ct-note--error {
+  color: var(--dsw-alias-state-warn-primary, #f0b45c);
+  overflow-wrap: anywhere;
 }
 .ct-status {
   margin: 0;
@@ -5533,8 +5529,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const control = payload && payload.control ? payload.control : null
       const supported = Boolean(computer && computer.supported === true)
       const running = Boolean(computer && computer.worker && computer.worker.running === true)
-      const active = Boolean(control && control.active === true)
-      const stopped = Boolean(control && control.stopped === true)
       const scope = control && control.scope === 'desktop' ? t('controlDesktop') : t('controlWeb')
       const workerText = computer
         ? (running ? t('computerRunning') + ' · pid ' + computer.worker.pid : t('computerStopped'))
@@ -5546,6 +5540,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         ? (control.stopped ? t('computerStopped') : (control.active ? t('computerActive') + ' · ' + scope : t('computerIdle')))
         : '—'
       const statusText = !payload ? t('loading') : (!supported ? t('computerUnsupported') : workerText)
+      // Errors are values, not actions: a broken worker, hotkey helper or
+      // overlay shows up here instead of behind a "re-check" button.
+      const errorText = computer
+        ? [computer.hotkeyError, computer.overlayError].filter(Boolean).join(' · ')
+        : ''
       const audit = control && Array.isArray(control.audit) ? control.audit : []
       const auditNodes = audit.length
         ? audit.slice().reverse().map(function (entry, index) {
@@ -5564,31 +5563,14 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('p', { className: 'ct-note' }, t('computerWeb') + t('sep') + webText),
         h('p', { className: 'ct-note' }, t('computerControl') + t('sep') + controlText
           + (computer && computer.stopHotkey ? ' · ' + t('computerStopHotkey') + t('sep') + computer.stopHotkey : '')),
-        actionRow([
-          actionButton('computerStop', t('computerStop'), {
-            primary: true,
-            disabled: busy || !active,
-            title: active ? t('computerStopHint') : t('computerNone'),
-            onClick: function () { act('stop') },
-          }),
-          actionButton('computerResume', t('computerResume'), {
-            disabled: busy || !stopped,
-            title: stopped ? t('computerResumeHint') : t('computerNone'),
-            onClick: function () { act('resume') },
-          }),
-          actionButton('computerRelease', t('computerRelease'), {
-            // Release only makes sense while a lease exists: after a stop the
-            // lease is already gone, and only "resume" clears that record.
-            disabled: busy || !active,
-            title: active ? t('computerReleaseHint') : t('computerNone'),
-            onClick: function () { act('release') },
-          }),
-          actionButton('computerProbe', t('computerProbe'), {
-            disabled: busy || !supported,
-            title: supported ? '' : t('computerUnsupported'),
-            onClick: function () { act('probe') },
-          }),
-        ]),
+        // Stopping, resuming and releasing live in exactly one place: the
+        // floating takeover pill next to the stop hotkey. Repeating them here
+        // made the page look like a settings form with four mostly-grey buttons
+        // (user: "不需要备用，单入口减少用户信息决策"). What a human needs from
+        // this page is the state and, when something is broken, the error text.
+        errorText
+          ? h('p', { className: 'ct-note ct-note--error', role: 'alert' }, errorText)
+          : null,
         h('div', { className: 'ct-section', key: 'computer-settings' },
           h('label', { className: 'ct-field' },
             h('span', null, t('computerStopHotkey')),

@@ -3038,7 +3038,7 @@ test('nightly dreaming cannot be run before a workspace is registered', () => {
   assert.equal(buttonOf(nodes, 'memoryDreamToggle').props.disabled, false)
 })
 
-test('the control page renders status, the takeover buttons, settings and the audit tail', () => {
+test('the control page renders status, settings and the audit tail, with no takeover buttons', () => {
   const { module } = loadClient()
   const payload = {
     control: {
@@ -3058,19 +3058,16 @@ test('the control page renders status, the takeover buttons, settings and the au
   const tree = plugin.__test.control.page({ t: (key) => key })
   const nodes = collect(tree)
   const buttons = nodes.filter((node) => node.props && node.props['data-action'])
-  assert.deepEqual(buttons.map((node) => node.props['data-action']), [
-    'computerStop', 'computerResume', 'computerRelease', 'computerProbe', 'computerSave',
-  ])
+  // Single entry point: stop / resume / release live in the floating pill and
+  // the stop hotkey only, so the settings page keeps just "save" (2026-11-30).
+  assert.deepEqual(buttons.map((node) => node.props['data-action']), ['computerSave'])
   assert.equal(buttons[0].props.disabled, false)
-  assert.equal(buttons[1].props.disabled, true)
-  assert.equal(buttons[2].props.disabled, false)
-  assert.equal(buttons[3].props.disabled, false)
   const audit = nodes.filter((node) => hasClass(node, 'ct-audit-row'))
   assert.equal(audit.length, 1)
   assert.match(deepText(audit[0]), /clicke2/)
 
-  // After a stop the lease is already gone: 释放 has nothing to release, and
-  // only 恢复 clears the human-stop record.
+  // A stopped control needs no page button either: the pill carries "resume",
+  // and the page shows only the state.
   const stoppedPayload = {
     control: { active: false, scope: 'desktop', stopped: true, stopHotkey: 'Ctrl+Shift+E', audit: [] },
     computer: { supported: true, worker: { running: false }, stopHotkey: 'Ctrl+Shift+E' },
@@ -3080,12 +3077,27 @@ test('the control page renders status, the takeover buttons, settings and the au
   const stoppedPlugin = module.factory((specifier) => (specifier === 'react-dom'
     ? { createPortal: (node) => node }
     : fakeReact([stoppedPayload, '', false, 'Ctrl+Shift+E', '10'])))
-  const stoppedButtons = collect(stoppedPlugin.__test.control.page({ t: (key) => key }))
-    .filter((node) => node.props && node.props['data-action'])
-  assert.equal(stoppedButtons[0].props.disabled, true, 'stop needs a live lease')
-  assert.equal(stoppedButtons[1].props.disabled, false, 'resume is the way back')
-  assert.equal(stoppedButtons[2].props.disabled, true, 'release has nothing to let go after a stop')
-  assert.match(stoppedButtons[2].props.title, /computerNone/)
+  const stoppedNodes = collect(stoppedPlugin.__test.control.page({ t: (key) => key }))
+  assert.deepEqual(
+    stoppedNodes.filter((node) => node.props && node.props['data-action']).map((node) => node.props['data-action']),
+    ['computerSave'],
+  )
+  assert.match(deepText(tree), /computerControlcomputerStopped|computerControl/, 'the state line is what a human reads')
+
+  // Broken helpers surface as text, not behind a "re-check" button.
+  const brokenPayload = {
+    ...payload,
+    computer: { supported: true, worker: { running: false }, hotkeyError: 'hook failed', overlayError: 'wpf missing' },
+  }
+  const brokenPlugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([brokenPayload, '', false, 'Esc', '10'])))
+  const brokenNodes = collect(brokenPlugin.__test.control.page({ t: (key) => key }))
+  const errorLine = brokenNodes.find((node) => hasClass(node, 'ct-note--error'))
+  assert.ok(errorLine, 'helper errors are rendered as a note')
+  assert.match(deepText(errorLine), /hook failed · wpf missing/)
+  assert.equal(brokenNodes.some((node) => node.props && node.props['data-action'] === 'computerProbe'), false)
+
   assert.match(source, /navComputer: '电脑'/)
   assert.match(source, /navComputer: 'Computer'/)
 })
