@@ -28,11 +28,15 @@ function exec(sessionId = 'session-computer-test') {
 function fakeControl() {
   return {
     active: false,
+    stopped: false,
+    stopCalls: 0,
+    releaseCalls: 0,
     acquire() { this.active = true },
     assert() { if (!this.active) throw new Error('no lease') },
-    stop() { this.active = false; return {} },
-    release() { this.active = false; return {} },
-    status() { return { active: this.active, stopped: false, scope: 'desktop' } },
+    stop() { this.active = false; this.stopped = true; this.stopCalls += 1; return this.status() },
+    resume() { this.stopped = false; return this.status() },
+    release() { this.active = false; this.releaseCalls += 1; return this.status() },
+    status() { return { active: this.active, stopped: this.stopped, scope: 'desktop' } },
     appendAudit() {},
   }
 }
@@ -574,7 +578,8 @@ test('the takeover heartbeat follows the lease end', async () => {
 })
 
 test('stop tears down the worker, the hotkey and the overlay', async () => {
-  const { controller, home } = fakeController()
+  const control = fakeControl()
+  const { controller, home } = fakeController({ control })
   // The shared harness stubs the teardown helpers; this test wants the real ones.
   controller.stopHotkey = ComputerController.prototype.stopHotkey
   controller.stopOverlay = ComputerController.prototype.stopOverlay
@@ -587,6 +592,39 @@ test('stop tears down the worker, the hotkey and the overlay', async () => {
   assert.equal(controller.hotkey, null)
   assert.equal(overlay.killed, true)
   assert.match(result.text, /overlay/)
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('an agent stop releases the lease instead of recording a human stop', async () => {
+  // 3.11.0: a self-initiated stop must not turn into a sticky human stop, or the
+  // user has to press "resume" after the AI merely tidied up (3.10.0 bug report).
+  const control = fakeControl()
+  control.active = true
+  const { controller, home } = fakeController({ control })
+  const result = await controller.run({ action: 'stop' }, exec())
+  assert.equal(result.ok, true)
+  assert.equal(result.released, true)
+  assert.equal(result.stopped, false)
+  assert.equal(control.stopCalls, 0, 'the agent must not write a human stop')
+  assert.equal(control.releaseCalls, 1)
+  assert.equal(control.active, false)
+  assert.equal(control.stopped, false)
+  assert.match(result.text, /nothing needs to be resumed/)
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('an agent stop never clears a human stop that is already in force', async () => {
+  const control = fakeControl()
+  control.stopped = true
+  const { controller, home } = fakeController({ control })
+  const result = await controller.run({ action: 'stop' }, exec())
+  assert.equal(result.ok, true)
+  assert.equal(result.stopped, true)
+  assert.equal(result.released, undefined)
+  assert.equal(control.stopped, true, 'a human stop stays until the panel resumes it')
+  assert.equal(control.stopCalls, 0)
+  assert.equal(control.releaseCalls, 0)
+  assert.match(result.text, /already stopped by a human/)
   rmSync(home, { recursive: true, force: true })
 })
 

@@ -2,6 +2,13 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.11.0 — 2026-11-30
+
+- **agent 自己收尾的 `stop` 不再记成「人工停止」**（用户：「『AI 控制已停止』之后我为什么还要人工停止？」）：装好 3.10.0 后我实机复验完调了一次 `computer_use stop` 收尾，面板随即变成「AI 控制已停止」并只给「恢复」——可那一次停止是我自己做的，用户并没有按停止键或热键，却不得不点一次「恢复」才能让我继续。根因是 `computer_use` 的 `stop` 与面板「停止」、停止热键共用同一个 `control.stop()`，把「agent 让出控制」和「人按下急停」写成了同一条粘性记录。
+- **改法**：`computer_use stop` 改走 `control.release('computer_use stop')` + 拆掉 worker / 热键 / 光晕，返回 `released: true` / `stopped: false`，租约没了、人工停止记录没写，下一次动作自己重新取租约，浮层直接消失（`active === false && stopped === false` 不渲染），面板回到初始置灰态；**调用时人工停止已经生效**的话只拆 helper，原样保留 `stopped: true`，绝不代替人清除。人工停止仍然只有热键与面板能写、只有面板能 `resume`，agent 依旧没有 resume 动作——急停开关还握在人手里；审计里 `stop` 现在也留一行（`released the lease` / `already stopped by a human`）。
+- 测试 439 → **441**：新增「agent 的 stop 只 release、不写人工停止」与「agent 的 stop 不清已生效的人工停止」；`fakeControl` 补上 `stopped` / `stopCalls` / `releaseCalls` 计数，以免措辞对了而实际调错 API。
+- 契约与文档：[AGENTS.md](../AGENTS.md) 第 27 条、[CONSTRAINTS.md](CONSTRAINTS.md#第-27-条)（写明三种停止来源与 3.11.0 的理由）、[FACTS.md](FACTS.md)、[VERIFY.md](VERIFY.md)、[UI.md](UI.md)（电脑控制页）、[WEB-COMPUTER.md](WEB-COMPUTER.md)、README 中英、`computer_use` 工具描述。版本 3.11.0。
+
 ## 3.10.1 — 2026-11-29
 
 - **修 `computer_use type` 在真实宿主里每次都被拒收**：装好 3.10.0 实机一调就报 `tool "computer_use" returned invalid output: value is not lossless JSON`。原因是 `typeView` 把 `value: info.value` 与 `matched: info.matched` 带进了结果，而「点击 + `SendInput`」这条路径的 worker 从来不返回这两个字段——宿主对工具结果做严格 JSON 往返校验，一个 `undefined` 就让整次调用作废。**动作其实已经执行**：实机两次报错的调用分别把 `preexisting鼠标优先 3.10.0` 写进文本框、把 `replaced by 3.10.0` 写进 RichTextBox，只有回给模型的结果被丢掉，所以模型既看不到成功、还可能重试造成重复输入。同一类问题 3.6.1 在 `memory_dream` 上已经遇到过一次。

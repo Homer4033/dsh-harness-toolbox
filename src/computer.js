@@ -257,11 +257,48 @@ export class ComputerController {
       return { ok: false, action, text: 'computer_use is Windows-only and needs Windows PowerShell with UI Automation.' }
     }
     if (action === 'stop') {
-      this.controlOf().stop('computer_use stop')
+      // An agent that stops itself only gives the lane back (3.11.0): it must
+      // neither record a human stop — the human did not press anything, and that
+      // would make the user press resume afterwards — nor clear one that is
+      // already in force. The stop file stays the hotkey's and the panel's
+      // business; after a release the next action takes a fresh lease.
+      const before = this.controlOf().status()
+      const alreadyStopped = before.stopped === true
+      if (!alreadyStopped) this.controlOf().release('computer_use stop')
       this.stopHotkey()
       this.stopOverlay()
       this.killWorker()
-      return { ok: true, action, text: 'computer_use stopped. The worker and the takeover overlay are gone; a human can resume control from the panel.' }
+      this.controlOf().appendAudit({
+        scope: 'desktop',
+        sessionId,
+        action,
+        target: '',
+        ok: true,
+        detail: alreadyStopped ? 'already stopped by a human' : 'released the lease',
+      })
+      if (alreadyStopped) {
+        return {
+          ok: true,
+          action,
+          stopped: true,
+          control: this.controlOf().status(),
+          text: [
+            'computer_use stop: control was already stopped by a human, so it stays stopped.',
+            'The worker, the hotkey helper and the takeover overlay are gone; a human can resume control from the panel.',
+          ].join('\n'),
+        }
+      }
+      return {
+        ok: true,
+        action,
+        stopped: false,
+        released: true,
+        control: this.controlOf().status(),
+        text: [
+          'computer_use stop: the worker, the hotkey helper and the takeover overlay are gone, and the desktop lease was released.',
+          'This is not a human stop, so nothing needs to be resumed: the next action takes a new lease. A stop hotkey or the panel still records a human stop that only a human can clear.',
+        ].join('\n'),
+      }
     }
     const mutating = ['click', 'move', 'drag', 'type', 'key', 'scroll', 'window'].includes(action)
     try {

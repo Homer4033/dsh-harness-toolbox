@@ -157,7 +157,7 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 
 ### 第 27 条
 
-**人类接管（3.0.0，3.8.0 补齐热键与屏幕级提示）**：`control` 只允许一个租约；stop 同时清租约、写 stop 文件、停 hotkey、停光晕、杀 worker/关 web 浏览器；停后工具必须返回 `stopped` 且不得重试；`resume` 只能由面板 POST，agent 无 resume 动作；审计每个动作一行，最多 500 条；浮层停止条常显于活跃/停止状态，按钮走 `actionButton()`；默认停止热键是 **Ctrl+Shift+E**（3.7.1 起，旧配置里的 `Esc` 读时迁移）。
+**人类接管（3.0.0，3.8.0 补齐热键与屏幕级提示，3.11.0 把 agent 自停与人工停止分开）**：`control` 只允许一个租约；**人工停止只来自热键与面板**——它们同时清租约、写 stop 文件、停 hotkey、停光晕、杀 worker/关 web 浏览器，停后工具必须返回 `stopped` 且不得重试；**agent 自己调的 `computer_use stop` 只是「释放租约 + 拆除 helper」**：不写人工停止、不清已经生效的人工停止，返回 `released: true` 与 `stopped: false`，所以人不需要再点一次「恢复」；`resume` 只能由面板 POST，agent 无 resume 动作；审计每个动作一行，最多 500 条；浮层停止条常显于活跃/停止状态，按钮走 `actionButton()`；默认停止热键是 **Ctrl+Shift+E**（3.7.1 起，旧配置里的 `Esc` 读时迁移）。
 
 **3.8.0：热键与光晕是两个独立于 UIA worker 的 helper 进程。** 3.7.2 实测 `Ctrl+Shift+E` 其实按到了——热键进程 `Stop-Process -Force` 杀掉 worker，退出码正是 `4294967295`（`-1`）——但页面里的 `.ct-control-edge` 是网页浮层、只能框住 DSH 渲染区，`control.status()` 又不读 stop 文件，于是面板一直显示「接管中」，看起来像没中止。现在：
 
@@ -167,6 +167,8 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 - **页面浮层边界（3.8.2 修正）**：`.ct-control-edge` 只给 `web_test` 租约，或宿主根本画不出原生光晕（`computer.supported !== true` / `overlay.error` 非空）时兜底；**不得按 `overlay.running` 判断**——租约在 `ensureWorker` 之前建立、光晕要等 helper 启动，按 running 判断会让页面先闪 1–3 秒只框住 DSH 窗口的旧边缘（用户：「为啥启动彩虹边缘前还有之前 DSH 窗口的边缘显示」）。
 
 **3.8.2：三个动作的区别写进界面。** `stop()` 停一切并记为人工停止（下一动作被拒）、`resume()` 只清「人工停止」记录、`release()` 只让出当前租约且不记停止——因此「释放」只在有活跃租约时可用（停止后租约已经没了，置灰），三个按钮都带说明语义的 `title`；右下角浮层在停止状态只给「恢复」，不再并列一个点了也不会改变状态的「释放」。
+
+**3.11.0：agent 自停不再记成人工停止。** 3.8.2 之前 `computer_use` 的 `stop` 动作与面板 / 热键共用同一个 `stop()`，于是 **AI 自己收尾**也会留下一条人工停止记录：面板写「AI 控制已停止」，人却被要求点「恢复」才能让我继续（用户就是被这个卡住的：「『AI 控制已停止』之后我为什么还要人工停止？」——那一次停止其实是 agent 自己调的）。现在 agent 的 `stop` 走 `release('computer_use stop')` + 拆掉 worker / 热键 / 光晕，返回 `released: true` 与 `stopped: false`，租约没了、人工停止记录也没写，下次动作自己重新取租约；**如果调用时人工停止已经生效**（人或热键刚按过），它只拆 helper，原样保留 `stopped: true`，绝不会代替人清除。人工停止的粘性、`resume` 只能由面板 POST、agent 无 resume 动作——这三条都不变，仍然是「急停开关握在人手里」的落点。
 
 ### 第 28 条
 
