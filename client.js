@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.11.1'
+    const PLUGIN_VERSION = '3.11.2'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -627,6 +627,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         repoNone: '不绑定（用 git remote）',
         repoLoading: '读取仓库列表…',
         repoPrivate: '私有',
+        repoTruncated: '只列出前 {shown} 个，共 {total} 个',
         repoUnavailable: 'gh 未安装或未登录',
         repoNetwork: '网络不通，读不到仓库',
         repoFailed: '读取仓库失败',
@@ -964,6 +965,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         repoNone: 'Not bound (use the git remote)',
         repoLoading: 'Loading repositories…',
         repoPrivate: 'private',
+        repoTruncated: 'showing {shown} of {total}',
         repoUnavailable: 'gh is missing or signed out',
         repoNetwork: 'Network blocked the list',
         repoFailed: 'Could not list repositories',
@@ -2293,6 +2295,16 @@ body[data-ct-blank='on'] [data-conversation-region='composer'] {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+/* How many rows the cap hid: a value line, not another option to pick. */
+.ct-menu-foot {
+  padding: 7px 10px 3px;
+  margin-top: 2px;
+  border-top: 1px solid var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 15px;
+}
+
 /* The accent tick turns the head into a title bar instead of one more row. */
 .ct-menu-head::before {
   content: '';
@@ -3252,7 +3264,12 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       repoCache.pending = fetch(GH_ONLINE_API, { credentials: 'same-origin' })
         .then(readJson)
         .then(function (body) {
+          // `truncated` / `total` ride on the array so the picker can say
+          // "showing N of M" without another state hook (the host caps the list
+          // at `REPO_LIMIT`; the account can have more repositories than that).
           const repos = body && Array.isArray(body.repos) ? body.repos : []
+          repos.truncated = Boolean(body && body.truncated === true)
+          repos.total = Number(body && body.total) > 0 ? Number(body.total) : repos.length
           repoCache.repos = repos
           repoCache.error = body && body.error ? String(body.error) : null
           repoCache.at = Date.now()
@@ -5176,6 +5193,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       useMenuFocus(open, menuRef)
 
       const rows = Array.isArray(repos) ? repos : []
+      // `gh repo list` used to cap the picker at the owned repositories and at
+      // 100 rows; the listing now asks for every affiliation and reports how
+      // many it could not fit (2026-11-30 report: "仓库显示不完全").
+      const truncated = rows.truncated === true
+      const total = Number(rows.total) > 0 ? Number(rows.total) : rows.length
       const known = new Set(rows.map(function (row) { return row.nameWithOwner }))
       const items = [{ value: '', label: t('repoNone'), private: false }]
       // A bound repository the listing no longer returns must stay selectable.
@@ -5192,7 +5214,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         'aria-haspopup': 'listbox',
         'aria-expanded': open ? 'true' : 'false',
         'aria-label': t('repoSelectAria'),
-        title: note ? t('repoTitle') + ' — ' + note : t('repoTitle'),
+        // The bound name is ellipsised in the pill, so the tooltip carries the
+        // full owner/name plus the listing's own note.
+        title: (bound ? bound + ' · ' : '') + t('repoTitle') + (note ? ' — ' + note : ''),
         disabled: busy || !sessionId,
         onClick: toggleMenu,
       },
@@ -5226,7 +5250,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const menuPos = menuStyle(at)
       // Head line + separator keep "no repository" apart from the real list, so
       // the menu reads as a titled picker rather than a flat run of names.
-      const menuChildren = [h('div', { key: '__head', className: 'ct-menu-head', role: 'presentation' }, t('repoSelectLabel'))]
+      const menuChildren = [h('div', { key: '__head', className: 'ct-menu-head', role: 'presentation' },
+        t('repoSelectLabel') + (rows.length ? ' · ' + rows.length + (truncated ? '/' + total : '') : ''))]
       items.forEach(function (item, index) {
         if (index === 1) menuChildren.push(h('div', { key: '__sep', className: 'ct-menu-sep', role: 'presentation' }))
         const selected = item.value === bound
@@ -5246,6 +5271,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('span', { className: 'ct-menu-option-name' }, item.label),
         item.private ? h('span', { className: 'ct-menu-tag' }, t('repoPrivate')) : null))
       })
+      if (truncated) {
+        menuChildren.push(h('div', { key: '__foot', className: 'ct-menu-foot', role: 'presentation' },
+          t('repoTruncated').replace('{shown}', String(rows.length)).replace('{total}', String(total))))
+      }
       // The listbox itself owns focus, so the arrow keys move the highlight and
       // Enter picks it without turning the pill into a second control.
       function onMenuKey(event) {

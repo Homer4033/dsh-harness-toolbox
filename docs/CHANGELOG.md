@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.11.2 — 2026-11-30
+
+- **修「仓库栏显示不完全」**（用户：「为什么我的仓库栏仓库显示不完全。」，确认是「列表里少了仓库」）：仓库胶囊的清单原来只跑 `gh repo list --limit 100`。这个子命令只列**自己拥有**的仓库，组织仓库和别人邀请你协作的仓库根本不在里面，而且上限 100 条——于是列表看起来少了一大截。现在主路径换成 `gh api graphql` 的 `viewer.repositories(affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: PUSHED_AT DESC)`，按 100 一页向上翻到 `REPO_LIMIT`（300），并回报 `total` / `truncated`；`gh repo list` 只保留为旧版 `gh` 的兜底（结果标 `fallback: true`）。行校验抽成 `normalizeRepoRows()`（只收 `owner/name`、≤200 字符、跨页去重），401 归 `not-authenticated`、连不通归 `network`。
+- **界面上把「截断」说清楚**：菜单标题行写「仓库 · 已列出/总数」（如 `仓库 · 2/137`），截断时底部再加一行不可选的 `.ct-menu-foot`「只列出前 N 个，共 M 个」；胶囊的值仍是单行省略，但 `title` 现在带上完整 `owner/name`，长仓库名不再是「只能看一截」。
+- 顺带说明：排查时发现这台机器的 `gh` **token 已经失效**（`gh auth status` 报 `The token in default is invalid`，`gh repo list` 返回 `HTTP 401`）。插件刷新失败时会保留上一次的列表并只加一条注记，这也是「看起来停在某个旧版本」的一个来源；重新登录后才会拉到新清单。
+- 测试 444 → **449**：`test/gh.test.js` 新增 `parseRepoGraphql`（总数 / 游标 / 非法行去重）与 `listRepos` 的三条（声明三种 affiliation、翻页并标 `truncated`、GraphQL 被拒回落 `gh repo list`），以及 401 归 `not-authenticated`；`test/client.test.js` 新增截断标题 + `.ct-menu-foot` + 胶囊 `title` 带全名。
+- 契约与文档：[FACTS.md](FACTS.md)（仓库清单唯一来源）、[VERIFY.md](VERIFY.md)、[UI.md](UI.md)（胶囊与下拉）、README 中英。版本 3.11.2。
+
 ## 3.11.1 — 2026-11-30
 
 - **收尾的光晕会挂到租约到期**（用户：「你结束对话为什么不关掉电脑控制？」）：3.11.0 之前那次实机复验结束后我没有调 `stop`，接管光晕与 worker 就留在屏幕上，直到 10 分钟租约到期才消失。现在两处收紧：其一，契约（[AGENTS.md](../AGENTS.md) 第 27 条）与 `computer_use` 工具描述都要求**桌面任务结束必须自己调 `stop`**；其二，最后一次 mutating 动作后 `IDLE_RELEASE_MS`（120 秒）没有新动作时，控制器自己 `release('idle')` 并停掉 worker / 热键 / 光晕、删心跳文件——是 release 不是人工停止，新动作照常取租约；`actionStamp` 让新动作作废旧定时器，显式 `stop` 与 `dispose()` 都会取消它，定时器 `unref()` 不拖住院进程退出。

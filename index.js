@@ -1714,7 +1714,17 @@ export function apply(ctx) {
         const settings = githubSettings()
         const detected = await detectProxy({ cwd: PLUGIN_ROOT, override: settings.proxy })
         const listed = await listRepos(toolsRoot(), { proxy: detected.proxy })
-        sendJson(res, 200, { ok: listed.ok, repos: listed.repos, error: listed.error, detail: listed.detail })
+        // `total` / `truncated` let the picker say "showing N of M": the host
+        // caps the list at REPO_LIMIT, the account can own/collaborate on more.
+        sendJson(res, 200, {
+          ok: listed.ok,
+          repos: listed.repos,
+          error: listed.error,
+          detail: listed.detail,
+          total: listed.total,
+          truncated: listed.truncated,
+          fallback: listed.fallback,
+        })
       } catch (error) {
         sendJson(res, errorStatus(error), { error: error instanceof Error ? error.message : String(error) })
       }

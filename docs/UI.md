@@ -220,7 +220,8 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - **动作按钮常显**：条件不满足时渲染为 `disabled` 并给 `title` 说明原因，不得整天消失（[AGENTS.md](../AGENTS.md) 第 16 条）。
 - **输入框 / 文本域**：透明底 + `border-l2` + 10px 圆角，聚焦时 `outline: 2px solid accent; outline-offset: 2px`；文本域可纵向 resize。
 - **下拉触发器** `.ct-select`：`aria-haspopup="listbox"`、`aria-expanded`，宽 `min(100%, 360px)`、高 34px、左对齐（`justify-self: start`），展开时描边转 `border-selected`、箭头 180° 旋转；禁用态用 `label-tertiary`。
-- **胶囊** `.ct-repo-pill`：26px 高、999px 圆角、图标 + 标签 + 值 + 箭头；绑定态用 accent 淡染底与 accent 混合描边。
+- **胶囊** `.ct-repo-pill`：26px 高、999px 圆角、图标 + 标签 + 值 + 箭头；绑定态用 accent 淡染底与 accent 混合描边。值 `.ct-repo-value` 是单行省略（`text-overflow: ellipsis`），所以 `title` 必须带完整 `owner/name`，否则长名只能看到一截（3.11.2）。
+- **仓库下拉**：标题行 `.ct-menu-head` 写「仓库 · 已列出/总数」（`repoSelectLabel · 2/137`，列表被 `REPO_LIMIT` 截断时才带总数）；截断时底部再加一行不可选的 `.ct-menu-foot`（`repoTruncated`，发丝线上边）说明「只列出前 N 个，共 M 个」。菜单本身仍然是 `maxHeight` 上限 + 内部滚动，滚动不是丢数据。
 - **试管触发器** `.ct-vial`：26px 高胶囊，`flex: none`；里面是 10 × 16 的 SVG 迷你试管（液面 `rect` + 阈值 `line`）与百分比文字，`font-variant-numeric: tabular-nums`（数字变化时宽度不跳）。展开时 `aria-expanded='true'`，占用已贴近阈值时 `data-critical='true'` 转 warn 色。**官方的 `contextPressure` 没有读数时整个试管不渲染**（2.6.6）：新会话在第一条消息之前拿不到投影，宿主自己在那时也不画 `ContextMeter`，画一个点不动的灰「—」只会让空会话看起来像坏了；有读数就出现，读数消失（例如换会话）就跟着消失。
 - **胶囊对齐的是宿主的 dock 行，不是输入卡本身**：`conversation.input.dock` 渲染在整宽的 `.composerStack` 里，输入卡用 `--dsh-composer-card-max-width` 居中，而宿主自己的行（智能体任务栏、目标条、队列）在卡宽的基础上**每边再内缩 `--dsh-composer-dock-inset`**（它们的规则是 `100% - 2 × clearance - 4 × inset`，`max-width` 是 `card-max - 4 × inset`）。`.ct-repo-dock` 因此照抄这个盒子：
   `width: calc(100% - var(--dsh-composer-side-clearance, 16px) * 2 - var(--dsh-composer-dock-inset, 8px) * 4); max-width: calc(var(--dsh-composer-card-max-width, 720px) - var(--dsh-composer-dock-inset, 8px) * 4); margin: 0 auto`，

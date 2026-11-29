@@ -515,7 +515,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'probe', 'downloadIdle', 'downloadKeep', 'downloadContinue', 'downloadRetry',
       'downloadRunning', 'downloadDone', 'downloadUnsupported',
       'stateMissing', 'statePartial', 'stateFailed', 'stateSystem',
-      'repoSelectLabel', 'repoNone', 'repoTitle',
+      'repoSelectLabel', 'repoNone', 'repoTitle', 'repoTruncated',
       'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup',
       'trashEntry', 'trashEntryAria', 'trashDialogTitle', 'trashClose',
       'trashTitle', 'trashSessions', 'trashBin', 'trashOrphans', 'trashEmpty', 'trashNoSessions', 'trashNoOrphans',
@@ -1058,11 +1058,32 @@ test('the repository listbox is titled and separates "no repository"', () => {
   const head = nodes.find((node) => String(node.props.className || '') === 'ct-menu-head')
   assert.ok(head, 'the listbox renders a title line')
   assert.equal(head.props.role, 'presentation')
-  assert.equal(textOf(head), 'repoSelectLabel')
+  assert.equal(textOf(head), 'repoSelectLabel · 1')
   const order = nodes
     .filter((node) => ['ct-menu-head', 'ct-menu-sep', 'ct-menu-option'].includes(String(node.props.className || '').split(' ')[0]))
     .map((node) => String(node.props.className || '').split(' ')[0])
   assert.deepEqual(order, ['ct-menu-head', 'ct-menu-option', 'ct-menu-sep', 'ct-menu-option'])
+})
+
+test('the listbox says how many repositories the cap hid, and the pill keeps the full name', () => {
+  // The picker is capped (REPO_LIMIT); the account can have more, and the pill
+  // ellipsises a long name — both used to look like "missing repositories".
+  const repos = [
+    { nameWithOwner: 'Homer4033/one', private: false },
+    { nameWithOwner: 'org/two', private: true },
+  ]
+  repos.truncated = true
+  repos.total = 137
+  const nodes = renderDock([repos, 'Homer4033/one', '', false, true, null], { sessionId: 'session-cap', t: (key) => key })
+  const head = nodes.find((node) => String(node.props.className || '') === 'ct-menu-head')
+  assert.equal(textOf(head), 'repoSelectLabel · 2/137')
+  const foot = nodes.find((node) => String(node.props.className || '') === 'ct-menu-foot')
+  assert.ok(foot, 'the listbox explains the cap')
+  assert.equal(textOf(foot), 'repoTruncated')
+  const footNode = foot
+  assert.equal(footNode.props.role, 'presentation')
+  const pill = nodes.find((node) => String(node.props.className || '') === 'ct-repo-pill')
+  assert.match(pill.props.title, /^Homer4033\/one · repoTitle/, 'the tooltip carries the full owner/name')
 })
 
 test('a retired binding stays selectable; a closed pill renders no listbox', () => {

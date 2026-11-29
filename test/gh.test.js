@@ -20,6 +20,7 @@ import {
   parseGhAuthJson,
   parseGhAuthStatus,
   parseDeviceCode,
+  parseRepoGraphql,
   parseRepoList,
   prependGhPath,
   resolveGh,
@@ -536,8 +537,7 @@ test('login cannot start without an installed gh and cancel is harmless', () => 
   assert.throws(() => beginGithubLogin(tempHome(), { platform: 'linux', envPath: '' }), /not installed/)
 })
 
-test('parseRepoList keeps owner/name rows and drops anything else', () => {
-  const rows = parseRepoList(JSON.stringify([
+test('parseRepoList keeps owner/name rows and drops anything else', () => {  const rows = parseRepoList(JSON.stringify([
     { nameWithOwner: 'Homer4033/dsh-compression-tiers', isPrivate: false, updatedAt: '2026-11-19T00:00:00Z', pushedAt: '2026-11-19T01:00:00Z' },
     { nameWithOwner: 'Homer4033/dsh-compression-tiers', isPrivate: true },
     { nameWithOwner: 'not-a-name' },
@@ -569,4 +569,96 @@ test('listRepos reports a missing gh instead of an empty account', async () => {
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+test('parseRepoGraphql reads the viewer connection, its total and its cursor', () => {
+  const parsed = parseRepoGraphql(JSON.stringify({
+    data: {
+      viewer: {
+        repositories: {
+          totalCount: 7,
+          pageInfo: { hasNextPage: true, endCursor: 'CUR1' },
+          nodes: [
+            { nameWithOwner: 'Homer4033/one', isPrivate: false, pushedAt: '2026-11-01T00:00:00Z' },
+            { nameWithOwner: 'org/two', isPrivate: true, updatedAt: '2026-10-01T00:00:00Z' },
+            { nameWithOwner: 'bad name' },
+            { nameWithOwner: 'org/two' },
+          ],
+        },
+      },
+    },
+  }))
+  assert.equal(parsed.totalCount, 7)
+  assert.equal(parsed.hasNextPage, true)
+  assert.equal(parsed.endCursor, 'CUR1')
+  assert.deepEqual(parsed.rows.map((row) => row.nameWithOwner), ['Homer4033/one', 'org/two'])
+  assert.deepEqual(parseRepoGraphql('nope'), { rows: [], totalCount: 0, hasNextPage: false, endCursor: null })
+  assert.deepEqual(parseRepoGraphql('{"data":{"viewer":{}}}').rows, [])
+})
+
+test('listRepos asks for every affiliation, pages, and reports what the cap hid', async () => {
+  // 2026-11-30 report: "仓库显示不完全" — `gh repo list` only returns owned
+  // repositories, so an org or collaboration repo never reached the picker.
+  const calls = []
+  const run = async (gh, args) => {
+    calls.push(args.join(' '))
+    const page = args.some((arg) => arg === 'after=CUR1') ? 2 : 1
+    const nodes = page === 1
+      ? [
+        { nameWithOwner: 'Homer4033/owned', isPrivate: false, pushedAt: '2026-11-02T00:00:00Z' },
+        { nameWithOwner: 'org/granted', isPrivate: true, pushedAt: '2026-11-01T00:00:00Z' },
+      ]
+      : [{ nameWithOwner: 'friend/shared', isPrivate: false, pushedAt: '2026-10-01T00:00:00Z' }]
+    return {
+      code: 0,
+      stdout: JSON.stringify({
+        data: {
+          viewer: {
+            repositories: {
+              totalCount: 25,
+              pageInfo: { hasNextPage: page === 1, endCursor: page === 1 ? 'CUR1' : null },
+              nodes,
+            },
+          },
+        },
+      }),
+      stderr: '',
+    }
+  }
+  const listed = await listRepos('C:/none', { ghPath: 'gh', run, limit: 200 })
+  assert.equal(listed.ok, true)
+  assert.deepEqual(listed.repos.map((row) => row.nameWithOwner), ['Homer4033/owned', 'org/granted', 'friend/shared'])
+  assert.equal(calls.length, 2)
+  assert.match(calls[0], /affiliations: \[OWNER, COLLABORATOR, ORGANIZATION_MEMBER\]/)
+  assert.match(calls[0], /first=100/)
+  assert.match(calls[1], /after=CUR1/)
+  assert.equal(listed.total, 25)
+  assert.equal(listed.truncated, true)
+  assert.equal(listed.fallback, false)
+})
+
+test('listRepos falls back to the owned list when the query is refused', async () => {
+  const calls = []
+  const run = async (gh, args) => {
+    calls.push(args.join(' '))
+    if (args.includes('graphql')) return { code: 1, stdout: '', stderr: 'HTTP 403: Resource not accessible' }
+    return { code: 0, stdout: JSON.stringify([{ nameWithOwner: 'Homer4033/owned', isPrivate: true }]), stderr: '' }
+  }
+  const listed = await listRepos('C:/none', { ghPath: 'gh', run })
+  assert.equal(listed.ok, true)
+  assert.equal(listed.fallback, true)
+  assert.deepEqual(listed.repos, [{ nameWithOwner: 'Homer4033/owned', private: true, updatedAt: null, pushedAt: null }])
+  assert.equal(calls.some((call) => call.startsWith('repo list')), true, 'the fallback is the old command')
+})
+
+test('listRepos reports an expired login instead of an empty account', async () => {
+  const run = async () => ({
+    code: 1,
+    stdout: '',
+    stderr: 'HTTP 401: Requires authentication (https://api.github.com/graphql)',
+  })
+  const listed = await listRepos('C:/none', { ghPath: 'gh', run })
+  assert.equal(listed.ok, false)
+  assert.equal(listed.error, 'not-authenticated')
+  assert.deepEqual(listed.repos, [])
 })

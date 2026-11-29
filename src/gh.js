@@ -691,8 +691,9 @@ export async function ghAuthStatus(root, { platform = process.platform, arch = p
 
 /**
  * `gh repo list --json nameWithOwner,isPrivate,updatedAt,pushedAt` output →
- * sorted rows. A row that does not look like `owner/name` is dropped: the value
- * ends up in a git command line.
+ * sorted rows. This is the fallback path only: `gh repo list` lists the
+ * repositories the account **owns**, so an organization repository or one
+ * somebody invited you to collaborate on never shows up there.
  */
 export function parseRepoList(output) {
   let parsed
@@ -701,10 +702,35 @@ export function parseRepoList(output) {
   } catch {
     return []
   }
-  if (!Array.isArray(parsed)) return []
+  return normalizeRepoRows(parsed)
+}
+
+/**
+ * Rows from `gh api graphql` (`viewer.repositories`). The counts matter as much
+ * as the rows: the picker says "showing N of M" when the list was capped.
+ */
+export function parseRepoGraphql(output) {
+  let parsed
+  try {
+    parsed = JSON.parse(String(output || ''))
+  } catch {
+    return { rows: [], totalCount: 0, hasNextPage: false, endCursor: null }
+  }
+  const connection = parsed?.data?.viewer?.repositories || null
+  const pageInfo = connection?.pageInfo || {}
+  return {
+    rows: normalizeRepoRows(connection?.nodes),
+    totalCount: Number(connection?.totalCount) || 0,
+    hasNextPage: pageInfo.hasNextPage === true,
+    endCursor: typeof pageInfo.endCursor === 'string' ? pageInfo.endCursor : null,
+  }
+}
+
+/** One place validates a `owner/name` row: the value ends up in a git command. */
+function normalizeRepoRows(list) {
   const seen = new Set()
   const repos = []
-  for (const row of parsed) {
+  for (const row of Array.isArray(list) ? list : []) {
     const name = typeof row?.nameWithOwner === 'string' ? row.nameWithOwner.trim() : ''
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name) || name.length > 200) continue
     if (seen.has(name)) continue
@@ -719,27 +745,85 @@ export function parseRepoList(output) {
   return repos
 }
 
-/**
- * The signed-in account's repositories, so a session can be bound to one.
- * `gh` inherits the proxy from the environment; a missing login is reported as
- * such instead of an empty list.
- */
-export async function listRepos(root, { limit = 100, proxy = null, platform = process.platform, envPath = process.env.PATH, env = process.env } = {}) {
-  const gh = resolveGh(root, platform, envPath)
-  if (!gh) return { ok: false, error: 'gh-not-installed', repos: [], detail: '' }
-  const result = await runCommand(gh, [
-    'repo', 'list',
-    '--limit', String(limit),
-    '--json', 'nameWithOwner,isPrivate,updatedAt,pushedAt',
-  ], { timeoutMs: 30_000, env: proxy ? { ...env, ...proxyEnv(proxy) } : env })
-  const detail = `${result.stdout}${result.stderr}`.trim().slice(-400)
-  if (result.code !== 0) {
-    const failure = /not logged in|authentication|gh auth login/i.test(detail)
-      ? 'not-authenticated'
-      : /dial tcp|timeout|connection|proxy/i.test(detail) ? 'network' : 'failed'
-    return { ok: false, error: failure, repos: [], detail }
+/** `viewer.repositories` with every affiliation — what `gh repo list` cannot do. */
+const REPO_GRAPHQL = `query($first: Int!, $after: String) {
+  viewer {
+    repositories(first: $first, after: $after, affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: { field: PUSHED_AT, direction: DESC }) {
+      totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes { nameWithOwner isPrivate updatedAt pushedAt }
+    }
   }
-  return { ok: true, error: null, repos: parseRepoList(result.stdout), detail }
+}`
+const REPO_PAGE_SIZE = 100
+const REPO_LIMIT = 300
+
+function classifyRepoFailure(detail) {
+  if (/not logged in|authentication|bad credentials|gh auth login|401/i.test(detail)) return 'not-authenticated'
+  if (/dial tcp|timeout|connection|proxy|no such host/i.test(detail)) return 'network'
+  return 'failed'
+}
+
+/**
+ * The repositories the signed-in account can push to, so a session can be bound
+ * to one. `gh repo list` only returns owned repositories (2026-11-30 report:
+ * "仓库显示不完全"), so the primary path is the GraphQL viewer connection with
+ * owner / collaborator / organization-member affiliations; the old command stays
+ * as the fallback for a `gh` too old to answer it.
+ */
+export async function listRepos(root, { limit = REPO_LIMIT, proxy = null, platform = process.platform, envPath = process.env.PATH, env = process.env, run = runCommand, ghPath = '' } = {}) {
+  const gh = ghPath || resolveGh(root, platform, envPath)
+  if (!gh) return { ok: false, error: 'gh-not-installed', repos: [], detail: '' }
+  const commandEnv = proxy ? { ...env, ...proxyEnv(proxy) } : env
+  const wanted = Math.max(1, Math.min(Number(limit) || REPO_LIMIT, 1000))
+  const repos = []
+  let totalCount = 0
+  let detail = ''
+  let after = null
+  let failure = null
+  for (let page = 0; page < 10 && repos.length < wanted; page += 1) {
+    const first = Math.min(REPO_PAGE_SIZE, wanted - repos.length)
+    const args = ['api', 'graphql', '-f', `query=${REPO_GRAPHQL}`, '-F', `first=${first}`]
+    if (after) args.push('-f', `after=${after}`)
+    const result = await run(gh, args, { timeoutMs: 30_000, env: commandEnv })
+    detail = `${result.stdout}${result.stderr}`.trim().slice(-400)
+    if (result.code !== 0) {
+      failure = classifyRepoFailure(detail)
+      break
+    }
+    const parsed = parseRepoGraphql(result.stdout)
+    totalCount = parsed.totalCount || totalCount
+    const known = new Set(repos.map((row) => row.nameWithOwner))
+    for (const row of parsed.rows) {
+      if (!known.has(row.nameWithOwner)) repos.push(row)
+    }
+    if (!parsed.hasNextPage || !parsed.endCursor) break
+    after = parsed.endCursor
+  }
+  if (repos.length === 0 && failure) {
+    // Fallback: a gh build that cannot answer the query (or a token without
+    // GraphQL access). Owned repositories only — better than an empty picker.
+    const result = await run(gh, [
+      'repo', 'list',
+      '--limit', String(wanted),
+      '--json', 'nameWithOwner,isPrivate,updatedAt,pushedAt',
+    ], { timeoutMs: 30_000, env: commandEnv })
+    const fallbackDetail = `${result.stdout}${result.stderr}`.trim().slice(-400)
+    if (result.code !== 0) {
+      return { ok: false, error: classifyRepoFailure(fallbackDetail), repos: [], detail: fallbackDetail, total: 0, truncated: false, fallback: true }
+    }
+    const rows = parseRepoList(result.stdout)
+    return { ok: true, error: null, repos: rows, detail: fallbackDetail, total: rows.length, truncated: false, fallback: true }
+  }
+  return {
+    ok: true,
+    error: null,
+    repos,
+    detail,
+    total: totalCount > repos.length ? totalCount : repos.length,
+    truncated: totalCount > repos.length,
+    fallback: false,
+  }
 }
 
 /** Device-code page `gh` sends the user to once the flow starts. */
