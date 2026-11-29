@@ -91,6 +91,26 @@ function listLooksLikeArray(value) {
   return Array.isArray(value) ? value : (value ? [value] : [])
 }
 
+/**
+ * The host round-trips every tool result through JSON and refuses anything it
+ * cannot reproduce exactly ("value is not lossless JSON"), and one `undefined`
+ * field is enough: 3.10.0 shipped a `type` view that carried `info.value` /
+ * `info.matched`, which the worker never sends, so every real `computer_use
+ * type` failed even though the typing had already landed. Drop those keys and
+ * flatten non-finite numbers instead of patching one view at a time (3.10.1).
+ */
+export function losslessResult(value) {
+  if (Array.isArray(value)) return value.map(losslessResult)
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (!value || typeof value !== 'object') return value === undefined ? undefined : value
+  const out = {}
+  for (const [key, item] of Object.entries(value)) {
+    if (item === undefined) continue
+    out[key] = losslessResult(item)
+  }
+  return out
+}
+
 /** The bundled Windows PowerShell is the stable UIA host; pwsh is a fallback. */
 export function resolvePowerShell(options = {}) {
   const platform = options.platform || process.platform
@@ -223,6 +243,10 @@ export class ComputerController {
   }
 
   async run(args = {}, exec) {
+    return losslessResult(await this.runAction(args, exec))
+  }
+
+  async runAction(args = {}, exec) {
     const action = String(args.action || 'status').trim().toLowerCase()
     if (!COMPUTER_ACTIONS.includes(action)) {
       return { ok: false, action, text: `computer_use: unknown action "${action}"; use ${COMPUTER_ACTIONS.join(', ')}` }
@@ -808,15 +832,19 @@ export class ComputerController {
     if (args.submit === true) {
       submitted = await this.request('key', { keys: 'Enter', hwnd: hwnd || 0 })
     }
-    return {
+    // The worker only reports value/matched for the setValue path; `type` is
+    // click-and-send, so keep those keys out entirely instead of passing an
+    // undefined through (see losslessResult).
+    const result = {
       ok: true,
       action: 'type',
       target: elementId || (hwnd ? `hwnd=${hwnd}` : 'foreground'),
       method: info.method,
-      value: info.value,
-      matched: info.matched,
-      text: `computer type ${text.length} chars into ${elementId || (hwnd ? `hwnd=${hwnd}` : 'foreground')}\nmethod: ${info.method}${submitted ? '\nsubmitted with Enter' : ''}`,
+      text: `computer type ${text.length} chars into ${elementId || (hwnd ? `hwnd=${hwnd}` : 'foreground')}\nmethod: ${info.method}${Number.isFinite(info.x) ? ` (click at ${info.x},${info.y})` : ''}${submitted ? '\nsubmitted with Enter' : ''}`,
     }
+    if (typeof info.value === 'string') result.value = info.value
+    if (typeof info.matched === 'boolean') result.matched = info.matched
+    return result
   }
 
   async keyView(args) {

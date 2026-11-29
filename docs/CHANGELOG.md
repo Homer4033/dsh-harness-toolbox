@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.10.1 — 2026-11-29
+
+- **修 `computer_use type` 在真实宿主里每次都被拒收**：装好 3.10.0 实机一调就报 `tool "computer_use" returned invalid output: value is not lossless JSON`。原因是 `typeView` 把 `value: info.value` 与 `matched: info.matched` 带进了结果，而「点击 + `SendInput`」这条路径的 worker 从来不返回这两个字段——宿主对工具结果做严格 JSON 往返校验，一个 `undefined` 就让整次调用作废。**动作其实已经执行**：实机两次报错的调用分别把 `preexisting鼠标优先 3.10.0` 写进文本框、把 `replaced by 3.10.0` 写进 RichTextBox，只有回给模型的结果被丢掉，所以模型既看不到成功、还可能重试造成重复输入。同一类问题 3.6.1 在 `memory_dream` 上已经遇到过一次。
+- **改法**：`src/computer.js` 新增 `losslessResult()`（递归丢掉 `undefined`、非有限数字落 `null`），`run()` 统一经它返回，任何视图以后都漏不出来；`typeView` 另改成只在 `value` 是字符串 / `matched` 是布尔时才带这两个键，并在文案里补 `(click at x,y)`，与 `click` 的回报一致。
+- 测试 436 → **439**：新增 `losslessResult` 的归一化用例、`type` 结果能无损 JSON 往返且整棵结果树没有 `undefined`、setValue 路径仍报 `value` / `matched`。
+- **装好 3.10.0 并重启 DSH 后的实机复验**：`list_windows` 里宿主窗口仍被拒绝（`the DSH host window`），目标窗口 `CT mouse target 3.10.0` 正常；`snapshot` 后 `click` 元素 **e4** 回报 `method: mouse (click at 318,381)`，正好是该按钮中心，按钮回调记录的 `Cursor.Position` 也是 `318,381`（点击前把光标 park 到 6,6），审计里留下 `click e4 ok detail "click at 318,381"`；`type` 到 **e2** 文本落盘为 `preexisting鼠标优先 3.10.0`；`type --replace` 到 **e3**（初值 `old value to replace`）落盘为 `replaced by 3.10.0`，证明 Ctrl+A 覆盖在真实宿主里同样生效；最后 `stop` 拆掉 worker / 热键 / 光晕并留下 stop 文件。
+- 文档：本页、README 中英。版本 3.10.1。
+- 顺带记一笔：**3.9.1 没有发布到 npm**（那个 stage 按用户决定作废，改动随 3.10.0 一起上线），仓库里仍保留 `v3.9.1` tag 与本节历史。
+
 ## 3.10.0 — 2026-11-29
 
 - **电脑控制改成鼠标优先**（用户：「电脑控制默认是控制鼠标光标。」，并选定「改成鼠标优先（默认动光标）」）：原来按元素操作走的是 UIA 模式——`InvokePattern` 之类在进程内触发，光标不动、前台也不一定变，所以用户在屏幕上看不到「AI 正在点这里」。现在默认走真实鼠标，UIA 只在做不到时兜底。

@@ -10,6 +10,7 @@ import {
   ComputerController,
   SENSITIVE_APP_PATTERN,
   deniedAppReason,
+  losslessResult,
   resolvePowerShell,
   screenLooksBlank,
 } from '../src/computer.js'
@@ -223,6 +224,72 @@ test('mutating actions acquire the lease and report the mechanism', async () => 
   assert.equal(typed.ok, true)
   assert.equal(typed.method, 'value')
   assert.match(typed.text, /submitted with Enter/)
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('the type view survives the host JSON round-trip when the worker omits value', async () => {
+  // 3.10.0 shipped with `value: info.value` / `matched: info.matched`, which the
+  // click-and-send path never returns; the host then rejected every real call
+  // with "value is not lossless JSON" even though the typing had landed.
+  const { controller, home } = fakeController({
+    request: async (cmd) => {
+      if (cmd === 'type') return { ok: true, method: 'click-unicode', length: 5, focused: 'ctInput', x: 318, y: 381 }
+      return { ok: true }
+    },
+  })
+  const typed = await controller.run({ action: 'type', elementId: 'e2', text: 'hello' }, exec())
+  assert.equal(typed.ok, true)
+  assert.equal(typed.method, 'click-unicode')
+  assert.equal('value' in typed, false)
+  assert.equal('matched' in typed, false)
+  assert.match(typed.text, /click at 318,381/)
+  assert.deepEqual(JSON.parse(JSON.stringify(typed)), typed)
+  // Nothing nested anywhere in the result may hide an undefined.
+  const walk = (value, path) => {
+    assert.notEqual(value, undefined, `undefined at ${path}`)
+    if (value && typeof value === 'object') {
+      for (const [key, item] of Object.entries(value)) walk(item, `${path}.${key}`)
+    }
+  }
+  walk(typed, 'result')
+  await controller.dispose()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('the tool boundary strips what JSON cannot reproduce, and keeps what it can', () => {
+  const stripped = losslessResult({
+    ok: true,
+    method: 'mouse',
+    missing: undefined,
+    nested: { alsoMissing: undefined, keep: 0 },
+    list: [{ drop: undefined, keep: 'x' }],
+    notFinite: Number.NaN,
+    infinite: Number.POSITIVE_INFINITY,
+    nothing: null,
+  })
+  assert.deepEqual(stripped, {
+    ok: true,
+    method: 'mouse',
+    nested: { keep: 0 },
+    list: [{ keep: 'x' }],
+    notFinite: null,
+    infinite: null,
+    nothing: null,
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(stripped)), stripped)
+})
+
+test('the setValue path still reports value and matched', async () => {
+  const { controller, home } = fakeController({
+    request: async (cmd) => {
+      if (cmd === 'type') return { ok: true, method: 'value', value: 'hello', matched: true, length: 5 }
+      return { ok: true }
+    },
+  })
+  const typed = await controller.run({ action: 'type', elementId: 'e2', text: 'hello' }, exec())
+  assert.equal(typed.value, 'hello')
+  assert.equal(typed.matched, true)
   await controller.dispose()
   rmSync(home, { recursive: true, force: true })
 })
