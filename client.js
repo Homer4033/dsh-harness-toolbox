@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.8.1'
+    const PLUGIN_VERSION = '3.8.2'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -694,9 +694,12 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlWeb: '网页',
         controlDesktop: '电脑',
         controlStop: '停止',
+        controlStopHint: '立即停止，并记为人工停止（下一动作需先恢复）',
         controlHint: '按 {hotkey} 中止',
         controlResume: '恢复',
+        controlResumeHint: '清除「人工停止」，让下一动作可以继续',
         controlRelease: '释放',
+        controlReleaseHint: '只让出当前租约，不记为人工停止（下一个动作会重新取得）',
         backupTitle: '本地备份',
         backupEnabled: '已启用',
         backupDisabled: '已停用',
@@ -1030,9 +1033,12 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlWeb: 'the web',
         controlDesktop: 'the computer',
         controlStop: 'Stop',
+        controlStopHint: 'Stop now and record it as a human stop (resume before the next action)',
         controlHint: 'Press {hotkey} to stop',
         controlResume: 'Resume',
+        controlResumeHint: 'Clear the human stop so the next action can run',
         controlRelease: 'Release',
+        controlReleaseHint: 'Give up the current lease only; the next action takes a new one',
         backupTitle: 'Local backups',
         backupEnabled: 'On',
         backupDisabled: 'Off',
@@ -4975,11 +4981,13 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const hotkey = typeof control.stopHotkey === 'string' && control.stopHotkey ? control.stopHotkey : 'Ctrl+Shift+E'
       const scope = control.scope === 'desktop' ? t('controlDesktop') : t('controlWeb')
       const label = stopped ? t('controlStopped') : t('controlActive').replace('{scope}', scope)
-      // The in-page rim can only frame the DSH renderer. A desktop takeover is
-      // outlined by the native screen-wide glow instead, so the rim is kept as
-      // the fallback for the case where that native window is not running.
+      // The in-page rim can only frame the DSH renderer. A desktop lease is
+      // outlined by the native screen-wide glow instead; the rim is the
+      // fallback only for a host where that window cannot exist. Gating on the
+      // glow being *available* (not on "running") keeps the DSH-only frame from
+      // flashing for a poll or two while the helper starts.
       const computer = payload && payload.computer ? payload.computer : null
-      const nativeGlow = Boolean(computer && computer.overlay && computer.overlay.running === true)
+      const nativeGlow = Boolean(computer && computer.supported === true && computer.overlay && !computer.overlay.error)
       const drawEdge = live && (control.scope !== 'desktop' || !nativeGlow)
       const layer = h('div', {
         key: 'control-layer',
@@ -5000,15 +5008,20 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           ? actionButton('controlResume', t('controlResume'), {
             primary: true,
             disabled: busy,
+            title: t('controlResumeHint'),
             onClick: function () { act('resume') },
           })
           : actionButton('controlStop', t('controlStop'), {
             primary: true,
             disabled: busy,
+            title: t('controlStopHint'),
             onClick: function () { act('stop') },
           }),
-        actionButton('controlRelease', t('controlRelease'), {
+        // Releasing after a stop would be a no-op: only "resume" clears the
+        // human-stop record. Offer one clear choice per state.
+        stopped ? null : actionButton('controlRelease', t('controlRelease'), {
           disabled: busy,
+          title: t('controlReleaseHint'),
           onClick: function () { act('release') },
         })))
       return typeof document !== 'undefined' && ReactDOM && typeof ReactDOM.createPortal === 'function'
@@ -5549,17 +5562,19 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           actionButton('computerStop', t('computerStop'), {
             primary: true,
             disabled: busy || !active,
-            title: active ? '' : t('computerNone'),
+            title: active ? t('computerStopHint') : t('computerNone'),
             onClick: function () { act('stop') },
           }),
           actionButton('computerResume', t('computerResume'), {
             disabled: busy || !stopped,
-            title: stopped ? '' : t('computerNone'),
+            title: stopped ? t('computerResumeHint') : t('computerNone'),
             onClick: function () { act('resume') },
           }),
           actionButton('computerRelease', t('computerRelease'), {
-            disabled: busy || (!active && !stopped),
-            title: (!active && !stopped) ? t('computerNone') : '',
+            // Release only makes sense while a lease exists: after a stop the
+            // lease is already gone, and only "resume" clears that record.
+            disabled: busy || !active,
+            title: active ? t('computerReleaseHint') : t('computerNone'),
             onClick: function () { act('release') },
           }),
           actionButton('computerProbe', t('computerProbe'), {

@@ -2,6 +2,13 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.8.2 — 2026-11-29
+
+- **修「启动彩虹边缘前先闪一圈 DSH 旧边缘」**（用户：「为啥启动彩虹边缘前还有之前 DSH 窗口的边缘显示」）：客户端原来用 `computer.overlay.running` 判断要不要画页面内的 `.ct-control-edge`，而租约是在 `ensureWorker` 之前建立的，原生光晕要等 helper 启动后才 real running——中间那 1–3 秒里面板轮询会先画出一圈只框住 DSH 窗口的网页边框，看起来就是旧版残留。现在改按「原生光晕是否可得」判断：`computer.supported === true` 且 `overlay.error` 为空就交给原生光晕，**即使 `running` 还是 false 也不画页面边缘**；只有 `supported` 为假（非 Windows）或光晕真的报错时才退回页面边缘兜底。单测覆盖了四种分支（可得 / 启动中 / 报错 / 非 Windows），租约建立后的第一次轮询就已经不画旧边框。
+- **把「恢复」和「释放」的区别写进界面**（用户：「‘恢复’和‘释放’有啥差别、意义不明」）：两者都只是让 agent 下一轮能继续，但语义不同——`stop()` 停一切并记为人工停止（下一动作被拒）、`resume()` 只清「人工停止」记录、`release()` 只让出当前租约且不记停止。原来面板在停止状态下仍可点「释放」，点了什么也不会变（`release()` 不动 `stopped`），所以看起来莫名其妙。现在：面板的「释放」只在有活跃租约时可用（停止后置灰），三个动作都带说明语义的 `title`（「停止＝立即停止并记为人工停止」「恢复＝清除人工停止」「释放＝只让出租约、不记为人工停止」）；右下角浮层在停止状态**只给「恢复」**，不再并列一个无意义的「释放」。
+- 测试仍 424 条（新增断言挂在原用例里）：停止后浮层只有 `controlResume`、面板「释放」在无租约时置灰、desktop 租约在 `overlay.running === false` 且无错误时不画页面边缘、`overlay.error` 或非 Windows 时才退回边缘。
+- 契约与文档：[AGENTS.md](../AGENTS.md) 第 27 条、[FACTS.md](FACTS.md)、[VERIFY.md](VERIFY.md)、[UI.md](UI.md)（电脑控制页与接管浮层）、[CONSTRAINTS.md](CONSTRAINTS.md#第-27-条)、README 中英。版本 3.8.2。
+
 ## 3.8.1 — 2026-11-29
 
 - **修 3.8.0 的发布产物与 tag 不一致**：npm 上的 `dsh-harness-toolbox@3.8.0`（staged tarball shasum `5bd1afed`）是在两个后续提交（`9be5526`、`53cc5e9`）之前构建的，与 `v3.8.0` 指向的 `53cc5e9` 不同，所以发布出去的文件少了三处修复：热键首次写 stop 文件前自建父目录、光晕三圈改为 52 / 24 / 3px 与 0.14 / 0.34 / 0.95、停止后再次动作返回 `stopped: true`。3.8.1 与 tag `v3.8.1` 完全一致，功能上等同 3.8.0 的仓库状态。

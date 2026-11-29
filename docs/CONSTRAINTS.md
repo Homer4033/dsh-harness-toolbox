@@ -162,7 +162,9 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 - **热键**：`startHotkey()` 不再要求 worker 存活（`-KillPid 0` 表示没有要杀的 pid）；`windows-hotkey.ps1` 的 `-Mode auto` 先试 `RegisterHotKey`，失败（组合键被别的软件占用）自动退到 `SetWindowsHookEx(WH_KEYBOARD_LL)`，钩子回调在 C# 里直接写 stop 文件、杀 worker、`PostThreadMessage` 唤醒消息循环退出；`ready` 行回报 `mode: register|hook`，`computer_use status` 的 `hotkey: { running, pid, mode, error }` 照实回报。两条路径都用 `keybd_event` 注入真实按键验证过会写出 `{"at":…,"reason":"hotkey Ctrl+Shift+E"}`。
 - **光晕**：`ensureTakeover()` 在每次 mutating 动作写心跳 `<stateDir>/takeover.json`（`until` = 租约到期、`at`、`hotkey`），再确保 `windows-overlay.ps1` 存活。窗口覆盖整个虚拟屏幕（`SetProcessDpiAwarenessContext` 优先，逐级退回），按 `Screen.AllScreens` 每块屏画三圈渐变边（青→紫→粉→琥珀，中带旋转 + 呼吸），主屏底部写「AI 接管中 · 按 <热键> 中止」；`WS_EX_TRANSPARENT|NOACTIVATE|TOOLWINDOW` + `ShowActivated=False` 保证鼠标穿透、不抢焦点、不上 Alt+Tab。它自己盯 stop 文件、心跳 `until`、父进程 pid（以及可选 TTL），任一成立即关闭——三种关闭路径都已实机验证，不留孤儿窗口。WPF 不可用时只报 `error` 并降级。
 - **停止语义**：worker 退出、请求超时、`killWorker` 三条路径都用 `tagStop()` 打 `code: 'stopped'`，`run()` 返回 `{ ok: false, stopped: true, control }` 并停掉光晕/热键，不再报成崩溃；`control.status()` 消费 stop 文件，面板轮询就能翻成「AI 控制已停止」并给出恢复按钮。
-- **页面浮层边界**：`.ct-control-edge` 只给 `web_test` 租约；desktop 租约且 `computer.overlay.running` 为真时不画页面边缘（原生光晕负责整块屏幕），原生窗口没起来时才退回页面边缘。胶囊、按钮与审计不变。
+- **页面浮层边界（3.8.2 修正）**：`.ct-control-edge` 只给 `web_test` 租约，或宿主根本画不出原生光晕（`computer.supported !== true` / `overlay.error` 非空）时兜底；**不得按 `overlay.running` 判断**——租约在 `ensureWorker` 之前建立、光晕要等 helper 启动，按 running 判断会让页面先闪 1–3 秒只框住 DSH 窗口的旧边缘（用户：「为啥启动彩虹边缘前还有之前 DSH 窗口的边缘显示」）。
+
+**3.8.2：三个动作的区别写进界面。** `stop()` 停一切并记为人工停止（下一动作被拒）、`resume()` 只清「人工停止」记录、`release()` 只让出当前租约且不记停止——因此「释放」只在有活跃租约时可用（停止后租约已经没了，置灰），三个按钮都带说明语义的 `title`；右下角浮层在停止状态只给「恢复」，不再并列一个点了也不会改变状态的「释放」。
 
 ### 第 28 条
 

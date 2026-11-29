@@ -3063,6 +3063,24 @@ test('the control page renders status, the takeover buttons, settings and the au
   const audit = nodes.filter((node) => hasClass(node, 'ct-audit-row'))
   assert.equal(audit.length, 1)
   assert.match(deepText(audit[0]), /clicke2/)
+
+  // After a stop the lease is already gone: 释放 has nothing to release, and
+  // only 恢复 clears the human-stop record.
+  const stoppedPayload = {
+    control: { active: false, scope: 'desktop', stopped: true, stopHotkey: 'Ctrl+Shift+E', audit: [] },
+    computer: { supported: true, worker: { running: false }, stopHotkey: 'Ctrl+Shift+E' },
+    webTest: { running: false, headless: true },
+    settings: { computer: { stopHotkey: 'Ctrl+Shift+E', leaseMinutes: 10 }, webTest: { headless: true } },
+  }
+  const stoppedPlugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([stoppedPayload, '', false, 'Ctrl+Shift+E', '10'])))
+  const stoppedButtons = collect(stoppedPlugin.__test.control.page({ t: (key) => key }))
+    .filter((node) => node.props && node.props['data-action'])
+  assert.equal(stoppedButtons[0].props.disabled, true, 'stop needs a live lease')
+  assert.equal(stoppedButtons[1].props.disabled, false, 'resume is the way back')
+  assert.equal(stoppedButtons[2].props.disabled, true, 'release has nothing to let go after a stop')
+  assert.match(stoppedButtons[2].props.title, /computerNone/)
   assert.match(source, /navComputer: '电脑'/)
   assert.match(source, /navComputer: 'Computer'/)
 })
@@ -3093,15 +3111,16 @@ test('the floating takeover pill shows a full-frame edge, the stop hotkey and th
     : fakeReact([stopped, false])))
   nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
   buttons = nodes.filter((node) => node.props && node.props['data-action'])
-  assert.deepEqual(buttons.map((node) => node.props['data-action']), ['controlResume', 'controlRelease'])
+  assert.deepEqual(buttons.map((node) => node.props['data-action']), ['controlResume'], 'resume is the only choice after a stop')
   assert.equal(nodes.some((node) => hasClass(node, 'ct-control-edge')), false, 'a stopped lease draws no edge')
   assert.equal(nodes.some((node) => hasClass(node, 'ct-control-hint')), false, 'no stop hint after the stop')
 
-  // A desktop lease is outlined by the native screen-wide glow; the in-page
-  // rim would only frame the DSH renderer and is kept as the fallback.
+  // A desktop lease is outlined by the native screen-wide glow. The rim is a
+  // fallback for a host that cannot draw that window at all — not for the few
+  // seconds the helper is still starting, which used to flash a DSH-only frame.
   const desktopGlow = {
     control: { active: true, scope: 'desktop', stopped: false, stopHotkey: 'Ctrl+Shift+E' },
-    computer: { overlay: { running: true }, worker: { running: true } },
+    computer: { supported: true, overlay: { running: true, error: '' }, worker: { running: true } },
   }
   plugin = module.factory((specifier) => (specifier === 'react-dom'
     ? { createPortal: (node) => node }
@@ -3110,15 +3129,35 @@ test('the floating takeover pill shows a full-frame edge, the stop hotkey and th
   assert.equal(nodes.some((node) => hasClass(node, 'ct-control-edge')), false, 'the native glow replaces the in-page rim')
   assert.ok(nodes.some((node) => hasClass(node, 'ct-control-pill')), 'the pill stays available in the page')
 
-  const desktopFallback = {
+  const desktopStarting = {
     control: { active: true, scope: 'desktop', stopped: false, stopHotkey: 'Ctrl+Shift+E' },
-    computer: { overlay: { running: false } },
+    computer: { supported: true, overlay: { running: false, error: '' } },
   }
   plugin = module.factory((specifier) => (specifier === 'react-dom'
     ? { createPortal: (node) => node }
-    : fakeReact([desktopFallback, false])))
+    : fakeReact([desktopStarting, false])))
   nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
-  assert.ok(nodes.some((node) => hasClass(node, 'ct-control-edge')), 'without the native window the rim is still drawn')
+  assert.equal(nodes.some((node) => hasClass(node, 'ct-control-edge')), false, 'a starting helper must not flash a DSH-only rim')
+
+  const desktopBroken = {
+    control: { active: true, scope: 'desktop', stopped: false, stopHotkey: 'Ctrl+Shift+E' },
+    computer: { supported: true, overlay: { running: false, error: 'WPF unavailable' } },
+  }
+  plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([desktopBroken, false])))
+  nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
+  assert.ok(nodes.some((node) => hasClass(node, 'ct-control-edge')), 'a failed glow falls back to the in-page rim')
+
+  const desktopUnsupported = {
+    control: { active: true, scope: 'desktop', stopped: false, stopHotkey: 'Ctrl+Shift+E' },
+    computer: { supported: false },
+  }
+  plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([desktopUnsupported, false])))
+  nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
+  assert.ok(nodes.some((node) => hasClass(node, 'ct-control-edge')), 'a non-Windows host keeps the in-page rim')
   assert.match(source, /\.ct-control-layer \{/)
   assert.match(source, /\.ct-control-edge \{/)
   assert.match(source, /\.ct-control-hint \{/)
