@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.8.2-0f172a?style=flat-square" alt="Version 3.8.2" />
+  <img src="https://img.shields.io/badge/Version-3.8.3-0f172a?style=flat-square" alt="Version 3.8.3" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.8.3**：修「立即提案」一直显示「处理中…」——把 `memoryBusy` 当成了成功文案，而 202 只表示「已开始」，后台批次跑完后没人改这条消息。现在点击后让状态行显示「运行中…」，轮询看到结束就改成「提案已生成，列表已刷新」并重读提案队列。顺带明确：**提案不是 AI 生成的**，它是离线确定性规则（相似度 / 遗忘分 / 候选），只写 `proposals.jsonl`；模型只在会话里用 `memory_dream review` / `decide` 参与筛选，人在面板提案区做同样的决定。
 - **3.8.2**：接管提示两处收尾。① 启动时不再先闪一圈只框住 DSH 窗口的旧边缘——页面边缘只在非 Windows 或原生光晕报错时兜底，不再等 `overlay.running`；② 「恢复」与「释放」的区别写进界面：停止后浮层只给「恢复」，面板「释放」只在有租约时可用，三个动作都带语义 `title`（停止 = 记为人工停止 / 恢复 = 清除人工停止 / 释放 = 只让出租约）。测试仍 424。
 - **3.8.1**：修 3.8.0 的发布产物与 tag 不一致——npm 上的 3.8.0 是在两个后续提交之前构建的，少了「热键首次写 stop 文件前自建目录」「光晕亮度」「停止后重试返回 `stopped: true`」三处修复。3.8.1 与 `v3.8.1` 完全一致，功能上等同 3.8.0 的仓库状态；本条也记录了装好 3.8.0 并重启 DSH 后的实机复验：屏幕级渐变光晕、`Ctrl+Shift+E` 真的停止、面板翻成「已停止」并可点「恢复」。
 - **3.8.0**：桌面接管改成**屏幕级原生渐变光晕**，停止键不再掉链子。3.7.2 实测时按 `Ctrl+Shift+E` 其实已经杀掉了 UIA worker（退出码 `4294967295`），但页面里的边缘只框住 DSH 窗口、`status` 也不读 stop 文件，所以既看不到「已中止」，面板还继续显示接管中。现在：
@@ -415,10 +416,10 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.8.2`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.8.3`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.8.2` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.8.3` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。

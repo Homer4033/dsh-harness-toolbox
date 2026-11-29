@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.8.3 — 2026-11-29
+
+- **修「立即提案」一直显示「处理中…」**（用户：「点『立即提案』一直显示处理中…。提案是 AI 处理吗？」）：`runDreamNow()` 把 `memoryBusy`（「处理中…」）当成了 POST 成功后的提示文案，而 `action: 'run'` 的 202 只表示「已开始」——真正的批次在后台跑，轮询看到 `running` 变回 false 时没有任何代码去改这条消息，于是它永远停在「处理中…」。实机核对：19:58:29 那次手动批次其实已经跑完（4 个工作区全部 ok、proposed 0、protectedCandidates 1），只是界面没更新。
+- **改法**：点击后的 202 不再写「处理中…」，改由状态行显示「运行中…」；轮询看到 `running` 从 true 变 false 时把消息改成「提案已生成，列表已刷新」，并顺带刷新记忆页（提案队列走另一个接口，不刷新就看不到新提案）。上一次 running 读数记在 `mounted` 引用对象上，不新增 hook（避免打乱面板 hook 顺序、也避免测试里的 ref 队列错位）。
+- **提案不是 AI 生成的**：`dream()` / `dreamProjects()` 是确定性规则（`similarityV2` 相似度、`importanceOf` 遗忘分、`retireCandidates` 候选），只读写 `proposals.jsonl`，**不调用任何模型**；模型只有在会话里通过 `memory_dream` 的 `review` / `decide` 参与筛选，人在面板提案区做同样的决定。这一点写进了 FACTS。
+- 测试 424 条不变：`memoryDreamDone` 进字典必备键，并断言 `runDreamNow` 不再用 `memoryBusy` 当成功文案、完成边沿存在。
+- 契约与文档：[FACTS.md](FACTS.md)（提案是离线规则、面板刷新行为）、README 中英、CHANGELOG。版本 3.8.3。
+
 ## 3.8.2 — 2026-11-29
 
 - **修「启动彩虹边缘前先闪一圈 DSH 旧边缘」**（用户：「为啥启动彩虹边缘前还有之前 DSH 窗口的边缘显示」）：客户端原来用 `computer.overlay.running` 判断要不要画页面内的 `.ct-control-edge`，而租约是在 `ensureWorker` 之前建立的，原生光晕要等 helper 启动后才 real running——中间那 1–3 秒里面板轮询会先画出一圈只框住 DSH 窗口的网页边框，看起来就是旧版残留。现在改按「原生光晕是否可得」判断：`computer.supported === true` 且 `overlay.error` 为空就交给原生光晕，**即使 `running` 还是 false 也不画页面边缘**；只有 `supported` 为假（非 Windows）或光晕真的报错时才退回页面边缘兜底。单测覆盖了四种分支（可得 / 启动中 / 报错 / 非 Windows），租约建立后的第一次轮询就已经不画旧边框。

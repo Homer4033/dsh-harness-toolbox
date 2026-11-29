@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.8.2'
+    const PLUGIN_VERSION = '3.8.3'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -544,6 +544,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryDreamRun: '立即提案',
         memoryDreamCancel: '取消剩余',
         memoryDreamCancelSent: '已请求取消，当前工作区做完就停',
+        memoryDreamDone: '提案已生成，列表已刷新',
         memoryDreamSaved: '计划已保存',
         memoryDreamClean: '计划没有改动',
         memoryDreamFailed: '夜间做梦失败：',
@@ -883,6 +884,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryDreamRun: 'Propose now',
         memoryDreamCancel: 'Cancel rest',
         memoryDreamCancelSent: 'Cancel requested: stops after the current workspace',
+        memoryDreamDone: 'Proposals generated; the list was refreshed',
         memoryDreamSaved: 'Schedule saved',
         memoryDreamClean: 'No schedule change',
         memoryDreamFailed: 'Nightly dreaming failed: ',
@@ -6685,8 +6687,20 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           })
       }
 
+      // A pass runs in the background; the panel only learns it finished when
+      // a poll sees running flip back to false. The mounted ref object carries
+      // that last reading (another hook would shift the panel's hook order for
+      // no gain), so the message line reports completion instead of leaving
+      // whatever the click wrote there.
       function applyDream(body, syncDraft) {
         const dream = body && body.dream ? body.dream : null
+        const runningNow = Boolean(dream && dream.running === true)
+        if (mounted.dreamRunning === true && !runningNow && !(body && body.error)) {
+          setDreamMessage(t('memoryDreamDone'))
+          // The pass wrote proposals to disk; refresh the queue the panel shows.
+          loadMemory()
+        }
+        mounted.dreamRunning = runningNow
         setMemoryDream(dream)
         if (dream && dream.running !== true) setDreamCancelSent(false)
         if (dream && syncDraft !== false) {
@@ -6741,7 +6755,13 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       }
 
       function runDreamNow() {
-        dreamRequest({ action: 'run' }, t('memoryBusy'))
+        // The 202 means "started", not "working": the status line already says
+        // 运行中…, so the message must not keep a stale 处理中… after the POST
+        // returns (the pass itself finishes later, in the background).
+        dreamRequest({ action: 'run' }, '', function (body) {
+          const running = Boolean(body && body.dream && body.dream.running === true)
+          if (!running) setDreamMessage(t('memoryDreamDone'))
+        })
       }
 
       function cancelDream() {

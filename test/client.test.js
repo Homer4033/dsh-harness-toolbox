@@ -542,7 +542,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'memoryDreamTitle', 'memoryDreamEnabled', 'memoryDreamDisabled', 'memoryDreamEnable',
       'memoryDreamDisable', 'memoryDreamInterval', 'memoryDreamNext', 'memoryDreamLast',
       'memoryDreamNever', 'memoryDreamRunning', 'memoryDreamSave', 'memoryDreamRun',
-      'memoryDreamCancel', 'memoryDreamCancelSent', 'memoryDreamSaved', 'memoryDreamClean', 'memoryDreamFailed',
+      'memoryDreamCancel', 'memoryDreamCancelSent', 'memoryDreamDone', 'memoryDreamSaved', 'memoryDreamClean', 'memoryDreamFailed',
       'memoryDreamRoots', 'memoryDreamProposed', 'memoryDreamOpen', 'memoryDreamCompute',
       'vialTitle', 'vialAria', 'vialUsed', 'vialWindow', 'vialThreshold', 'vialRetain',
       'vialUntil', 'vialLevel', 'vialSystem', 'vialTools', 'vialMessages', 'vialUnavailable',
@@ -2983,6 +2983,11 @@ test('the memory page schedules nightly dreaming and keeps all four actions', ()
   const text = nodes.map((node) => deepText(node)).join('\n')
   assert.match(text, /memoryDreamLast/)
   assert.match(text, /memoryDreamRoots/)
+  // The POST answers 202 "started", not "done": the message must not stick at
+  // 处理中… after the response, and the poll has to report completion instead.
+  assert.match(source, /function runDreamNow\(\) \{[\s\S]{0,800}?dreamRequest\(\{ action: 'run' \}, ''/)
+  assert.match(source, /mounted\.dreamRunning/)
+  assert.match(source, /memoryDreamDone/)
 })
 
 test('a running nightly pass disables save and run but allows cancelling the rest', () => {
