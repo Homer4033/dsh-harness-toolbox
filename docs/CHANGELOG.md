@@ -2,6 +2,12 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.9.1 — 2026-11-29
+
+- **去掉「刷新提案」按钮**（用户：「都AI批提案了，『刷新提案』应该就不需要了吧」）：3.9.0 起提案由模型生成并在护栏内自动决定，队列在挂载、切换工作区、每次决策成功与每一轮提案结束时都会自动重读，手动刷新只剩噪音。移除 `memoryProposalRefresh` 按钮与中英字典键；提案区的接受 / 驳回按钮、计数行、空态与状态行不变。
+- 测试 436 条不变（两条断言改为「刷新按钮不存在」）。
+- 契约与文档：[UI.md](UI.md)（提案段）、[VERIFY.md](VERIFY.md)、README 中英。版本 3.9.1。
+
 ## 3.9.0 — 2026-11-29
 
 - **提案转由 AI 生成并自动决定**（用户：「提案转由 AI 处理。」，并选定「生成 + 自动决定」与「全局默认模型」）。新增 [src/memory-ai.js](../src/memory-ai.js)：`aiDream()` 通过官方 `ctx.llm.stream` 调模型，provider / model 取自 `ctx.agentDefaultModel.currentSelection()`；提示里只给 `id / kind / 截断 claim / ageDays / confidence / accessCount` 与已存在的提案 key，模型只回 `{"proposals":[{"kind":"merge","ids":[...],"keep":"…","reason":"…"}]}`（退役用单 id，矛盾用 `suggestKeep`）。

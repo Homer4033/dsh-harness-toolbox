@@ -538,7 +538,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'memoryProposalRejected', 'memoryProposalSkipped', 'memoryProposalMerge', 'memoryProposalRetire',
       'memoryProposalConflict', 'memoryProposalSimilarity', 'memoryProposalImportance',
       'memoryProposalDays', 'memoryProposalKeep', 'memoryProposalDrop', 'memoryProposalAccept',
-      'memoryProposalReject', 'memoryProposalRefresh', 'memoryProposalCounts',
+      'memoryProposalReject', 'memoryProposalCounts',
       'memoryDreamTitle', 'memoryDreamEnabled', 'memoryDreamDisabled', 'memoryDreamEnable',
       'memoryDreamDisable', 'memoryDreamInterval', 'memoryDreamNext', 'memoryDreamLast',
       'memoryDreamNever', 'memoryDreamRunning', 'memoryDreamSave', 'memoryDreamRun',
@@ -2831,7 +2831,7 @@ test('the memory page lists every open proposal with its claims and decision but
   }
   const notes = nodes.filter((node) => hasClass(node, 'ct-note')).map((node) => deepText(node)).join('\n')
   assert.match(notes, /memoryProposals.*2/)
-  assert.equal(buttonOf(nodes, 'memoryProposalRefresh').props.disabled, false)
+  assert.equal(buttonOf(nodes, 'memoryProposalRefresh'), null, 'the AI pass refreshes the queue, so no manual refresh button')
 })
 
 test('a conflict proposal names both sides and the suggestion before any click', () => {
@@ -2883,7 +2883,7 @@ test('a decision in flight disables every proposal button, and an empty queue st
   })
   const text = empty.map((node) => deepText(node)).join('\n')
   assert.match(text, /memoryProposalEmpty/)
-  assert.equal(buttonOf(empty, 'memoryProposalRefresh').props.disabled, false)
+  assert.equal(buttonOf(empty, 'memoryProposalRefresh'), null, 'an empty queue keeps no refresh button')
 })
 
 test('the memory page shows the store, its injected-index budget and three constant actions', () => {

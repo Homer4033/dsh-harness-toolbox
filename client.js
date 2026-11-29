@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.9.0'
+    const PLUGIN_VERSION = '3.9.1'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -528,7 +528,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryProposalDrop: '退役',
         memoryProposalAccept: '接受',
         memoryProposalReject: '驳回',
-        memoryProposalRefresh: '刷新提案',
         memoryProposalCounts: '已接受 / 已驳回',
         memoryDreamTitle: '夜间做梦',
         memoryDreamEnabled: '已启用',
@@ -871,7 +870,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryProposalDrop: 'retire',
         memoryProposalAccept: 'Accept',
         memoryProposalReject: 'Reject',
-        memoryProposalRefresh: 'Refresh proposals',
         memoryProposalCounts: 'accepted / rejected',
         memoryDreamTitle: 'Nightly dreaming',
         memoryDreamEnabled: 'On',
@@ -7739,13 +7737,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('h4', { className: 'ct-list-head' }, t('memoryProposalsTitle')),
         proposalCountText ? h('p', { className: 'ct-note' }, proposalCountText) : null,
         h('div', { className: 'ct-list', 'data-proposal-list': true, key: 'proposal-list' }, proposalRowNodes),
-        actionRow([
-          actionButton('memoryProposalRefresh', t('memoryProposalRefresh'), {
-            disabled: memoryBusy || proposalBusy || !memoryWorkspace,
-            title: memoryWorkspace ? '' : t('memoryNone'),
-            onClick: function () { loadMemory(memoryWorkspace) },
-          }),
-        ]),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, proposalMessage))
       const memoryPanel = h('section', { className: 'ct-panel', key: 'memory' },
         h('div', { className: 'ct-rules-head' },
