@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.10.0 — 2026-11-29
+
+- **电脑控制改成鼠标优先**（用户：「电脑控制默认是控制鼠标光标。」，并选定「改成鼠标优先（默认动光标）」）：原来按元素操作走的是 UIA 模式——`InvokePattern` 之类在进程内触发，光标不动、前台也不一定变，所以用户在屏幕上看不到「AI 正在点这里」。现在默认走真实鼠标，UIA 只在做不到时兜底。
+- worker（`src/native/windows-uia.ps1`）：`Invoke-Element` 先 `GetClickablePoint()` + `[WcuNative]::Click()`，把光标移到元素中心再按下抬起，结果回报 `method: "mouse"` 与 `detail: "click at <x>,<y>"`；取不到可点击点 / 屏外 / 窗口拒绝前台输入时才依次退 `InvokePattern` → `TogglePattern` → `SelectionItemPattern` → `ExpandCollapsePattern`，四种模式都不可用时改为 `throw "no clickable point or UIA pattern for <id>; take a new snapshot"`（以前可能静默成功）。
+- `'type'` 先点进输入框（`method: "click-unicode"`，Sleep 60ms 等焦点）再 `Send-TextToForeground`；点不进去才 `SetFocus()`；`replace: true` 与 `Set-ElementValue` 改用新增的 `SendSelectAll()`（C# 里 `KeyInput()` 发 Ctrl+A 四个 SendInput 事件）全选后覆盖，不再依赖三条独立命令拼时序。
+- `src/computer.js` 顶部协议注释、`index.js` 的 `computer_use` 描述同步成鼠标优先（写清点击/输入会动真实光标，UIA 兜底）。
+- 测试仍 436 条（`test/computer.test.js` 的原静态断言加码）：断言 `function SendSelectAll` 存在、`Invoke-Element` 体内 `GetClickablePoint` / `[WcuNative]::Click` 出现在 `InvokePattern` **之前**、`'type'` 体内先 `GetClickablePoint` 再 `SendSelectAll` 与 `Send-TextToForeground`。
+- **实机验证（临时 WinForms 窗口，2026-11-29）**：`snapshot` 后对一个 240×60 按钮发 `click`（`elementId`），回报 `method: "mouse"` / `detail: "click at 318,381"`，正是窗口里该按钮的中心；抓到的按钮回调记录的 `Cursor.Position` 就是 `318,381`（先把光标 park 到 6,6 再点，所以只有真实移动才可能命中），点击回调恰好触发一次。`type` 到文本框回报 `method: "click-unicode"` 且文本逐字进入；`replace: true` 到一个初始文本为 `old value to replace` 的 RichTextBox，按 `TextChanged` 落盘的内容是 `replaced by 3.10.0`，证明 `SendSelectAll()` 真的全选覆盖而不是追加。
+- 契约与文档：[AGENTS.md](../AGENTS.md) 第 26 条、[CONSTRAINTS.md](CONSTRAINTS.md#第-26-条)、[FACTS.md](FACTS.md)、[VERIFY.md](VERIFY.md)、[WEB-COMPUTER.md](WEB-COMPUTER.md)（动作顺序、限制与实机口径），顺带修掉该页仍写默认停止键为 `Esc` 的旧文案。版本 3.10.0。
+
 ## 3.9.1 — 2026-11-29
 
 - **去掉「刷新提案」按钮**（用户：「都AI批提案了，『刷新提案』应该就不需要了吧」）：3.9.0 起提案由模型生成并在护栏内自动决定，队列在挂载、切换工作区、每次决策成功与每一轮提案结束时都会自动重读，手动刷新只剩噪音。移除 `memoryProposalRefresh` 按钮与中英字典键；提案区的接受 / 驳回按钮、计数行、空态与状态行不变。

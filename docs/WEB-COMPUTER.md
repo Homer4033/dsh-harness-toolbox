@@ -17,8 +17,8 @@
 ## 范围
 
 - `web_test`：在一个一次性 profile 的无头 Chromium 里打开网页、点击、填表、按键、读取、等待、执行表达式、截图、查看 console / network。页面输入走浏览器自己的输入管线（CDP），**不移动真实鼠标，也不改变前台窗口**。
-- `computer_use`：在 Windows 上通过 UI Automation 读取窗口/控件、按元素点击/赋值/按键；没有可寻址元素时允许前台鼠标键盘。worker 是独立的 Windows PowerShell 5.1 进程。
-- 两条面都受同一个 `control` 租约约束：同一时间只有一个会话能操作；面板或浮层的停止按钮、全局停止快捷键（默认 `Esc`）可以中断当前动作；每个动作写审计。
+- `computer_use`：在 Windows 上通过 UI Automation 读取窗口/控件，按元素操作默认走**真实鼠标**（把光标移到元素中心再点击），没有可点击点或窗口拒绝前台输入时才回落到 UIA 模式。worker 是独立的 Windows PowerShell 5.1 进程。
+- 两条面都受同一个 `control` 租约约束：同一时间只有一个会话能操作；面板或浮层的停止按钮、全局停止快捷键（默认 `Ctrl+Shift+E`，3.7.1 起；旧配置里的 `Esc` 读时迁移）可以中断当前动作；每个动作写审计。
 - 不负责：macOS / Linux 桌面控制、虚拟机或远程桌面隔离、OCR、视觉定位、接管用户自己的浏览器 profile。
 
 ## 工具
@@ -48,11 +48,11 @@
 - worker：`src/native/windows-uia.ps1`，由 `powershell.exe -STA -NoProfile -NonInteractive` 启动，stdin/stdout 走 JSON 行；启动时输出 `{"type":"ready"}`。
 - 命令：`ping` / `list` / `foreground` / `idle` / `snapshot` / `invoke` / `setValue` / `focus` / `type` / `key` / `click` / `move` / `drag` / `scroll` / `window` / `screenshot` / `wait` / `stop`。
 - 元素 id：`e1`、`e2`……只对最近一次 `snapshot` 有效；动作前校验名称、控件类型与中心点漂移（超过 35% 报 stale），校验失败要求重新 `snapshot`，绝不盲点。
-- 动作顺序：`InvokePattern` → `TogglePattern` → `SelectionItemPattern` → `ExpandCollapsePattern` → 可点击点；`setValue` 优先 `ValuePattern` 并读回校验；没有可寻址元素才用真实鼠标键盘。3.2.0 起还有 `move`（悬停 / 移动光标）、`drag`（起点终点都可以是元素或坐标，默认 12 步插值）、`window`（`minimize` / `maximize` / `restore` / `close`，`close` 走 `WM_CLOSE`）。
+- **动作顺序（3.10.0 起鼠标优先）**：`invoke` 先 `GetClickablePoint()` + `[WcuNative]::Click()`——真实光标移到元素中心、按下抬起，结果回报 `method: "mouse"` 与 `click at x,y`；取不到可点击点、元素屏外或窗口拒绝前台输入时，才依次退 `InvokePattern` → `TogglePattern` → `SelectionItemPattern` → `ExpandCollapsePattern`，四种模式都不可用就报错要求重新 `snapshot`（不再静默成功）。`type` 同理：先点进输入框（`method: "click-unicode"`）再 `SendInput` 送字，`replace: true` 用 worker 里 C# 新增的 `SendSelectAll()`（Ctrl+A 四事件）全选后覆盖；点不进去才 `SetFocus()` 兜底。`setValue` 优先 `ValuePattern` 并读回校验，`replace` 同样走 `SendSelectAll()`。3.2.0 起还有 `move`（悬停 / 移动光标）、`drag`（起点终点都可以是元素或坐标，默认 12 步插值）、`window`（`minimize` / `maximize` / `restore` / `close`，`close` 走 `WM_CLOSE`）。
 - **拒绝清单（3.2.0，3.3.3 补宿主进程）**：`DenyPid` 是本进程 pid；但插件可能跑在 utility process 里，而 DSH 窗口属于 Electron 主进程，所以 3.3.3 起同时传 `-DenyExe process.execPath`，worker 用 `Test-DeniedExe` 按**可执行文件路径**拒绝整个 DSH 应用（`list_windows` / `snapshot` / 点击 / 输入 / 截图都过 `Test-DeniedTarget`）。3.3.2 之前只靠 pid，实测在真实宿主里能对 DSH 自己的窗口做 `snapshot`。另外 `list_windows` 会读进程名，**密码管理器**（KeePass / KeePassXC / 1Password / Bitwarden / LastPass / Dashlane / Enpass / NordPass / RoboForm / Proton Pass / Password Safe）与 **Windows 凭据 / UAC / 锁定屏 / 登录界面 / 安全中心**（`CredentialUIBroker`、`LogonUI`、`LockApp`、`WinLogon`、`LSASS`、`consent`、`SecurityHealth*`）一律拒绝；命中时错误里写明进程名与 pid。这份模式由 `src/computer.js` 的 `SENSITIVE_APP_PATTERN` 一处定义、同时传给 worker，两边不会不一致；没有「仍然允许」开关。密码字段（`IsPassword`）照旧拒绝取值与操作。
 - 截图：`PrintWindow(hwnd, hdc, 2)`（`PW_RENDERFULLCONTENT`）；失败时回退 `CopyFromScreen`。**3.2.0 起会判定黑帧**：采样 16×16 网格算平均亮度与颜色数，近全黑（颜色 ≤ 2 且平均亮度 ≤ 12）时改用屏幕捕获重拍一次；仍为空就返回 `ok: false` 并说明原因（窗口可能已最小化或没有绘制），不把黑图当截图交回。也可以用 `mode: "screen"` 直接要求屏幕捕获。截图写 `<home>/compression-tiers/computer/shots/`，有 `attachments` 时提交图片块。
 - **快照性能与边界（3.2.0）**：屏外或矩形为空的节点不再探测 7 种 UIA 模式（每个模式都是一次跨进程调用）；UIA 对没有盒子的元素返回 `Rect.Empty`（无穷大），现在先判定再转整数，**不再让整个 snapshot 因为一个无框节点崩掉**。
-- 限制：UWP / Chromium 内部 / Canvas / 游戏可能没有可寻址元素；前台输入会移动光标并改变前台，这是用户选择的模式；UAC 提权窗口不操作；受保护应用只能换目标，不能放行。
+- 限制：UWP / Chromium 内部 / Canvas / 游戏可能没有可寻址元素；**默认就是动真实光标**（3.10.0）——点击会移动光标、输入会把焦点切到前台目标窗口，这是用户明确选择的模式，靠租约 / 停止键 / 受保护应用拒绝 / 审计兜底；UIA 模式只在鼠标路径不可用时兜底，此时不改光标与前台。UAC 提权窗口不操作；受保护应用只能换目标，不能放行。
 
 ## 社区坑点与同类实现
 
@@ -112,7 +112,8 @@
 - `CT_WEB_LIVE=1 node --test test/web-test.test.js` 会跑真实 headless：`snapshot` → `ref` 点击 / 填表 / 读回、旧 ref 失效、普通点击 / 填表 / 截图，以及 3.2.0 的**遮挡拒绝 + `force` 复核**（拒绝时按钮的 onclick 一次都不触发，去掉遮罩后才触发）、`select_option` / `hover` / `scroll` / `drag` / 前进后退 / 刷新、两个会话各自一页；只在装了 Edge/Chrome 的机器上跑。
 - 电脑控制真实输入只在临时离屏 WinForms 测试窗口验证；自动化测试不碰用户窗口。3.2.0 在本机对真实 worker 跑过 `probe` / `list_windows`（进程名）/ `snapshot`（含屏外节点）/ `screenshot`（黑帧判定路径）/ `window restore`。
 - 面板视觉与浮层位置**尚未在装好的 DSH 窗口里复验**；交付时按「渲染未验证」处理。
-- 真实光标不动的保证只覆盖 Web 测试；桌面控制按用户选择允许前台输入，靠租约、停止键、受保护应用拒绝与审计兜底。
+- 真实光标不动的保证只覆盖 Web 测试；桌面控制**默认就动光标**（3.10.0 鼠标优先），靠租约、停止键、受保护应用拒绝与审计兜底。
+- **3.10.0 实机验证口径**：在临时 WinForms 测试窗口里 `snapshot` 后 `click` 一个按钮，回报必须是 `method: "mouse"`（`detail` 为 `click at x,y`）且光标真的落在元素中心、按钮回调触发；`type` 到一个文本框，回报 `method: "click-unicode"`、`focused: true`，文本逐字进入；`replace: true` 时旧内容被 Ctrl+A 覆盖而不是拼接；对没有可点击点的元素（例如屏外或不支持的模式）必须退回 UIA 或报错，不能静默成功。
 
 ## 安全与隐私
 

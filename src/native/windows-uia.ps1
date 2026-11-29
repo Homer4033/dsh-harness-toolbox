@@ -160,6 +160,27 @@ public static class WcuNative
         }
     }
 
+    static INPUT KeyInput(ushort vk, bool up)
+    {
+        INPUT input = new INPUT();
+        input.type = 1;
+        input.u.ki.wVk = vk;
+        input.u.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+        return input;
+    }
+
+    /** Ctrl+A in the focused field, the way a human replaces existing text. */
+    public static void SendSelectAll()
+    {
+        INPUT[] inputs = new INPUT[] { KeyInput(0x11, false), KeyInput(0x41, false), KeyInput(0x41, true), KeyInput(0x11, true) };
+        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
+        if (sent != (uint)inputs.Length)
+        {
+            int error = Marshal.GetLastWin32Error();
+            throw new System.InvalidOperationException("SendInput failed (Win32 " + error + "); the target may be elevated or the desktop is locked");
+        }
+    }
+
     public static void Click(int x, int y, string button, int count)
     {
         SetCursorPos(x, y);
@@ -459,6 +480,17 @@ function Get-Element($Id) {
 
 function Invoke-Element($Id) {
   $element = Get-Element $Id
+  # Mouse-first (3.10.0): this lane controls the computer, so an element click
+  # moves the real cursor and clicks where a human would. The UIA patterns are
+  # the fallback for elements with no clickable point (off-screen, zero rect,
+  # disabled) or a window that refuses foreground input.
+  try {
+    $point = $element.GetClickablePoint()
+    [WcuNative]::Click([int]$point.X, [int]$point.Y, 'left', 1)
+    return @{ method = 'mouse'; detail = "click at $([int]$point.X),$([int]$point.Y)"; x = [int]$point.X; y = [int]$point.Y }
+  } catch {
+    # No clickable point: fall through to the UIA patterns below.
+  }
   $pattern = $null
   if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
     $pattern.Invoke()
@@ -479,9 +511,7 @@ function Invoke-Element($Id) {
     if ($pattern.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Collapsed) { $pattern.Expand() } else { $pattern.Collapse() }
     return @{ method = 'expandcollapse'; detail = 'UIA ExpandCollapse' }
   }
-  $point = $element.GetClickablePoint()
-  [WcuNative]::Click([int]$point.X, [int]$point.Y, 'left', 1)
-  return @{ method = 'mouse'; detail = "click at $([int]$point.X),$([int]$point.Y)" }
+  throw "no clickable point or UIA pattern for $Id; take a new snapshot"
 }
 
 function Set-ElementValue($Id, $Value) {
@@ -494,9 +524,7 @@ function Set-ElementValue($Id, $Value) {
     return @{ method = 'value'; value = [string]$readBack; matched = ([string]$readBack -eq [string]$Value) }
   }
   $element.SetFocus()
-  [WcuNative]::SendKey(0x11, $false)
-  [WcuNative]::SendKey(0x41, $false)
-  [WcuNative]::SendKey(0x11, $false)
+  [WcuNative]::SendSelectAll()
   [WcuNative]::SendUnicode([string]$Value)
   return @{ method = 'input'; value = ''; matched = $false }
 }
@@ -737,13 +765,30 @@ while ($true) {
       'type' {
         $text = [string]$request.text
         if ($request.elementId) {
-          $focus = Focus-Element ([string]$request.elementId)
+          $element = Get-Element ([string]$request.elementId)
+          # Mouse-first: click into the field like a human, then type. SetFocus
+          # stays as the fallback for elements with no clickable point.
+          $point = $null
+          $method = 'unicode'
+          try {
+            $point = $element.GetClickablePoint()
+            [WcuNative]::Click([int]$point.X, [int]$point.Y, 'left', 1)
+            $method = 'click-unicode'
+            Start-Sleep -Milliseconds 60
+          } catch {
+            $element.SetFocus()
+          }
           if ($request.replace -eq $true) {
-            $valueResult = Set-ElementValue ([string]$request.elementId) $text
-            $payload = @{ method = $valueResult.method; value = $valueResult.value; matched = $valueResult.matched; focused = $focus.name }
-          } else {
-            $typed = Send-TextToForeground $text
-            $payload = @{ method = $typed.method; length = $typed.length; focused = $focus.name }
+            [WcuNative]::SendSelectAll()
+            Start-Sleep -Milliseconds 40
+          }
+          $typed = Send-TextToForeground $text
+          $payload = @{
+            method = $method
+            length = $typed.length
+            focused = [string]$element.Current.Name
+            x = if ($point) { [int]$point.X } else { $null }
+            y = if ($point) { [int]$point.Y } else { $null }
           }
         } else {
           $typed = Send-TextToForeground $text

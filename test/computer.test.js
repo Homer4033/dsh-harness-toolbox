@@ -119,6 +119,17 @@ test('the worker enforces process names, protected apps and the new commands', (
   const source = readFileSync(new URL('../src/computer.js', import.meta.url), 'utf8')
   assert.match(source, /'-DenyApps', SENSITIVE_APP_PATTERN/)
   assert.match(source, /'-DenyExe', process\.execPath/)
+  // 3.10.0: the lane is mouse-first; UIA patterns are only the fallback.
+  assert.match(worker, /public static void SendSelectAll\(\)/)
+  assert.match(worker, /static INPUT KeyInput\(ushort vk, bool up\)/)
+  const invokeBody = worker.slice(worker.indexOf('function Invoke-Element'), worker.indexOf('function Set-ElementValue'))
+  assert.ok(invokeBody.indexOf('GetClickablePoint') >= 0 && invokeBody.indexOf('GetClickablePoint') < invokeBody.indexOf('InvokePattern'),
+    'an element click moves the real cursor before any UIA pattern')
+  assert.match(invokeBody, /\[WcuNative\]::Click/)
+  const typeBody = worker.slice(worker.indexOf("'type' {"), worker.indexOf("'key' {"))
+  assert.ok(typeBody.indexOf('GetClickablePoint') >= 0, 'typing clicks into the field first')
+  assert.match(typeBody, /SendSelectAll/)
+  assert.match(typeBody, /Send-TextToForeground/)
 })
 
 test('PowerShell resolution is Windows-only and prefers the bundled 5.1 path', () => {

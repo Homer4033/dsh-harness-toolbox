@@ -6,10 +6,12 @@
  * without waiting for it. The global stop hotkey runs in a second process and
  * writes the shared stop file (and kills the worker when it can).
  *
- * Input is foreground input by design: the user chose "may use the mouse and
- * keyboard", so this lane prefers UIA patterns but falls back to real input
- * when an application exposes no actionable element. The control lease, the
- * stop hotkey and the audit trail are what keep that safe.
+ * Input is foreground input by design: since 3.10.0 this lane is mouse-first,
+ * so an element click moves the real cursor and clicks where a human would,
+ * and typing clicks into the field first. UIA patterns are the fallback for an
+ * element with no clickable point or a window that refuses foreground input.
+ * The control lease, the stop hotkey and the audit trail are what keep that
+ * safe.
  */
 
 import { spawn } from 'node:child_process'
