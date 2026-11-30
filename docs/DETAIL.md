@@ -54,7 +54,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
 | **Models and components** | six rows (GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP) plus one local model, FLUX.2 [klein] 4B, and the shared download root below them |
 | **GitHub** | account and token scopes, the `gh` device-code login, the network probe; the plugin never reads or stores credentials |
 | **Computer** | desktop-worker and web-test state, the control lease, the stop key and the recent audit tail |
-| **Backups** | local snapshots of the workspace registry and session logs: directory, interval, keep, last result, with four constant actions |
+| **Backups** | per-turn session copies (50 turns/session by default) plus a manual full snapshot: directory, two keep counts, last result, with five constant actions |
 
 
 Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65,536))`, retained tail `(W − O) × retainRatio`):
@@ -87,9 +87,9 @@ Both live surfaces share one control lease: the Computer page or the floating pi
 
 ## Local backups
 
-The Backups page copies the things DSH keeps exactly once — `storages/workspace.json`, `sessions/**/session.v4.jsonl*`, `storages/session_projcache/sessions/*.json`, plus the global `AGENTS.md` and this plugin's `settings.json` when present — to a directory outside `<DSH home>`, by default `%USERPROFILE%\Documents\dsh-harness-backups`. Every snapshot carries a `manifest.json` (source home, plugin version, file and byte counts, each file's `sha256` and `live` flag) and is staged as `.staging-*` before being renamed whole.
+Every completed turn copies just that session log to `turns/<workspace>/<session>/<stamp>-turn-<n>.jsonl[.zstd]` (50 turns per session by default) and mirrors the blank-session heatmap source `storages/session_projcache/sessions/*.json` into `heatmap/sessions/`; the manual "Back up now" action additionally writes a full snapshot of `storages/workspace.json`, `sessions/**/session.v4.jsonl*`, the projection cache, and the global `AGENTS.md` plus this plugin's `settings.json` when present — to a directory outside `<DSH home>`, by default `%USERPROFILE%\Documents\dsh-harness-backups`. Every snapshot carries a `manifest.json` (source home, plugin version, file and byte counts, each file's `sha256` and `live` flag) and is staged as `.staging-*` before being renamed whole.
 
-The newest seven snapshots are kept by default (1–30 configurable); rotation only deletes directories whose name matches and whose manifest validates. A transcript still growing while it is copied is retried and marked `live`. Runs happen every 1–168 hours (default 24); the host checks every five minutes and starts the first check 10 seconds after activation, and manual and scheduled runs share one lock. The panel edits the directory, the interval and the keep count; the four actions are enable·disable / save / back up now / open the directory. Credentials, profiles, browser data and workspace files are never backed up; restoring requires DSH to be closed first — see [BACKUP.md](BACKUP.md).
+The newest seven snapshots are kept by default (1–30 configurable); rotation only deletes directories whose name matches and whose manifest validates. A transcript still growing while it is copied is retried and marked `live`. There is **no time schedule**: the panel edits the directory, the snapshot keep count and the per-turn keep count, with five actions — turn on·off / save / back up now / open the directory / export import bundle. Credentials, profiles, browser data and workspace files are never backed up; restoring requires DSH to be closed first — see [BACKUP.md](BACKUP.md).
 
 ## Session trash
 
@@ -104,6 +104,6 @@ DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `ds
 - It changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope.
 - Managed components live under a configurable download root and only have their `bin` directories prepended to this process's PATH — the system environment is never written. ComfyUI and ComfyUI MCP only download source trees: no venv, no dependencies, no service.
 - There is no repository list and no push button: multiple repositories are handled by the agent calling `github_push` in each session.
-- Backups are local snapshots, not sync: nothing is compressed, uploaded or model-processed, and only the registry, transcripts, projection cache, global rules and this plugin's settings are covered — no credentials, profiles, Chrome or workspace files. Restoring means copying the files back while DSH is closed.
+- Backups are local snapshots, not sync: nothing is compressed, uploaded or model-processed, and only the registry, transcripts, per-turn copies, the heatmap projection cache, global rules and this plugin's settings are covered — no credentials, profiles, Chrome or workspace files. Restoring means copying the files back while DSH is closed.
 - Known limits: the managed sources (gh / git / ffmpeg / Python) are Windows-only; the reasoning slider only appears when the current model really exposes two or more levels; the local model ships no weights and verifies no hashes. The full list is in the [README](README.en.md#compatibility-and-limits).
 - Licensed **GPL-3.0-only** (since 2.0.0, because it ports upstream GPL code; 1.10.3 and older were MIT). Forks must keep the attribution chain in [`LICENSE`](../LICENSE), [`NOTICE`](../NOTICE) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). The screenshots are produced by the offline render stage running this repository's own front-end source; their content is invented.

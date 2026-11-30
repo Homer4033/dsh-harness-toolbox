@@ -54,7 +54,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 | **模型和组件** | GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP 六行，加一行本地模型 FLUX.2 [klein] 4B；下面一行是共用的下载根目录 |
 | **GitHub** | 账号与 token scope、`gh` 设备码登录、网络体检；插件不读、不存凭据 |
 | **电脑** | 桌面 worker 与 Web 测试状态、控制租约、急停与最近审计 |
-| **备份** | 工作区注册表与会话日志的本机快照：目录、间隔、保留份数、上次结果；四个常显动作 |
+| **备份** | 每轮增量会话副本（默认每会话 50 轮）+ 手动整树快照：目录、两档保留数、上次结果；五个常显动作 |
 
 
 档位参数（官方阈值公式 `floor(min(W × thresholdRatio, W − O − 65,536))`，保留量 `(W − O) × retainRatio`）：
@@ -87,9 +87,9 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 
 ## 本机备份
 
-「备份」页把 DSH 仅存一份的东西复制到 `<DSH home>` 之外，默认 `%USERPROFILE%\\Documents\\dsh-harness-backups`：`storages/workspace.json`、`sessions/**/session.v4.jsonl*`、`storages/session_projcache/sessions/*.json`，以及存在时的全局 `AGENTS.md` 与插件 `settings.json`。每份快照目录里有 `manifest.json`（来源 home、插件版本、文件数 / 字节数、每个文件的 `sha256` 与 `live` 标记），先写 `.staging-*` 再整目录改名。
+「备份」页把 DSH 仅存一份的东西复制到 `<DSH home>` 之外，默认 `%USERPROFILE%\\Documents\\dsh-harness-backups`。**每完成一轮**只复制这一条会话的日志到 `turns/<工作区>/<会话>/<时间>-turn-<轮次>.jsonl[.zstd]`（每会话默认保留 50 轮），同时把新会话热力图的数据源 `storages/session_projcache/sessions/*.json` 镜像到 `heatmap/sessions/`；手动「立即备份」再拍一份整树快照：`storages/workspace.json`、`sessions/**/session.v4.jsonl*`、投影缓存，以及存在时的全局 `AGENTS.md` 与插件 `settings.json`。每份快照目录里有 `manifest.json`（来源 home、插件版本、文件数 / 字节数、每个文件的 `sha256` 与 `live` 标记），先写 `.staging-*` 再整目录改名。
 
-默认保留最近 7 份（1–30 可调），只删名字匹配且 manifest 合法的目录；复制时还在增长的会话会重试并标 `live`。运行间隔 1–168 小时（默认 24），宿主每 5 分钟查一次到期、激活后 10 秒起跑；手动与定时共用一把锁。面板可改目录、间隔与份数，动作只有启用·停用 / 保存设置 / 立即备份 / 打开备份目录。不备份凭据、profile、浏览器数据与工作区文件；恢复必须先关 DSH，步骤见 [BACKUP.md](BACKUP.md)。
+快照默认保留最近 7 份（1–30 可调），只删名字匹配且 manifest 合法的目录；复制时还在增长的会话会重试并标 `live`。**没有时间计划**：面板可改目录、快照保留份数与每轮保留轮数，动作是开启·关闭每轮备份 / 保存设置 / 立即备份 / 打开备份目录 / 导出可导入包。不备份凭据、profile、浏览器数据与工作区文件；恢复必须先关 DSH，步骤见 [BACKUP.md](BACKUP.md)。
 
 ## 会话回收站
 
@@ -104,6 +104,6 @@ DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版�
 - 不改宿主的压缩算法，不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作。
 - 托管组件装在可配置的下载根目录下，只把 `bin` 目录插到本进程 PATH 最前，不写系统环境变量；ComfyUI 与 ComfyUI MCP 只下载源码树，不建 venv、不装依赖、不启动服务。
 - 没有仓库列表，也没有推送按钮：多仓库由智能体在各自会话里调用 `github_push`。
-- 备份是本机快照，不是同步：不压缩、不上传、不调模型；只备注册表、会话日志、投影缓存、全局规则与插件设置，不备凭据、profile、Chrome 或工作区文件；恢复必须在 DSH 关闭时把文件复制回去。
+- 备份是本机快照，不是同步：不压缩、不上传、不调模型；只备注册表、会话日志、逐轮副本、热力图投影缓存、全局规则与插件设置，不备凭据、profile、Chrome 或工作区文件；恢复必须在 DSH 关闭时把文件复制回去。
 - 已知边界：托管源（gh / git / ffmpeg / Python）只有 Windows；推理滑块只在当前模型真的暴露两档以上时出现；本地模型不内置权重、不校验哈希。完整清单见 [README](../README.md#兼容性与限制)。
 - 许可 **GPL-3.0-only**（2.0.0 起，因为移植了上游 GPL 代码；1.10.3 及更早是 MIT）。二次开发须保留 [`LICENSE`](../LICENSE)、[`NOTICE`](../NOTICE) 与 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 的署名链。截图由离线渲染舞台运行本仓库前端源码生成，示例内容为虚构。
