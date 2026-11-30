@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.11.6-0f172a?style=flat-square" alt="Version 3.11.6" />
+  <img src="https://img.shields.io/badge/Version-3.12.0-0f172a?style=flat-square" alt="Version 3.12.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.12.0**：备份改为**每轮增量**——每完成一轮把该会话日志复制到 `<备份根>/turns/<工作区>/<会话>/<时间>-turn-<n>.jsonl[.zstd]`，每会话默认保留 50 轮；整树快照保留为手动「立即备份」，**时间计划（enabled / intervalHours / 到期检查）删除**，旧字段读时丢弃。面板相应改为「开启·关闭每轮备份 + 两档保留数」，五个常显按钮。测试 475 → 479。
 - **3.11.6**：提前跟进 DSH 0.2.3-alpha.1/2/3。**修 alpha 上整块面板失效**：0.2.3 alphas 删掉了 `connection.requestRejection`，只留下 `admit()`，而插件的 `guard()` 只认旧方法，所有 `/compression-tiers/api/*` 会 503——现在两代连接面都支持（旧方法优先，新方法按 `{ peer }` / `{ rejection }` 判定，都没有就 fail-closed）。**SQLite 会话存储**：新增 `src/session-storage.js`，识别 `compactStorage()` 与 `.segments/sessions.sqlite`；导出在写盘前拒绝，备份页显示「快照不含会话日志」并禁用导出，回收站禁用移动 / 恢复但保留清空。**压缩摘要**：从 `compaction/summary` 捕获摘要，写入有界的 `lastCompact.summary`，档位卡片里用默认收起的 `details` 展示。`engines.node` 对齐 DSH 的 `^24.22.3 || >=26.13.1`。测试 456 → 475。
 - **3.11.5**：把同类错误查了一遍——19 条 API 路由 × 38 处 `fetch` 逐个核对「回包结构 / 页面读取」「异步动作是否有轮询」「状态是否把失败读成成功」「错误是否被静默吞掉」；除已修的 GitHub 登录外没有第二处形状不一致，轮询矩阵完备（另把 3.11.4 里重复的登录轮询合成一条 1.5s），状态判据都是强判据，5 处静默 catch 全在从属刷新路径。新增 `test/routes-contract.test.js` 4 条静态契约测试，`npm test` 会拦住这类「两边对不上」。测试 452 → 456。
 - **3.11.4**：修「点『登录 GitHub』什么也不出来」——`POST /api/github` 的 `login` / `cancel` 把设备码快照摊在响应顶层，而客户端读的是 `body.login`，于是点完立刻把会话置空，设备码与三个按钮停在「—」；另外登录开始后没有轮询，设备码是点击之后才打印的，所以永远不显示。现在 POST 与 `GET` 一样回 `{ login }`，会话活跃时每 2 秒自动刷新（成功后清空仓库列表缓存）。测试 451 → 452。
@@ -220,7 +221,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 | **模型和组件** | 六套组件的状态、下载、重新检测与下载根目录，以及一行本地模型 | `src/components.js` 的 `COMPONENTS`、`src/models.js` 的 `MODELS` |
 | **GitHub** | 账号、token scope、设备码登录、网络体检 | `gh` 自己的存储（插件不读凭据） |
 | **电脑** | 桌面 worker / Web 测试状态、控制租约、急停与最近审计 | `src/control.js` 的租约与 stop 文件 |
-| **备份** | 工作区注册表与会话日志的本机快照：目录、间隔、保留份数、上次结果 | src/backup.js、settings.json 的 ackup |
+| **备份** | 每轮增量会话副本（默认保留 50 轮）+ 手动整树快照：目录、保留份数、上次结果 | src/backup.js、settings.json 的 `backup` |
 
 所有动作按钮都常显：条件不满足时渲染成置灰并用 `title` 写原因，不会整块消失。面板宽度 ≤ 720px 时导航条变横向并换行。
 
@@ -244,7 +245,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 
 ### 本地备份
 
-DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什么都没有了。3.1.0 的「备份」页把**恢复会话真正需要的那几样**复制到 DSH home 之外，默认 `%USERPROFILE%\Documents\dsh-harness-backups`：
+DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什么都没有了。3.1.0 的「备份」页把**恢复会话真正需要的那几样**复制到 DSH home 之外，默认 `%USERPROFILE%\Documents\dsh-harness-backups`；**3.12.0 起每完成一轮就增量复制这一条会话日志**（默认每会话保留最近 50 轮），整树快照改为手动「立即备份」，时间计划删除：
 
 | 内容 | 路径（相对 `<DSH home>`） | 缺省时 |
 | :--- | :--- | :--- |
@@ -254,9 +255,9 @@ DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什�
 | 全局规则 | `AGENTS.md` | 记一条「跳过」 |
 | 插件设置 | `compression-tiers/settings.json` | 记一条「跳过」 |
 
-每次运行写一个 `backup-YYYYMMDD-HHmmss/` 目录（先写 `.staging-*` 再整目录改名，读者不会看到半个快照），里面的 `manifest.json` 记录来源 home、插件版本、文件数、字节数与每个文件的 `sha256` / `mtime` / `live`。运行中的会话在复制时还在增长，会重试最多两次并标 `live: true`，不会让整轮备份失败。默认保留最近 **7** 份（1–30 可调），轮转只删「名字匹配且 manifest 合法」的目录，备份根里别的东西一概不碰；不压缩、不上传、不调模型。
+每完成一轮，宿主在 `turn/end` 后约 500ms 把该会话日志复制到 `<备份根>/turns/<工作区>/<会话>/<时间>-turn-<轮次>.jsonl[.zstd]`，每会话只保留最近 **50** 轮（1–200 可调）；复制时比较前后大小与 mtime，仍在增长就重试，最后仍变则标 `live: true`。手动「立即备份」写一个 `backup-YYYYMMDD-HHmmss/` 目录（先写 `.staging-*` 再整目录改名），里面 `manifest.json` 记录来源 home、插件版本、文件数、字节数与每个文件的 `sha256` / `mtime` / `live`；默认保留最近 **7** 份（1–30 可调），轮转只删「名字匹配且 manifest 合法」的目录。不压缩、不上传、不调模型。
 
-面板上只有值、路径和结果：当前目录、上次 / 下次、上次结果（成功 / 失败、文件数、大小、清理数、错误数），快照列表，以及三个输入（目录 / 间隔 / 保留份数）与四个常显按钮（启用·停用 / 保存设置 / 立即备份 / 打开备份目录）。计划存在 `settings.json` 的 `backup`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑），手动「立即备份」与定时任务共用一把锁，同时只跑一个。`POST { action:'save'|'run'|'open' }` 之外，目录必须是 DSH home 之外的绝对路径，写在 home 里会被 400 拒绝并在读取时回落默认值。
+save|run|open }` 之外，目录必须是 DSH home 之外的绝对路径，写在 home 里会被 400 拒绝并在读取时回落默认值。'save'|'run'|'open' }` 之外，目录必须是 DSH home 之外的绝对路径，写在 home 里会被 400 拒绝并在读取时回落默认值。
 
 **不备份**：`.credentials.yaml`、`profiles/`、Chrome 或任何浏览器数据、工作区里的代码与文件。恢复步骤、manifest 格式与限制见 [docs/BACKUP.md](docs/BACKUP.md)。
 
@@ -427,7 +428,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.11.6`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.12.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十一个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
 - **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.11.6` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。

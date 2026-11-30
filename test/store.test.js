@@ -236,34 +236,36 @@ test('nightly dream settings are stored, normalized and default to disabled', ()
   }
 })
 
-test('local backup settings keep the schedule and reject a directory inside the home', () => {
+test('local backup settings keep the per-turn state and reject a directory inside the home', () => {
   const home = tempHome()
   try {
     const fresh = readSettings(home)
-    assert.equal(fresh.settings.backup.enabled, true)
     assert.equal(fresh.settings.backup.path, '')
-    assert.equal(fresh.settings.backup.intervalHours, 24)
     assert.equal(fresh.settings.backup.keep, 7)
+    assert.equal(fresh.settings.backup.turns.enabled, true)
+    assert.equal(fresh.settings.backup.turns.keep, 50)
     assert.equal(fresh.settings.backup.lastRunAt, null)
     assert.equal(fresh.settings.backup.lastReport, null)
+    assert.equal('enabled' in fresh.settings.backup, false)
+    assert.equal('intervalHours' in fresh.settings.backup, false)
 
     const outside = join(home, '..', `dsh-backups-${process.pid}-${Date.now()}`)
     const saved = writeSettings(home, {
       settings: {
         backup: {
-          enabled: false,
           path: outside,
-          intervalHours: 999,
           keep: 99,
+          turns: { enabled: false, keep: 999, lastAt: '2026-11-29T02:00:00.000Z' },
           lastRunAt: '2026-11-29T02:00:00.000Z',
           lastReport: { ok: true, ranAt: '2026-11-29T02:00:00.000Z', files: 3, bytes: 10, errors: [], removed: [] },
         },
       },
     })
-    assert.equal(saved.settings.backup.enabled, false)
     assert.equal(saved.settings.backup.path, outside)
-    assert.equal(saved.settings.backup.intervalHours, 168)
     assert.equal(saved.settings.backup.keep, 30)
+    assert.equal(saved.settings.backup.turns.enabled, false)
+    assert.equal(saved.settings.backup.turns.keep, 200)
+    assert.equal(saved.settings.backup.turns.lastAt, '2026-11-29T02:00:00.000Z')
     assert.equal(saved.settings.backup.lastRunAt, '2026-11-29T02:00:00.000Z')
     assert.equal(saved.settings.backup.lastReport.files, 3)
     assert.equal(readSettings(home).settings.backup.path, outside)
@@ -277,12 +279,19 @@ test('local backup settings keep the schedule and reject a directory inside the 
     assert.equal(relative.settings.backup.path, '')
 
     // An upgraded settings file written before 3.1.0 has no `backup` block and
-    // starts with protection on.
+    // starts with per-turn copies on.
     writeFileSync(settingsPaths(home).settings, JSON.stringify({ level: 'max' }))
     const legacy = readSettings(home)
     assert.equal(legacy.settings.level, 'max')
-    assert.equal(legacy.settings.backup.enabled, true)
+    assert.equal(legacy.settings.backup.turns.enabled, true)
     assert.equal(legacy.settings.backup.keep, 7)
+
+    // The old interval schedule fields are dropped on read.
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ backup: { enabled: false, intervalHours: 2 } }))
+    const oldSchedule = readSettings(home)
+    assert.equal('enabled' in oldSchedule.settings.backup, false)
+    assert.equal('intervalHours' in oldSchedule.settings.backup, false)
+    assert.equal(oldSchedule.settings.backup.turns.enabled, true)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

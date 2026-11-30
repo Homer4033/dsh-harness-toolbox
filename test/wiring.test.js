@@ -53,3 +53,13 @@ test('every src export index.js uses is imported there', () => {
   }
   assert.deepEqual(offenders, [])
 })
+
+test('the host copies a session log on every completed turn and has no clock schedule', () => {
+  const entry = readFileSync(join(ROOT, 'index.js'), 'utf8')
+  // 3.12.0: per-turn copies replace the interval snapshot schedule.
+  assert.match(entry, /event\.type !== 'turn\/end'/)
+  assert.match(entry, /copyTurnBackup\(\{/)
+  assert.match(entry, /compactTurnReport\(report\)/)
+  assert.match(entry, /backupSessionsRoot\(\)/)
+  assert.doesNotMatch(entry, /BACKUP_CHECK_MS|maybeBackup|backupDue/)
+})

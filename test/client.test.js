@@ -524,9 +524,10 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'trashMoved', 'trashRestored', 'trashEmptyConfirm', 'trashPurgeConfirm', 'trashEmptied', 'trashWorking',
       'trashLoadFailed', 'trashActionFailed', 'trashTrashRoot', 'trashSessionsRoot',
       'trashSqliteNote',
-      'backupTitle', 'backupEnabled', 'backupDisabled', 'backupEnable', 'backupDisable',
-      'backupInterval', 'backupKeep', 'backupPathLabel', 'backupPathDefault', 'backupRoot',
-      'backupLast', 'backupNext', 'backupNever', 'backupRunning', 'backupWorking',
+      'backupTitle', 'backupTurnsOn', 'backupTurnsOff', 'backupTurnsEnable', 'backupTurnsDisable',
+      'backupTurnsTitle', 'backupTurnsKeep', 'backupTurnsLast', 'backupTurnsNever', 'backupTurnsFailed',
+      'backupKeep', 'backupPathLabel', 'backupPathDefault', 'backupRoot',
+      'backupLast', 'backupNever', 'backupRunning', 'backupWorking',
       'backupSave', 'backupRun', 'backupOpen', 'backupSaved', 'backupStarted', 'backupOpened',
       'backupClean', 'backupLoadFailed', 'backupActionFailed', 'backupSnapshots',
       'backupNoSnapshots', 'backupFiles', 'backupLive', 'backupErrors', 'backupReport',
@@ -1430,14 +1431,17 @@ test('each page renders only its own cards', () => {
 /** One backing-up snapshot payload for the backup page. */
 function backupState(overrides) {
   return {
-    enabled: true,
     path: '',
     root: 'D:/backups',
     defaultPath: 'C:/Users/x/Documents/dsh-harness-backups',
-    intervalHours: 24,
     keep: 7,
+    turns: {
+      enabled: true,
+      keep: 50,
+      lastAt: '2026-11-29T03:00:00.000Z',
+      lastReport: { ok: true, at: '2026-11-29T03:00:00.000Z', turn: 4, file: 'D:/backups/turns/ws/s1/turn.jsonl.zstd', bytes: 10, live: false, pruned: 0, error: '' },
+    },
     lastRunAt: '2026-11-29T02:00:00.000Z',
-    nextAt: '2026-11-30T02:00:00.000Z',
     running: false,
     lastReport: {
       ok: true,
@@ -1449,7 +1453,7 @@ function backupState(overrides) {
       error: '',
     },
     openable: true,
-    limits: { minIntervalHours: 1, maxIntervalHours: 168, minKeep: 1, maxKeep: 30 },
+    limits: { minKeep: 1, maxKeep: 30, minTurnKeep: 1, maxTurnKeep: 200 },
     ...(overrides || {}),
   }
 }
@@ -1479,11 +1483,11 @@ function renderBackupPage(states) {
 
 test('the backup page shows values, paths and the last result, with every action visible', () => {
   const payload = backupPayload(backupState())
-  const nodes = renderBackupPage([payload, true, '', '24', '7', '', false])
+  const nodes = renderBackupPage([payload, true, '', '7', '50', '', false])
   const buttons = nodes.filter((node) => node.type === 'button' && node.props['data-action'])
   // All five actions stay rendered; nothing disappears just because it is disabled.
   assert.deepEqual(buttons.map((node) => node.props['data-action']), [
-    'backupToggle', 'backupSave', 'backupRun', 'backupOpen', 'backupExport',
+    'backupTurnsToggle', 'backupSave', 'backupRun', 'backupOpen', 'backupExport',
   ])
   // The import-ready export is explicit: it carries a title explaining that it
   // writes the DeepSeek export format and is not a restore path.
@@ -1495,11 +1499,13 @@ test('the backup page shows values, paths and the last result, with every action
   assert.equal(buttonOf(nodes, 'backupRun').props.disabled, false)
   assert.equal(buttonOf(nodes, 'backupOpen').props.disabled, false)
   const text = deepText({ props: { children: nodes } })
-  assert.match(text, /backupEnabled/)
+  assert.match(text, /backupTurnsOn/)
+  assert.match(text, /backupTurnsTitle/)
+  assert.match(text, /backupTurnsKeep/)
+  assert.match(text, /backupTurnsLast/)
   assert.match(text, /D:\/backups/)
   assert.match(text, /backupPathDefault/)
   assert.match(text, /backupLast/)
-  assert.match(text, /backupNext/)
   assert.match(text, /backupReport/)
   assert.match(text, /backupReportOk/)
   assert.match(text, /backupRemoved/)
@@ -1509,37 +1515,40 @@ test('the backup page shows values, paths and the last result, with every action
   assert.match(deepText(row), /backup-20261129-100000/)
   assert.match(deepText(row), /backupLive/)
   assert.match(deepText(row), /2 KB/)
-  // Three inputs only: directory, interval and keep; no teaching copy.
+  // Three inputs only: directory, snapshot keep and per-turn keep; no teaching copy.
   assert.equal(nodes.filter((node) => node.type === 'input').length, 3)
   const input = nodes.find((node) => node.type === 'input' && node.props.placeholder === 'C:/Users/x/Documents/dsh-harness-backups')
   assert.ok(input, 'the empty draft uses the default directory as its placeholder')
   assert.equal(input.props.value, '')
   const numbers = nodes.filter((node) => node.type === 'input' && node.props.type === 'number')
-  assert.deepEqual(numbers.map((node) => [node.props.min, node.props.max]), [['1', '168'], ['1', '30']])
+  assert.deepEqual(numbers.map((node) => [node.props.min, node.props.max]), [['1', '30'], ['1', '200']])
   assert.equal(text.includes('intro'), false)
 
   // A changed draft enables saving; a running snapshot disables the run button
   // and the reason is the running state, not a missing label.
-  const dirty = renderBackupPage([payload, true, 'D:/other', '24', '7', '', false])
+  const dirty = renderBackupPage([payload, true, 'D:/other', '7', '50', '', false])
   assert.equal(buttonOf(dirty, 'backupSave').props.disabled, false)
   assert.equal(buttonOf(dirty, 'backupSave').props.title, '')
-  const running = renderBackupPage([backupPayload(backupState({ running: true })), true, '', '24', '7', '', false])
+  const toggled = renderBackupPage([payload, false, '', '7', '50', '', false])
+  assert.equal(buttonOf(toggled, 'backupSave').props.disabled, false)
+  assert.equal(buttonOf(toggled, 'backupTurnsToggle').props.children[0], 'backupTurnsEnable')
+  const running = renderBackupPage([backupPayload(backupState({ running: true })), true, '', '7', '50', '', false])
   assert.equal(buttonOf(running, 'backupRun').props.disabled, true)
   assert.equal(buttonOf(running, 'backupRun').props.title, 'backupRunning')
   assert.match(deepText({ props: { children: running } }), /backupRunning/)
 
   // The folder button explains a platform that cannot open Explorer.
-  const unsupported = renderBackupPage([backupPayload(backupState({ openable: false })), true, '', '24', '7', '', false])
+  const unsupported = renderBackupPage([backupPayload(backupState({ openable: false })), true, '', '7', '50', '', false])
   assert.equal(buttonOf(unsupported, 'backupOpen').props.disabled, true)
   assert.equal(buttonOf(unsupported, 'backupOpen').props.title, 'backupOpenUnsupported')
 
   // Before the payload arrives the page still renders, with the load state, the
   // heading and the same buttons (nothing is conditionally hidden).
-  const loading = renderBackupPage([null, true, '', '24', '7', '', false])
+  const loading = renderBackupPage([null, true, '', '7', '50', '', false])
   assert.ok(loading.some((node) => node.type === 'h3' && deepText(node) === 'backupTitle'))
   assert.match(deepText({ props: { children: loading } }), /loading/)
   assert.deepEqual(loading.filter((node) => node.type === 'button' && node.props['data-action'])
-    .map((node) => node.props['data-action']), ['backupToggle', 'backupSave', 'backupRun', 'backupOpen', 'backupExport'])
+    .map((node) => node.props['data-action']), ['backupTurnsToggle', 'backupSave', 'backupRun', 'backupOpen', 'backupExport'])
   assert.match(source, /navBackup: '备份'/)
   assert.match(source, /navBackup: 'Backups'/)
 })
@@ -1554,7 +1563,7 @@ test('the backup page is wired into the shell as its own section', () => {
 })
 
 test('the backup page names what a SQLite session store leaves out and disables the export', () => {
-  const nodes = renderBackupPage([backupPayload(backupState({ storage: 'sqlite' })), true, '', '24', '7', '', false])
+  const nodes = renderBackupPage([backupPayload(backupState({ storage: 'sqlite' })), true, '', '7', '50', '', false])
   const text = deepText({ props: { children: nodes } })
   assert.match(text, /backupSqliteNote/)
   // Every action stays rendered; only the importer-facing export is refused,
@@ -1562,7 +1571,7 @@ test('the backup page names what a SQLite session store leaves out and disables 
   assert.equal(buttonOf(nodes, 'backupExport').props.disabled, true)
   assert.equal(buttonOf(nodes, 'backupExport').props.title, 'backupExportSqlite')
   assert.equal(buttonOf(nodes, 'backupRun').props.disabled, false)
-  const jsonl = renderBackupPage([backupPayload(backupState({ storage: 'jsonl' })), true, '', '24', '7', '', false])
+  const jsonl = renderBackupPage([backupPayload(backupState({ storage: 'jsonl' })), true, '', '7', '50', '', false])
   assert.equal(buttonOf(jsonl, 'backupExport').props.disabled, false)
   assert.equal(buttonOf(jsonl, 'backupExport').props.title, 'backupExportNote')
   assert.equal(deepText({ props: { children: jsonl } }).includes('backupSqliteNote'), false)

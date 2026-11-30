@@ -16,23 +16,23 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import {
-  BACKUP_CHECK_MS,
-  BACKUP_DEFAULT_INTERVAL_HOURS,
   BACKUP_DEFAULT_KEEP,
   BACKUP_FORMAT,
   BACKUP_KIND,
-  backupDue,
+  TURN_BACKUP_DEFAULT_KEEP,
   backupStatus,
   compactBackupReport,
+  copyTurnBackup,
   defaultBackupRoot,
   defaultBackupSettings,
+  findSessionLog,
   listSnapshots,
   listSources,
-  nextBackupAt,
   normalizeBackupPath,
   normalizeBackupSettings,
   pathWithin,
   pruneSnapshots,
+  pruneTurnBackups,
   readSnapshotManifest,
   resolveBackupRoot,
   runBackup,
@@ -75,44 +75,34 @@ test('a backup directory must be absolute and outside the DSH home', () => {
   assert.equal(pathWithin(home, join(home, '..', 'elsewhere')), false)
 })
 
-test('backup settings default to protection and clamp the schedule', () => {
+test('backup settings default to per-turn copies and clamp both keeps', () => {
   assert.deepEqual(defaultBackupSettings(), {
-    enabled: true,
     path: '',
-    intervalHours: BACKUP_DEFAULT_INTERVAL_HOURS,
     keep: BACKUP_DEFAULT_KEEP,
+    turns: { enabled: true, keep: TURN_BACKUP_DEFAULT_KEEP, lastAt: null, lastReport: null },
     lastRunAt: null,
     lastReport: null,
   })
   const home = join(tmpdir(), 'dsh-home')
-  const clamped = normalizeBackupSettings({ intervalHours: 0, keep: 0 }, { home })
-  assert.equal(clamped.intervalHours, 1)
+  const clamped = normalizeBackupSettings({ keep: 0, turns: { keep: 0 } }, { home })
   assert.equal(clamped.keep, 1)
-  const wide = normalizeBackupSettings({ intervalHours: 999, keep: 99 }, { home })
-  assert.equal(wide.intervalHours, 168)
+  assert.equal(clamped.turns.keep, 1)
+  const wide = normalizeBackupSettings({ keep: 99, turns: { keep: 999 } }, { home })
   assert.equal(wide.keep, 30)
-  const defaulted = normalizeBackupSettings({ intervalHours: 'nope', keep: 2.6 }, { home })
-  assert.equal(defaulted.intervalHours, 24)
+  assert.equal(wide.turns.keep, 200)
+  const defaulted = normalizeBackupSettings({ keep: 2.6, turns: { keep: 'nope' } }, { home })
   assert.equal(defaulted.keep, 3)
-  // Only an explicit false disables the schedule.
-  assert.equal(normalizeBackupSettings({ enabled: 'no' }).enabled, true)
-  assert.equal(normalizeBackupSettings({ enabled: false }).enabled, false)
+  assert.equal(defaulted.turns.keep, TURN_BACKUP_DEFAULT_KEEP)
+  // Per-turn copies are on unless explicitly turned off.
+  assert.equal(normalizeBackupSettings({ turns: { enabled: 'no' } }).turns.enabled, true)
+  assert.equal(normalizeBackupSettings({ turns: { enabled: false } }).turns.enabled, false)
   // A path inside the DSH home normalizes back to the default root.
   assert.equal(normalizeBackupSettings({ path: join(home, 'snapshots') }, { home }).path, '')
   assert.equal(normalizeBackupSettings({}, { home }).lastRunAt, null)
-})
-
-test('a never-run schedule is due immediately, then waits for the interval', () => {
-  const now = new Date('2026-11-29T12:00:00.000Z')
-  assert.equal(backupDue(null, 24, now), true)
-  assert.equal(backupDue('2026-11-28T12:00:00.000Z', 24, now), true)
-  assert.equal(backupDue('2026-11-28T12:00:01.000Z', 24, now), false)
-  assert.equal(backupDue('2026-11-28T12:00:00.000Z', 48, now), false)
-  assert.equal(nextBackupAt(null, 24, now), now.toISOString())
-  assert.equal(nextBackupAt('2026-11-28T12:00:00.000Z', 24, now), now.toISOString())
-  assert.equal(nextBackupAt('2026-11-28T12:00:00.000Z', 48, now), '2026-11-30T12:00:00.000Z')
-  // Invalid timestamps behave like never run instead of producing NaN dates.
-  assert.equal(backupDue('not a date', 24, now), true)
+  // The old interval schedule fields are simply dropped.
+  const legacy = normalizeBackupSettings({ enabled: false, intervalHours: 3 }, { home })
+  assert.equal('enabled' in legacy, false)
+  assert.equal('intervalHours' in legacy, false)
 })
 
 test('a snapshot directory is stamped with local wall-clock time', () => {
@@ -298,20 +288,23 @@ test('a missing home or a directory inside it fails the report instead of writin
   }
 })
 
-test('the status payload names both the effective and the default directory', () => {
+test('the status payload names the directory, both keeps and the per-turn state', () => {
   const home = join(tmpdir(), 'dsh-home')
   const status = backupStatus(
-    { enabled: false, path: '', intervalHours: 12, keep: 3 },
-    { home, now: new Date('2026-11-29T00:00:00.000Z') },
+    { path: '', keep: 3, turns: { enabled: false, keep: 20 } },
+    { home },
   )
-  assert.equal(status.enabled, false)
+  assert.equal('enabled' in status, false)
+  assert.equal('intervalHours' in status, false)
+  assert.equal('nextAt' in status, false)
   assert.equal(status.root, defaultBackupRoot())
   assert.equal(status.defaultPath, defaultBackupRoot())
-  assert.equal(status.intervalHours, 12)
   assert.equal(status.keep, 3)
-  assert.equal(status.nextAt, null)
+  assert.equal(status.turns.enabled, false)
+  assert.equal(status.turns.keep, 20)
   assert.equal(status.running, false)
-  assert.equal(status.limits.checkMs, BACKUP_CHECK_MS)
+  assert.equal(status.limits.minTurnKeep, 1)
+  assert.equal(status.limits.maxTurnKeep, 200)
   const configured = backupStatus({ path: join(tmpdir(), 'my-backups') }, { home })
   assert.equal(configured.root, join(tmpdir(), 'my-backups'))
   assert.equal(resolveBackupRoot({ path: '' }, { home }), defaultBackupRoot())
@@ -347,5 +340,90 @@ test('the backup status carries which session backend the home uses', () => {
     assert.equal(backupStatus({}, { home, storage: 'jsonl' }).storage, 'jsonl')
   } finally {
     rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('a completed turn copies only that session log and prunes older copies', async () => {
+  const base = tempBase()
+  try {
+    const home = makeHome(base)
+    const root = join(base, 'backups')
+    const sessionRoot = join(home, 'sessions')
+    const options = { home, root, sessionRoot, sessionId: 'session-a', keep: 2 }
+    const first = await copyTurnBackup({ ...options, turn: 1, now: new Date(2026, 0, 2, 3, 4, 5, 0) })
+    assert.equal(first.ok, true)
+    assert.equal(first.turn, 1)
+    assert.equal(first.bytes, Buffer.byteLength('session-bytes'))
+    const second = await copyTurnBackup({ ...options, turn: 2, now: new Date(2026, 0, 2, 3, 4, 6, 0) })
+    const third = await copyTurnBackup({ ...options, turn: 3, now: new Date(2026, 0, 2, 3, 4, 7, 0) })
+    assert.equal(second.ok, true)
+    assert.equal(third.ok, true)
+    const dir = join(root, 'turns', '--ws--', 'session-a')
+    const names = readdirSync(dir).sort()
+    assert.equal(names.length, 2, 'only the newest two turn copies remain')
+    assert.match(names[0], /turn-2\.jsonl\.zstd$/)
+    assert.match(names[1], /turn-3\.jsonl\.zstd$/)
+    assert.equal(readFileSync(join(dir, names[1]), 'utf8'), 'session-bytes')
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('the turn locator refuses unknown sessions and keeps the project directory', async () => {
+  const base = tempBase()
+  try {
+    const home = makeHome(base)
+    const found = await findSessionLog(join(home, 'sessions'), 'session-a')
+    assert.ok(found)
+    assert.equal(found.project, '--ws--')
+    assert.match(found.file, /session\.v4\.jsonl\.zstd$/)
+    assert.equal(await findSessionLog(join(home, 'sessions'), '../escape'), null)
+    assert.equal(await findSessionLog(join(home, 'sessions'), 'missing'), null)
+    assert.equal(await findSessionLog('', 'session-a'), null)
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('a turn copy refuses a root inside the home and an unknown session', async () => {
+  const base = tempBase()
+  try {
+    const home = makeHome(base)
+    const inside = await copyTurnBackup({
+      home,
+      root: join(home, 'backups'),
+      sessionRoot: join(home, 'sessions'),
+      sessionId: 'session-a',
+      turn: 1,
+    })
+    assert.equal(inside.ok, false)
+    assert.match(inside.error, /outside the DSH home/)
+    const missing = await copyTurnBackup({
+      home,
+      root: join(base, 'backups'),
+      sessionRoot: join(home, 'sessions'),
+      sessionId: 'missing',
+      turn: 1,
+    })
+    assert.equal(missing.ok, false)
+    assert.match(missing.error, /no session log found/)
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('pruning turn copies only touches turn files', async () => {
+  const base = tempBase()
+  try {
+    const dir = join(base, 'turns')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, '20260102-030405-000-turn-1.jsonl.zstd'), 'a')
+    writeFileSync(join(dir, '20260102-030406-000-turn-2.jsonl.zstd'), 'b')
+    writeFileSync(join(dir, 'notes.txt'), 'do not delete')
+    const pruned = await pruneTurnBackups(dir, 1)
+    assert.deepEqual(pruned.removed, ['20260102-030405-000-turn-1.jsonl.zstd'])
+    assert.deepEqual(readdirSync(dir).sort(), ['20260102-030406-000-turn-2.jsonl.zstd', 'notes.txt'])
+  } finally {
+    rmSync(base, { recursive: true, force: true })
   }
 })

@@ -17,7 +17,7 @@ import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCom
 import { usageHeatmap } from './src/usage-heatmap.js'
 import { decideProposals, dream, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamForProject, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
-import { BACKUP_CHECK_MS, backupDue, backupStatus, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
+import { backupStatus, compactTurnReport, copyTurnBackup, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
 import { migrateTools, parseToolsPath, resolveToolsPath, toolsStatus } from './src/tools-path.js'
 import { pushFlow, pushReportText, resolvePushCwd, sessionTarget } from './src/push-flow.js'
@@ -26,7 +26,7 @@ import { WebTester, WEB_ACTIONS } from './src/web-test.js'
 import { ComputerController, COMPUTER_ACTIONS } from './src/computer.js'
 import { SessionPurger } from './src/session-purge.js'
 import { sessionStorageKind } from './src/session-storage.js'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { formatRouteLines, parseRouteLines } from './src/routes.js'
@@ -1085,23 +1085,90 @@ export function apply(ctx) {
     }
   }
 
-  function maybeBackup() {
-    const settings = backupSettingsNow()
-    if (!settings.enabled || backupRuntime.running) return
-    if (!backupDue(settings.lastRunAt, settings.intervalHours, new Date())) return
-    startBackupRun('schedule')
+  // Per-turn transcript copies (3.12.0): every completed turn copies only that
+  // session's log under `<backupRoot>/turns/...`; the time-based snapshot
+  // schedule is gone, so a quiet week never loses the turns it did have.
+  const TURN_BACKUP_DELAY_MS = 500
+  const turnBackupState = new Map()
+
+  function backupSessionsRoot() {
+    const persistence = safeGet(ctx, 'sessionPersistence')
+    const configured = persistence && typeof persistence.root === 'string' ? persistence.root : ''
+    const base = configured.trim() !== '' ? configured : join(homeDir(), 'sessions')
+    try {
+      return resolve(base)
+    } catch {
+      return ''
+    }
   }
 
-  ctx.effect(() => {
-    const timer = setInterval(maybeBackup, BACKUP_CHECK_MS)
-    if (timer && typeof timer.unref === 'function') timer.unref()
-    const kick = setTimeout(maybeBackup, 10_000)
-    if (kick && typeof kick.unref === 'function') kick.unref()
-    return () => {
-      clearInterval(timer)
-      clearTimeout(kick)
+  function recordTurnBackup(report) {
+    const current = readSettings(homeDir()).settings.backup
+    const turns = current && current.turns ? current.turns : {}
+    writeSettings(homeDir(), {
+      settings: {
+        backup: {
+          ...current,
+          turns: { ...turns, lastAt: report.at, lastReport: compactTurnReport(report) },
+        },
+      },
+    })
+  }
+
+  async function runTurnBackup(job) {
+    const settings = readSettings(homeDir()).settings
+    const turns = settings.backup && settings.backup.turns ? settings.backup.turns : {}
+    const report = await copyTurnBackup({
+      home: homeDir(),
+      root: resolveBackupRoot(settings.backup, { home: homeDir() }),
+      sessionRoot: backupSessionsRoot(),
+      sessionId: job.sessionId,
+      turn: job.turn,
+      keep: turns.keep,
+    })
+    recordTurnBackup(report)
+    if (!report.ok) trace('turn-backup:failed', report.error || 'unknown error')
+  }
+
+  function scheduleTurnBackup(session, event) {
+    const id = session && session.header ? session.header.id : ''
+    if (!id) return
+    const settings = readSettings(homeDir()).settings.backup
+    if (!settings || !settings.turns || settings.turns.enabled !== true) return
+    if (sessionStorageKind(safeGet(ctx, 'sessionPersistence')) === 'sqlite') return
+    const turn = event && event.data && Number.isInteger(event.data.turn) ? event.data.turn : null
+    const state = turnBackupState.get(id) || { running: false, pending: null, lastTurn: null }
+    // A replay can report the same turn twice; one copy per turn is enough.
+    if (turn !== null && turn === state.lastTurn && state.pending === null && !state.running) return
+    state.pending = { sessionId: id, turn }
+    if (!state.running) {
+      state.running = true
+      setTimeout(async () => {
+        try {
+          while (state.pending) {
+            const job = state.pending
+            state.pending = null
+            await runTurnBackup(job)
+            if (job.turn !== null) state.lastTurn = job.turn
+          }
+        } catch (error) {
+          trace('turn-backup:failed', error instanceof Error ? error.message : String(error))
+        } finally {
+          state.running = false
+        }
+      }, TURN_BACKUP_DELAY_MS)
     }
-  })
+    turnBackupState.set(id, state)
+  }
+
+  ctx.effect(() => ctx.on('session/event', (session, event) => {
+    if (!event || event.type !== 'turn/end') return
+    try {
+      scheduleTurnBackup(session, event)
+    } catch (error) {
+      trace('turn-backup:schedule-failed', error instanceof Error ? error.message : String(error))
+    }
+  }), 'compression-tiers: per-turn backup')
 
   ctx.inject(['webServer', 'connection'], (child) => {
     child.effect(() => child.webServer.register({
@@ -1539,9 +1606,10 @@ export function apply(ctx) {
           const action = typeof body.action === 'string' ? body.action : ''
           if (action === 'save') {
             const current = readSettings(homeDir()).settings.backup
-            const enabled = body.enabled === undefined ? current.enabled : body.enabled === true
-            const intervalHours = body.intervalHours === undefined ? current.intervalHours : body.intervalHours
             const keep = body.keep === undefined ? current.keep : body.keep
+            const turns = current.turns
+            const turnsEnabled = body.turnsEnabled === undefined ? turns.enabled : body.turnsEnabled === true
+            const turnsKeep = body.turnsKeep === undefined ? turns.keep : body.turnsKeep
             let path = current.path
             if (body.path !== undefined) {
               const raw = typeof body.path === 'string' ? body.path.trim() : ''
@@ -1549,7 +1617,7 @@ export function apply(ctx) {
               if (raw && !path) throw httpError(400, 'backup path must be an absolute directory outside the DSH home')
             }
             const saved = writeSettings(homeDir(), {
-              settings: { backup: { ...current, enabled, path, intervalHours, keep } },
+              settings: { backup: { ...current, path, keep, turns: { ...turns, enabled: turnsEnabled, keep: turnsKeep } } },
             })
             sendJson(res, 200, await payload(saved.settings))
             return

@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.11.6'
+    const PLUGIN_VERSION = '3.12.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -702,17 +702,20 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlRelease: '释放',
         controlReleaseHint: '只让出当前租约，不记为人工停止（下一个动作会重新取得）',
         backupTitle: '本地备份',
-        backupEnabled: '已启用',
-        backupDisabled: '已停用',
-        backupEnable: '启用自动备份',
-        backupDisable: '停用自动备份',
-        backupInterval: '间隔（小时）',
-        backupKeep: '保留份数',
+        backupTurnsOn: '每轮备份已开',
+        backupTurnsOff: '每轮备份已关',
+        backupTurnsEnable: '开启每轮备份',
+        backupTurnsDisable: '关闭每轮备份',
+        backupTurnsTitle: '每轮备份',
+        backupTurnsKeep: '每会话保留轮数',
+        backupTurnsLast: '上次每轮',
+        backupTurnsNever: '还没有每轮备份',
+        backupTurnsFailed: '失败：',
+        backupKeep: '快照保留份数',
         backupPathLabel: '备份目录',
         backupPathDefault: '默认目录',
         backupRoot: '当前目录',
-        backupLast: '上次',
-        backupNext: '下次',
+        backupLast: '上次快照',
         backupNever: '从未运行',
         backupRunning: '正在备份…',
         backupWorking: '处理中…',
@@ -1044,17 +1047,20 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlRelease: 'Release',
         controlReleaseHint: 'Give up the current lease only; the next action takes a new one',
         backupTitle: 'Local backups',
-        backupEnabled: 'On',
-        backupDisabled: 'Off',
-        backupEnable: 'Enable automatic backup',
-        backupDisable: 'Disable automatic backup',
-        backupInterval: 'Interval (hours)',
-        backupKeep: 'Keep',
+        backupTurnsOn: 'Per-turn backup on',
+        backupTurnsOff: 'Per-turn backup off',
+        backupTurnsEnable: 'Turn on per-turn backup',
+        backupTurnsDisable: 'Turn off per-turn backup',
+        backupTurnsTitle: 'Per-turn backup',
+        backupTurnsKeep: 'Keep per session',
+        backupTurnsLast: 'Last turn copy',
+        backupTurnsNever: 'no turn copy yet',
+        backupTurnsFailed: 'failed: ',
+        backupKeep: 'Snapshot keep',
         backupPathLabel: 'Backup directory',
         backupPathDefault: 'default directory',
         backupRoot: 'Directory',
-        backupLast: 'Last',
-        backupNext: 'Next',
+        backupLast: 'Last snapshot',
         backupNever: 'never',
         backupRunning: 'Backing up…',
         backupWorking: 'Working…',
@@ -5668,10 +5674,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
     function BackupPage(props) {
       const t = props.t
       const [payload, setPayload] = React.useState(null)
-      const [enabled, setEnabled] = React.useState(true)
+      const [turnsEnabled, setTurnsEnabled] = React.useState(true)
       const [pathDraft, setPathDraft] = React.useState('')
-      const [intervalDraft, setIntervalDraft] = React.useState('24')
       const [keepDraft, setKeepDraft] = React.useState('7')
+      const [turnsKeepDraft, setTurnsKeepDraft] = React.useState('50')
       const [message, setMessage] = React.useState('')
       const [busy, setBusy] = React.useState(false)
       const mounted = React.useRef(true)
@@ -5680,9 +5686,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const running = Boolean(backup && backup.running === true)
       const storage = backup && typeof backup.storage === 'string' ? backup.storage : ''
       const sqlite = storage === 'sqlite'
+      const turns = backup && backup.turns ? backup.turns : null
       const limits = backup && backup.limits
         ? backup.limits
-        : { minIntervalHours: 1, maxIntervalHours: 168, minKeep: 1, maxKeep: 30 }
+        : { minKeep: 1, maxKeep: 30, minTurnKeep: 1, maxTurnKeep: 200 }
 
       React.useEffect(function () {
         mounted.current = true
@@ -5700,10 +5707,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         setPayload(body)
         const state = body && body.backup ? body.backup : null
         if (state && state.running !== true && syncDraft !== false) {
-          setEnabled(state.enabled === true)
+          setTurnsEnabled(state.turns && state.turns.enabled === true)
           setPathDraft(typeof state.path === 'string' ? state.path : '')
-          setIntervalDraft(String(state.intervalHours))
           setKeepDraft(String(state.keep))
+          setTurnsKeepDraft(String(state.turns && state.turns.keep !== undefined ? state.turns.keep : 50))
         }
       }
 
@@ -5783,10 +5790,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       function save() {
         act({
           action: 'save',
-          enabled: enabled,
           path: pathDraft,
-          intervalHours: Number(intervalDraft),
           keep: Number(keepDraft),
+          turnsEnabled: turnsEnabled,
+          turnsKeep: Number(turnsKeepDraft),
         }, t('backupSaved'))
       }
 
@@ -5817,26 +5824,33 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       }
 
       function toggle() {
-        setEnabled(function (value) { return !value })
+        setTurnsEnabled(function (value) { return !value })
         setMessage('')
       }
 
       const dirty = Boolean(backup) && (
-        (backup.enabled === true) !== enabled
+        Boolean(backup.turns && backup.turns.enabled === true) !== turnsEnabled
         || String(backup.path || '') !== pathDraft.trim()
-        || String(backup.intervalHours) !== intervalDraft
         || String(backup.keep) !== keepDraft
+        || String(backup.turns && backup.turns.keep) !== turnsKeepDraft
       )
-      const statusText = !backup ? t('loading') : (backup.enabled ? t('backupEnabled') : t('backupDisabled'))
+      const statusText = !backup
+        ? t('loading')
+        : (turns && turns.enabled ? t('backupTurnsOn') : t('backupTurnsOff'))
       const rootText = backup
         ? t('backupRoot') + t('sep') + backup.root + (backup.path ? '' : ' · ' + t('backupPathDefault'))
         : ''
-      const scheduleText = backup
-        ? t('backupInterval') + t('sep') + backup.intervalHours + 'h'
-          + ' · ' + t('backupKeep') + t('sep') + backup.keep
+      const snapshotText = backup
+        ? t('backupKeep') + t('sep') + backup.keep
           + ' · ' + t('backupLast') + t('sep') + (backup.lastRunAt ? timeLabel(backup.lastRunAt) : t('backupNever'))
-          + (backup.enabled && backup.nextAt ? ' · ' + t('backupNext') + t('sep') + timeLabel(backup.nextAt) : '')
           + (running ? ' · ' + t('backupRunning') : '')
+        : ''
+      const turnReport = turns && turns.lastReport ? turns.lastReport : null
+      const turnsText = backup
+        ? t('backupTurnsTitle') + t('sep') + (turns && turns.enabled ? t('backupTurnsOn') : t('backupTurnsOff'))
+          + ' · ' + t('backupTurnsKeep') + t('sep') + (turns ? turns.keep : '—')
+          + ' · ' + t('backupTurnsLast') + t('sep') + (turns && turns.lastAt ? timeLabel(turns.lastAt) : t('backupTurnsNever'))
+          + (turnReport && turnReport.ok === false && turnReport.error ? ' · ' + t('backupTurnsFailed') + turnReport.error : '')
         : ''
       const report = backup && backup.lastReport ? backup.lastReport : null
       const reportText = report
@@ -5870,7 +5884,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           h('h3', null, t('backupTitle')),
           h('p', { className: 'ct-note', role: 'status' }, statusText)),
         rootText ? h('p', { className: 'ct-note' }, rootText) : null,
-        scheduleText ? h('p', { className: 'ct-note' }, scheduleText) : null,
+        snapshotText ? h('p', { className: 'ct-note' }, snapshotText) : null,
+        turnsText ? h('p', { className: 'ct-note' }, turnsText) : null,
         sqlite ? h('p', { className: 'ct-note ct-note--error', role: 'status' }, t('backupSqliteNote')) : null,
         reportText ? h('p', { className: 'ct-note' }, reportText) : null,
         h('label', { className: 'ct-field' },
@@ -5885,17 +5900,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             onChange: function (event) { setPathDraft(event.target.value) },
           })),
         h('label', { className: 'ct-field' },
-          h('span', null, t('backupInterval')),
-          h('input', {
-            className: 'ct-input',
-            type: 'number',
-            min: String(limits.minIntervalHours),
-            max: String(limits.maxIntervalHours),
-            value: intervalDraft,
-            disabled: busy,
-            onChange: function (event) { setIntervalDraft(event.target.value) },
-          })),
-        h('label', { className: 'ct-field' },
           h('span', null, t('backupKeep')),
           h('input', {
             className: 'ct-input',
@@ -5906,8 +5910,19 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             disabled: busy,
             onChange: function (event) { setKeepDraft(event.target.value) },
           })),
+        h('label', { className: 'ct-field' },
+          h('span', null, t('backupTurnsKeep')),
+          h('input', {
+            className: 'ct-input',
+            type: 'number',
+            min: String(limits.minTurnKeep),
+            max: String(limits.maxTurnKeep),
+            value: turnsKeepDraft,
+            disabled: busy,
+            onChange: function (event) { setTurnsKeepDraft(event.target.value) },
+          })),
         actionRow([
-          actionButton('backupToggle', enabled ? t('backupDisable') : t('backupEnable'), {
+          actionButton('backupTurnsToggle', turnsEnabled ? t('backupTurnsDisable') : t('backupTurnsEnable'), {
             disabled: busy,
             onClick: toggle,
           }),

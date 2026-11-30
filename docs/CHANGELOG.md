@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.12.0 — 2026-11-30
+
+- **备份改成每轮增量**（用户：「每轮增量备份实现、取消时间备份」）：每完成一轮（`session/event` 的 `turn/end`，延迟 500ms 等日志落盘），宿主只把这一条会话的日志复制到 `<备份根>/turns/<项目目录>/<会话 id>/<本地时间>-<毫秒>-turn-<轮次>.jsonl[.zstd]`。每会话默认保留最近 **50** 轮（1–200 可调），`pruneTurnBackups()` 只轮转该会话目录；复制沿用已有的稳定性检查（前后大小 / mtime，最多重试三次，最后仍变则标 `live`）。面板新增「开启·关闭每轮备份」按钮与保留轮数输入，状态行显示上次每轮时间 / 错误。
+- **时间备份删除**：`backup.enabled` / `intervalHours` / `nextAt` / `backupDue()` / `nextBackupAt()` / `BACKUP_CHECK_MS` 与每 5 分钟定时器全部删除，旧配置字段读时丢弃。整树快照（`backup-YYYYMMDD-HHmmss/` + `manifest.json`）保留为手动「立即备份」，`keep` 默认 7（1–30）不变；`src/backup.js` 新增 `copyTurnBackup()` / `findSessionLog()` / `pruneTurnBackups()` / `turnBackupRoot()`，`settings.backup` 新增 `turns: { enabled, keep, lastAt, lastReport }`。
+- **SQLite 与每轮增量**：SQLite 会话存储没有逐轮文件可复制，宿主跳过逐轮复制；面板仍按 `backup.storage === 'sqlite'` 显示「快照不含会话日志 / 导出不可用」的注记。SQLite 下的完整快照仍不包含数据库（3.11.6 的限制未变）。
+- 测试 475 → **479**：`test/backup.test.js` 新增逐轮复制与轮转、日志定位拒绝、非法 root 拒绝、只删 turn 文件 4 条；`test/wiring.test.js` 新增宿主监听 `turn/end`、调用 `copyTurnBackup` / `compactTurnReport`、且不再有定时调度的断言；`test/store.test.js` 与 `test/client.test.js` 改为新设置形状（旧 `enabled` / `intervalHours` 读时丢弃、面板五按钮 / 两档保留数）。
+- 文档：[BACKUP.md](BACKUP.md)（两种副本、`turns/` 结构、按轮恢复、接口）、[UI.md](UI.md)（备份页与检查清单）、[VERIFY.md](VERIFY.md)（逐轮复制与无定时器断言）、[FACTS.md](FACTS.md)（逐轮副本唯一来源）、README 中英、DETAIL 中英。版本 3.12.0。
+- **实机验证（不装插件）**：直接对真实 `<DSH home>/sessions/.../session.v4.jsonl.zstd` 调 `copyTurnBackup()`，复制 16.5 MB 到临时备份根，`turns/<项目>/<会话>/<时间>-turn-1.jsonl.zstd` 与 `live: false` 均符合预期；临时目录已删除。`n- **渲染未验证**：备份页的五按钮 / 两档保留数只在 `test/client.test.js` 的沙箱里渲染过，没有在装好的 DSH 窗口里实机点过；装 3.12.0 后应看一次「每轮备份」开关、保留轮数与上次时间。
+
 ## 3.11.6 — 2026-11-30
 
 - **提前跟进 DSH 0.2.3-alpha.1 / alpha.2 / alpha.3**（用户：「dsh有新版本…看看插件有没有可以提前跟进的地方」）。从 npm 取了三份 `@deepseek-ai/dsh` 与相关的 client / connection / persistence / tools 包，按三份升级指南逐条核对本插件的实际接触面；结论是大部分面安全（React 19、list / hoc / factory 的 DOM 根、标准 props、工具注册、`section()`、压缩引擎 API、`engines.dsh` 的预发布判定都不用改），但有一个阻断项与三处值得顺手补的：

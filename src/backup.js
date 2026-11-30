@@ -4,11 +4,17 @@
  *
  * DSH keeps everything under `<home>` — workspaces, sessions, the plugin's own
  * settings. When that directory is removed there is no second copy anywhere, so
- * a snapshot has to live outside it. This module owns the copy, the manifest,
- * the rotation and the due-time calculation; the entry wires it to the timer and
- * the panel route, and nothing here talks to the network or calls a model.
+ * a snapshot has to live outside it. This module owns the copies, the manifest,
+ * the rotation and the per-turn transcript archive; the entry wires it to the
+ * session events and the panel route, and nothing here talks to the network or
+ * calls a model.
  *
- * What is copied (all paths relative to the DSH home):
+ * Two kinds of copies live under the backup root:
+ *
+ *   backup-<stamp>/                  a manual full snapshot (unchanged format)
+ *   turns/<workspace>/<session>/     one transcript copy per completed turn
+ *
+ * The full snapshot contains (all paths relative to the DSH home):
  *
  *   storages/workspace.json
  *   sessions/<workspace>/<session>/session.v4.jsonl[.zstd]
@@ -16,13 +22,17 @@
  *   AGENTS.md                        (optional, when present)
  *   compression-tiers/settings.json  (optional, when present)
  *
+ * The per-turn archive copies only the session log that just finished a turn,
+ * so an every-turn history does not duplicate the whole home.
+ *
  * Credentials, profiles and browser data are deliberately absent: a backup file
  * that carries secrets is worse than no backup file.
  *
  * A snapshot is written to `<root>/.staging-*` first and renamed once complete,
  * so a reader never sees a half-written backup. Each one carries a
  * `manifest.json`; rotation only ever deletes directories that both match the
- * snapshot name and carry a valid manifest of this kind.
+ * snapshot name and carry a valid manifest of this kind. Turn copies are plain
+ * transcript files under their own `turns/` tree and are pruned per session.
  */
 
 import { createHash } from 'node:crypto'
@@ -37,34 +47,44 @@ export const BACKUP_FORMAT = 1
 export const BACKUP_DIR_NAME = 'dsh-harness-backups'
 export const BACKUP_SNAPSHOT_PREFIX = 'backup-'
 
-export const BACKUP_DEFAULT_INTERVAL_HOURS = 24
-export const BACKUP_MIN_INTERVAL_HOURS = 1
-export const BACKUP_MAX_INTERVAL_HOURS = 168
 export const BACKUP_DEFAULT_KEEP = 7
 export const BACKUP_MIN_KEEP = 1
 export const BACKUP_MAX_KEEP = 30
-/** How often the host half re-checks whether a snapshot is due. */
-export const BACKUP_CHECK_MS = 5 * 60_000
+/** Directory under the backup root that holds the per-turn transcripts. */
+export const TURN_BACKUP_DIR = 'turns'
+export const TURN_BACKUP_DEFAULT_KEEP = 50
+export const TURN_BACKUP_MIN_KEEP = 1
+export const TURN_BACKUP_MAX_KEEP = 200
 /** The persisted report is painted in the panel and lives in settings.json. */
 export const MAX_BACKUP_REPORT_CHARS = 8_000
 export const MAX_BACKUP_ERRORS = 10
 
-const HOUR_MS = 3_600_000
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T/
 const SNAPSHOT_NAME = /^backup-\d{8}-\d{6}(?:-\d{1,3})?$/
+const SESSION_ID = /^[A-Za-z0-9._-]{1,200}$/
 const SESSION_FILE = /^session\.v4\.jsonl(?:\.zstd)?$/
+const TURN_FILE = /^\d{8}-\d{6}-\d{1,3}-turn-\d+(?:-\d+)?\.jsonl(?:\.zstd)?$/
 const MAX_SESSION_DEPTH = 4
 const COPY_ATTEMPTS = 3
 const COPY_RETRY_MS = 80
 
+export function defaultTurnBackupSettings() {
+  return {
+    // Every turn keeps a copy by default; the switch exists for users who only
+    // want the manual full snapshot.
+    enabled: true,
+    keep: TURN_BACKUP_DEFAULT_KEEP,
+    lastAt: null,
+    lastReport: null,
+  }
+}
+
 export function defaultBackupSettings() {
   return {
-    // Protection is the point: a fresh install starts backing up on its own.
-    enabled: true,
     // Empty means the default root (Documents, outside the DSH home).
     path: '',
-    intervalHours: BACKUP_DEFAULT_INTERVAL_HOURS,
     keep: BACKUP_DEFAULT_KEEP,
+    turns: defaultTurnBackupSettings(),
     lastRunAt: null,
     lastReport: null,
   }
@@ -75,16 +95,16 @@ export function defaultBackupRoot() {
   return join(homedir(), 'Documents', BACKUP_DIR_NAME)
 }
 
-function clampInterval(value) {
-  const hours = Number(value)
-  if (!Number.isFinite(hours)) return BACKUP_DEFAULT_INTERVAL_HOURS
-  return Math.min(BACKUP_MAX_INTERVAL_HOURS, Math.max(BACKUP_MIN_INTERVAL_HOURS, Math.round(hours)))
-}
-
 function clampKeep(value) {
   const keep = Number(value)
   if (!Number.isFinite(keep)) return BACKUP_DEFAULT_KEEP
   return Math.min(BACKUP_MAX_KEEP, Math.max(BACKUP_MIN_KEEP, Math.round(keep)))
+}
+
+function clampTurnKeep(value) {
+  const keep = Number(value)
+  if (!Number.isFinite(keep)) return TURN_BACKUP_DEFAULT_KEEP
+  return Math.min(TURN_BACKUP_MAX_KEEP, Math.max(TURN_BACKUP_MIN_KEEP, Math.round(keep)))
 }
 
 function isoOrNull(value) {
@@ -140,29 +160,40 @@ export function resolveBackupRoot(settings, options = {}) {
 export function normalizeBackupSettings(value, options = {}) {
   const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   return {
-    enabled: raw.enabled !== false,
     path: normalizeBackupPath(raw.path, options),
-    intervalHours: clampInterval(raw.intervalHours),
     keep: clampKeep(raw.keep),
+    turns: normalizeTurnSettings(raw.turns),
     lastRunAt: isoOrNull(raw.lastRunAt),
     lastReport: compactBackupReport(raw.lastReport),
   }
 }
 
-/** Whether a snapshot is due now; never-run counts as due. */
-export function backupDue(lastRunAt, intervalHours, now = new Date()) {
-  const last = isoOrNull(lastRunAt)
-  if (!last) return true
-  const interval = clampInterval(intervalHours) * HOUR_MS
-  return now.getTime() - Date.parse(last) >= interval
+function normalizeTurnSettings(value) {
+  const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  return {
+    enabled: raw.enabled !== false,
+    keep: clampTurnKeep(raw.keep),
+    lastAt: isoOrNull(raw.lastAt),
+    lastReport: compactTurnReport(raw.lastReport),
+  }
 }
 
-/** When the next snapshot is due; a never-run schedule is due immediately. */
-export function nextBackupAt(lastRunAt, intervalHours, now = new Date()) {
-  const last = isoOrNull(lastRunAt)
-  const interval = clampInterval(intervalHours) * HOUR_MS
-  if (!last) return new Date(now.getTime()).toISOString()
-  return new Date(Math.max(Date.parse(last) + interval, now.getTime())).toISOString()
+/**
+ * Trim a stored per-turn report. It is written after every completed turn, so
+ * it must stay tiny: a handful of fields and one bounded error string.
+ */
+export function compactTurnReport(report) {
+  if (!report || typeof report !== 'object') return null
+  return {
+    ok: report.ok === true,
+    at: isoOrNull(report.at) || new Date(0).toISOString(),
+    turn: Number.isInteger(report.turn) ? report.turn : null,
+    file: typeof report.file === 'string' ? report.file.slice(0, 500) : null,
+    bytes: Number(report.bytes) || 0,
+    live: report.live === true,
+    pruned: Number(report.pruned) || 0,
+    error: errorText(report.error),
+  }
 }
 
 /**
@@ -215,20 +246,17 @@ export function compactBackupReport(report) {
   return compact
 }
 
-/** Panel/route payload: schedule, effective directory and the last report. */
+/** Panel/route payload: the effective directory, both copy kinds and reports. */
 export function backupStatus(settings, options = {}) {
   const normalized = normalizeBackupSettings(settings, { home: options.home })
-  const now = options.now instanceof Date ? options.now : new Date()
   return {
-    enabled: normalized.enabled,
     // The configured value ('' = default root), so the input can show it.
     path: normalized.path,
     root: normalized.path || defaultBackupRoot(),
     defaultPath: defaultBackupRoot(),
-    intervalHours: normalized.intervalHours,
     keep: normalized.keep,
+    turns: normalized.turns,
     lastRunAt: normalized.lastRunAt,
-    nextAt: normalized.enabled ? nextBackupAt(normalized.lastRunAt, normalized.intervalHours, now) : null,
     running: options.running === true,
     // Which session backend the home currently uses; the panel warns when the
     // opt-in SQLite provider means a snapshot carries no session log files.
@@ -236,11 +264,10 @@ export function backupStatus(settings, options = {}) {
     lastReport: normalized.lastReport,
     openable: process.platform === 'win32',
     limits: {
-      minIntervalHours: BACKUP_MIN_INTERVAL_HOURS,
-      maxIntervalHours: BACKUP_MAX_INTERVAL_HOURS,
       minKeep: BACKUP_MIN_KEEP,
       maxKeep: BACKUP_MAX_KEEP,
-      checkMs: BACKUP_CHECK_MS,
+      minTurnKeep: TURN_BACKUP_MIN_KEEP,
+      maxTurnKeep: TURN_BACKUP_MAX_KEEP,
     },
   }
 }
@@ -374,6 +401,111 @@ async function copySource(source, destination, copy) {
     if (attempt + 1 < COPY_ATTEMPTS) await pause(COPY_RETRY_MS)
   }
   return { bytes: copied ? copied.size : 0, mtime: sourceMtime, live }
+}
+
+/** Root of the per-turn transcript archive. */
+export function turnBackupRoot(root) {
+  return join(resolve(String(root)), TURN_BACKUP_DIR)
+}
+
+/**
+ * Find one session's log directory: `<sessionRoot>/<project>/<sessionId>/`.
+ * The project key is a lossy encoding of the cwd, so the directory is found by
+ * scanning the root rather than by re-deriving it.
+ */
+export async function findSessionLog(sessionRoot, sessionId) {
+  if (typeof sessionRoot !== 'string' || sessionRoot.trim() === '' || !SESSION_ID.test(sessionId)) return null
+  for (const entry of await readdirOrEmpty(resolve(sessionRoot))) {
+    if (!entry.isDirectory()) continue
+    const dir = join(resolve(sessionRoot), entry.name, sessionId)
+    const info = await lstatOrNull(dir)
+    if (!info || !info.isDirectory() || info.isSymbolicLink()) continue
+    for (const name of ['session.v4.jsonl', 'session.v4.jsonl.zstd']) {
+      const file = join(dir, name)
+      const fileInfo = await lstatOrNull(file)
+      if (fileInfo && fileInfo.isFile() && !fileInfo.isSymbolicLink()) {
+        return { dir, project: entry.name, file, name }
+      }
+    }
+  }
+  return null
+}
+
+/** Keep only the newest `keep` transcript copies of one session. */
+export async function pruneTurnBackups(dir, keep) {
+  const limit = clampTurnKeep(keep)
+  const removed = []
+  const failed = []
+  const names = (await readdirOrEmpty(dir))
+    .filter((entry) => entry.isFile() && TURN_FILE.test(entry.name))
+    .map((entry) => entry.name)
+    .sort()
+    .reverse()
+  for (const name of names.slice(limit)) {
+    try {
+      await rm(join(dir, name), { force: true })
+      removed.push(name)
+    } catch (error) {
+      failed.push({ name, error: errorText(error) })
+    }
+  }
+  return { removed, failed }
+}
+
+/**
+ * Copy one session log after a completed turn into
+ * `<root>/turns/<project>/<session>/<stamp>-turn-<n>.jsonl[.zstd]`, then prune
+ * that session's copies. Never throws: the caller stores the returned report.
+ */
+export async function copyTurnBackup(options = {}) {
+  const started = Date.now()
+  const now = options.now instanceof Date ? options.now : new Date()
+  const turn = Number.isInteger(options.turn) ? options.turn : null
+  const report = {
+    ok: false,
+    at: now.toISOString(),
+    turn,
+    file: null,
+    bytes: 0,
+    live: false,
+    pruned: 0,
+    error: '',
+    durationMs: 0,
+  }
+  const home = typeof options.home === 'string' && options.home.trim() ? resolve(options.home) : ''
+  const root = typeof options.root === 'string' && options.root.trim() ? resolve(options.root.trim()) : defaultBackupRoot()
+  const sessionRoot = typeof options.sessionRoot === 'string' && options.sessionRoot.trim() ? resolve(options.sessionRoot) : ''
+  const sessionId = typeof options.sessionId === 'string' ? options.sessionId : ''
+  try {
+    if (!home) throw new Error('turn backup needs a DSH home')
+    if (!SESSION_ID.test(sessionId)) throw new Error(`invalid session id: ${JSON.stringify(sessionId)}`)
+    if (!sessionRoot) throw new Error('turn backup needs a session root')
+    if (pathWithin(home, root)) throw new Error(`backup directory must be outside the DSH home: ${root}`)
+    const found = await findSessionLog(sessionRoot, sessionId)
+    if (!found) throw new Error(`no session log found for ${sessionId}`)
+    const destinationDir = join(root, TURN_BACKUP_DIR, found.project, sessionId)
+    await mkdir(destinationDir, { recursive: true })
+    const stamp = `${snapshotStamp(now)}-${String(now.getMilliseconds()).padStart(3, '0')}`
+    const extension = found.name.endsWith('.zstd') ? '.jsonl.zstd' : '.jsonl'
+    const base = `${stamp}-turn-${turn === null ? 0 : turn}${extension}`
+    let destination = join(destinationDir, base)
+    for (let suffix = 1; await lstatOrNull(destination); suffix += 1) {
+      destination = join(destinationDir, `${stamp}-turn-${turn === null ? 0 : turn}-${suffix}${extension}`)
+    }
+    const sourceInfo = await stat(found.file)
+    const copied = await copySource({ abs: found.file, mtimeMs: sourceInfo.mtimeMs }, destination, typeof options.copy === 'function' ? options.copy : copyFile)
+    const pruned = await pruneTurnBackups(destinationDir, options.keep)
+    report.ok = true
+    report.file = destination
+    report.bytes = copied.bytes
+    report.live = copied.live
+    report.pruned = pruned.removed.length
+    if (pruned.failed.length > 0) report.error = `rotation failed for ${pruned.failed.length} file(s)`
+  } catch (error) {
+    report.error = errorText(error)
+  }
+  report.durationMs = Date.now() - started
+  return report
 }
 
 function baseReport(now, trigger) {
