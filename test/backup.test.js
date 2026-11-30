@@ -338,3 +338,14 @@ test('the persisted report is bounded and keeps the failure reason', () => {
   assert.equal(compactBackupReport(null), null)
   assert.equal(compactBackupReport({ ranAt: 'garbage' }).ranAt, new Date(0).toISOString())
 })
+
+test('the backup status carries which session backend the home uses', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ct-backup-storage-'))
+  try {
+    assert.equal(backupStatus({}, { home }).storage, 'unknown')
+    assert.equal(backupStatus({}, { home, storage: 'sqlite' }).storage, 'sqlite')
+    assert.equal(backupStatus({}, { home, storage: 'jsonl' }).storage, 'jsonl')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

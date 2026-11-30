@@ -230,6 +230,9 @@ export function backupStatus(settings, options = {}) {
     lastRunAt: normalized.lastRunAt,
     nextAt: normalized.enabled ? nextBackupAt(normalized.lastRunAt, normalized.intervalHours, now) : null,
     running: options.running === true,
+    // Which session backend the home currently uses; the panel warns when the
+    // opt-in SQLite provider means a snapshot carries no session log files.
+    storage: typeof options.storage === 'string' && options.storage !== '' ? options.storage : 'unknown',
     lastReport: normalized.lastReport,
     openable: process.platform === 'win32',
     limits: {

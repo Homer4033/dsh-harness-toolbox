@@ -12,7 +12,7 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.11.5-0f172a?style=flat-square" alt="Version 3.11.5" />
+  <img src="https://img.shields.io/badge/Version-3.11.6-0f172a?style=flat-square" alt="Version 3.11.6" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
@@ -119,11 +119,11 @@ A blank session has no context reading, so that space holds a **local usage boar
 
 ## Install
 
-Requires **Node.js ≥ 24.9** and a DSH runtime between **`0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive)** — that is the `engines` declaration in `package.json`, and the loader refuses anything outside it.
+Requires **Node.js `^24.22.3 || >=26.13.1`** and a DSH runtime between **`0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive)** — that is the `engines` declaration in `package.json`, and the loader refuses anything outside it. The Desktop build bundles 24.22.3, so a hand-managed runtime matches DSH's own Node requirement.
 
 ### Way one: from npm (recommended)
 
-1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.11.5`);
+1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.11.6`);
 2. after it installs, open a new session — a **compression tiers** panel shows up in the sidebar;
 3. the first page is the five tier buttons; pick one.
 
@@ -160,6 +160,7 @@ Installed as a local link, the host packages (`@deepseek-ai/dsh-home-paths`, `@d
 - **2.7.5 → 2.7.6**: the board only appears in a session the host itself flags as blank. Blankness used to be inferred from a missing reading, so switching sessions could flash the card (and push the host block down) before the new projection arrived; it now reads `session.blank`, and a session with history always draws just the row above the input.
 - **2.7.6 → 2.7.7**: docs and screenshots only. The README becomes one page with three images (conversation / panel / usage board) and gains this English edition; the plugin detail pages are rewritten as "table of contents + prose" instead of a single image; every screenshot is reshot from the 2.7.6 interface by the offline stage, so the pixel companions removed in 2.5.0 and the retired palettes and pages no longer appear. Code, routes, settings and downloaded files are all untouched.
 - **2.8.2**: the appearance page is gone. The skin now follows DSH's own dark / light switch with one pair (深空黑曜 / 白昼冷晶), and "follow the host", the motion tiers and the optics switch are removed with it; the silver rim on the composer card is removed on request too. An old `appearance` block is dropped on read and never written back — no configuration change needed.
+- **3.11.6**: early follow-up for DSH 0.2.3-alpha.1/2/3. **Fixes the whole panel on the alphas**: they drop `connection.requestRejection` and keep only `admit()`, while the plugin's `guard()` knew only the old method, so every `/compression-tiers/api/*` answered 503 — both connection surfaces are now supported (legacy first, then `{ peer }` / `{ rejection }`, fail-closed otherwise). **SQLite session storage**: new `src/session-storage.js` recognises `compactStorage()` and `.segments/sessions.sqlite`; export refuses before writing, the backup page says a snapshot carries no session log and disables export, and the recycle bin disables move / restore while keeping "empty the bin". **Compaction summary**: captures `compaction/summary`, stores a bounded `lastCompact.summary`, and shows it in a collapsed `details` on the tiers card. `engines.node` now matches DSH's `^24.22.3 || >=26.13.1`. Tests 456 → 475.
 - **3.11.5**: swept for the same class of bug — 19 API routes against 38 `fetch` calls, checking response shapes vs. what the page reads, whether async work is polled, whether any status reads a failure as success, and whether errors are swallowed. Nothing else disagreed (the duplicate login poll from 3.11.4 is now a single 1.5s timer) and the five silent catches are all subordinate refreshes. A new `test/routes-contract.test.js` (4 cases) now fails `npm test` when the two halves disagree. Tests 452 → 456.
 - **3.11.4**: fixes "clicking 'sign in with GitHub' shows nothing" — the `login` / `cancel` actions of `POST /api/github` spread the device-flow snapshot at the top level while the client read `body.login`, so the click immediately dropped the session and the code plus the three buttons stayed at "—"; nothing polled the flow either, and the code only exists after the click. The POST now mirrors `GET` (`{ login }`), a live session is polled every 2 seconds, and a successful sign-in clears the repository cache. Tests 451 → 452.
 - **3.11.3**: fixes "the panel says signed in while the repository list stays empty" — for a **dead token** `gh` 2.104 answers `gh auth status --json hosts` with `state: "error"` plus the login name and exit code 0, and the old parser counted any login name as signed in, so the page said "signed in" (scopes "not reported") while every API call 401'd. Only `state: "success"` counts now, and a refusal prints `HTTP 401: Bad credentials` on the GitHub page. Tests 449 → 451.
@@ -419,10 +420,10 @@ The six managed components live under one configurable root. The first four are 
 <details>
 <summary><strong>Halves, vial physics, thresholds, palette plumbing and safety boundaries</strong></summary>
 
-**Version `3.11.5`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
+**Version `3.11.6`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
 
-- **Two halves, Host and Client**: `index.js` registers the ten tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
-- **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.11.5` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
+- **Two halves, Host and Client**: `index.js` registers the eleven tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
+- **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.11.6` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
 - **The vial is physical**: `vial-core.js` exports `createWaterVialPhysics` and `mountPhysicalWaterVial`, running a 24-node shallow-water simulation with damping and surface tension on a 96×220 canvas; the host drives RAF and `step(dt)` and stops redrawing when `isSettled()` is true. The fill ratio and the threshold tick are computed by the panel from the official formula — the physics layer knows nothing about tokens.
 - **Numbers come from official projections**: occupancy and window from `useProjection('contextPressure')`, the three-part split from `useProjection('contextBreakdown')`. With no reading at all (before the first message of a new session) the vial is not rendered — the host does not paint its own `ContextMeter` then either, so there is no dead grey "—". The popover environment (port, theme, `reducedMotion`) is passed in by the client; the ported module reads no host globals.
 - **Repainting has two legs**: the plugin's own panel, dock and popovers use the tokens declared on `.ct-skin[data-palette='…']` (so the host UI is unaffected and the plugin still has a skin when the theme service is missing); the whole DSH interface is repainted by layering `ctx.theme.overrideTokens('compression-tiers', tokens)`, which the host writes as inline CSS variables on `<body>`. Every token must be a `{ light, dark }` pair (the service deliberately rejects bare strings) and both modes must be complete — that is exactly how the skin follows DSH's light/dark: the host picks which half to use.
@@ -508,7 +509,7 @@ dsh-harness-toolbox/
 ├── LICENSE / NOTICE              # the full GPL-3.0 text + derivative attribution and changes
 ├── THIRD_PARTY_NOTICES.md        # full notices for upstream and the MIT projects it absorbed
 ├── icon.svg                      # the panel icon
-├── index.js                      # host half: ten tools, system prompt, panel routes, backup scheduler, reconciler, vendor route
+├── index.js                      # host half: eleven tools, system prompt, panel routes, backup scheduler, reconciler, vendor route
 ├── client.js                     # client half: sidebar panel (eight pages), composer dock, vial, usage heatmap, self-drawn popovers
 ├── vendor/obsidian-prism/        # the ported UMD module (vial-core.js)
 ├── src/

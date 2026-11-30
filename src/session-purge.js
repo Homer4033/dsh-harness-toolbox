@@ -35,6 +35,7 @@ import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createZstdDecompress } from 'node:zlib'
+import { sessionStorageKindAt } from './session-storage.js'
 
 /** Projection-cache domain and table the cache persists itself under. */
 const CACHE_DOMAIN = 'session_projcache'
@@ -233,6 +234,15 @@ export class SessionPurger {
     return undefined
   }
 
+  /**
+   * The backend behind the session root. The JSONL backend keeps session
+   * directories this class can rename; the opt-in SQLite backend does not, so
+   * every destructive action refuses instead of reporting an empty success.
+   */
+  storageKind() {
+    return sessionStorageKindAt(this.sessionsRoot(), this.service('sessionPersistence'))
+  }
+
   service(name) {
     try {
       return typeof this.ctx.get === 'function' ? this.ctx.get(name) : undefined
@@ -364,6 +374,7 @@ export class SessionPurger {
   /** The panel's whole payload: bin, orphans, deletable catalog and root. */
   async list() {
     return {
+      storage: this.storageKind(),
       pending: await this.titledBinEntries(await this.scanBin()),
       orphans: await this.orphanSessions(),
       sessions: await this.sessionCatalog(),
@@ -410,6 +421,14 @@ export class SessionPurger {
         code: 'no-sessions-root',
         message: 'cannot locate the session storage root, so deletion was refused rather than guessed',
         details: {},
+      }
+    }
+    if (this.storageKind() === 'sqlite') {
+      return {
+        ok: false,
+        code: 'sqlite-storage',
+        message: 'the SQLite session store keeps sessions inside one database, so no session directory can be moved; use the JSONL provider or delete through DSH itself',
+        details: { sessionsRoot },
       }
     }
 

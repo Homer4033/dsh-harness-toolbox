@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.11.5'
+    const PLUGIN_VERSION = '3.11.6'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -467,6 +467,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         loading: '正在读取…',
         engines: '压缩引擎',
         lastCompact: '上次压缩',
+        lastCompactSummary: '上次压缩摘要',
         never: '暂无',
         settingsPath: '设置文件',
         rulesTitle: '全局规则',
@@ -668,6 +669,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         trashActionFailed: '操作失败：',
         trashTrashRoot: '回收站位置',
         trashSessionsRoot: '会话目录',
+        trashSqliteNote: '当前会话存储为 SQLite：会话在数据库里，没有可移动的目录；清空回收站仍可用。',
         computerTitle: '电脑控制',
         computerStatus: '状态',
         computerWorker: '桌面 worker',
@@ -738,6 +740,8 @@ const CONTROL_API = '/compression-tiers/api/control'
         backupReportFailed: '失败',
         backupRemoved: '清理',
         backupOpenUnsupported: '当前系统不支持打开目录',
+        backupSqliteNote: '当前会话存储为 SQLite：快照只包含注册表、投影缓存和插件设置，不含会话日志；可导入包导出不可用。',
+        backupExportSqlite: 'SQLite 会话存储不支持可导入包导出',
       },
       en: {
         sectionLabel: 'Compression tiers',
@@ -805,6 +809,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         loading: 'Loading…',
         engines: 'Compaction engines',
         lastCompact: 'Last compaction',
+        lastCompactSummary: 'Last compaction summary',
         never: 'none yet',
         settingsPath: 'Settings file',
         rulesTitle: 'Global rules',
@@ -1006,6 +1011,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         trashActionFailed: 'Action failed: ',
         trashTrashRoot: 'Bin location',
         trashSessionsRoot: 'Session root',
+        trashSqliteNote: 'Sessions use the SQLite store: they live inside one database, so no session directory can be moved; emptying the bin still works.',
         computerTitle: 'Computer control',
         computerStatus: 'Status',
         computerWorker: 'Desktop worker',
@@ -1076,6 +1082,8 @@ const CONTROL_API = '/compression-tiers/api/control'
         backupReportFailed: 'failed',
         backupRemoved: 'pruned',
         backupOpenUnsupported: 'Opening a folder is unavailable on this system',
+        backupSqliteNote: 'Sessions use the SQLite store: a snapshot holds the registry, projection cache and plugin settings but no session log, and the import bundle export is unavailable.',
+        backupExportSqlite: 'The import bundle export does not support the SQLite session store',
       },
     }
 
@@ -1325,6 +1333,23 @@ const CONTROL_API = '/compression-tiers/api/control'
   font-size: 13px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
+}
+.ct-compact-summary {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+.ct-compact-summary summary {
+  cursor: pointer;
+  color: var(--dsw-alias-label-tertiary);
+  list-style-position: inside;
+}
+.ct-compact-summary-text {
+  margin: 6px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
 }
 .ct-note {
   margin: 0;
@@ -5653,6 +5678,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
 
       const backup = payload && payload.backup ? payload.backup : null
       const running = Boolean(backup && backup.running === true)
+      const storage = backup && typeof backup.storage === 'string' ? backup.storage : ''
+      const sqlite = storage === 'sqlite'
       const limits = backup && backup.limits
         ? backup.limits
         : { minIntervalHours: 1, maxIntervalHours: 168, minKeep: 1, maxKeep: 30 }
@@ -5844,6 +5871,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           h('p', { className: 'ct-note', role: 'status' }, statusText)),
         rootText ? h('p', { className: 'ct-note' }, rootText) : null,
         scheduleText ? h('p', { className: 'ct-note' }, scheduleText) : null,
+        sqlite ? h('p', { className: 'ct-note ct-note--error', role: 'status' }, t('backupSqliteNote')) : null,
         reportText ? h('p', { className: 'ct-note' }, reportText) : null,
         h('label', { className: 'ct-field' },
           h('span', null, t('backupPathLabel')),
@@ -5900,8 +5928,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             onClick: openFolder,
           }),
           actionButton('backupExport', t('backupExport'), {
-            disabled: busy,
-            title: t('backupExportNote'),
+            disabled: busy || sqlite,
+            title: sqlite ? t('backupExportSqlite') : t('backupExportNote'),
             onClick: exportArchive,
           }),
         ]),
@@ -6072,6 +6100,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const sessions = payload && Array.isArray(payload.sessions) ? payload.sessions : []
       const pending = payload && Array.isArray(payload.pending) ? payload.pending : []
       const orphans = payload && Array.isArray(payload.orphans) ? payload.orphans : []
+      const sqlite = Boolean(payload && payload.storage === 'sqlite')
 
       const sessionNodes = sessions.length
         ? sessions.map(function (row) {
@@ -6086,7 +6115,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
               h('span', { className: 'ct-item-state' }, row.cwd || '')),
             actionRow([
               actionButton('trash-move-' + row.id, t('trashMove'), {
-                disabled: busy,
+                disabled: busy || sqlite,
+                title: sqlite ? t('trashSqliteNote') : '',
                 onClick: function () { askPlan(row.id) },
               }),
             ]),
@@ -6102,7 +6132,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
               h('span', { className: 'ct-item-state' }, row.projectDir)),
             actionRow([
               actionButton('trash-restore-' + row.id, t('trashRestore'), {
-                disabled: busy,
+                disabled: busy || sqlite,
+                title: sqlite ? t('trashSqliteNote') : '',
                 onClick: function () { post({ action: 'restore', sessionId: row.id }, 'trashRestored') },
               }),
               actionButton('trash-purge-' + row.id, t('trashPurge'), {
@@ -6143,6 +6174,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           h('p', { className: 'ct-note', role: 'status' }, statusText)),
         rootText ? h('p', { className: 'ct-note' }, rootText) : null,
         sessionsRootText ? h('p', { className: 'ct-note' }, sessionsRootText) : null,
+        sqlite ? h('p', { className: 'ct-note ct-note--error', role: 'status' }, t('trashSqliteNote')) : null,
         h('h4', { className: 'ct-list-head' }, t('trashSessions')),
         h('div', { className: 'ct-list', 'data-trash-sessions': true }, sessionNodes),
         h('h4', { className: 'ct-list-head' }, t('trashBin')),
@@ -7200,6 +7232,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const lastText = last && last.at
         ? timeLabel(last.at) + (last.compacted === false ? ' (' + (last.note || last.error || 'skipped') + ')' : '')
         : t('never')
+      const lastSummary = last && last.compacted !== false && typeof last.summary === 'string'
+        ? last.summary.trim()
+        : ''
 
       const panel = state
         ? h('section', { className: 'ct-panel', key: 'levels' },
@@ -7226,6 +7261,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
               h('span', null, t('retain') + percent(level.retainRatio)))
             })),
           h('p', { className: 'ct-summary' }, t('currentLabel') + t('sep') + labelOf(t, current)),
+          lastSummary
+            ? h('details', { className: 'ct-compact-summary', key: 'last-compact-summary' },
+              h('summary', null, t('lastCompactSummary')),
+              h('p', { className: 'ct-note ct-compact-summary-text' }, lastSummary))
+            : null,
           h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, message))
         : h('p', { className: 'ct-intro', key: 'levels', role: 'status' }, message || t('loading'))
 

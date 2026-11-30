@@ -107,6 +107,7 @@ function makePurger(home, options = {}) {
   ])
   services.set('sessionPersistence', {
     root: options.root === undefined ? join(home, 'sessions') : options.root,
+    ...(options.compactStorage === true ? { compactStorage() {} } : {}),
     async list() {
       return (options.headers || []).map((header) => ({ header }))
     },
@@ -451,6 +452,38 @@ test('a Cordis-strict context still reads persistence through get() instead of t
     assert.deepEqual(payload.sessions, [])
     assert.deepEqual(payload.pending, [])
     assert.deepEqual(payload.orphans, [])
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('the SQLite store is reported and refuses to move a session', async () => {
+  const home = makeHome()
+  try {
+    const { purger } = makePurger(home, {
+      compactStorage: true,
+      headers: [{ id: 'alpha', cwd: 'D:\\demo', createdAt: 1 }],
+    })
+    const payload = await purger.list()
+    assert.equal(payload.storage, 'sqlite')
+    const refused = await purger.survey({ sessionId: 'alpha' })
+    assert.equal(refused.ok, false)
+    assert.equal(refused.code, 'sqlite-storage')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('the JSONL store keeps the JSONL layout and reports it', async () => {
+  const home = makeHome()
+  try {
+    const { purger } = makePurger(home, {
+      headers: [{ id: 'alpha', cwd: 'D:\\demo', createdAt: 1 }],
+    })
+    const payload = await purger.list()
+    assert.equal(payload.storage, 'jsonl')
+    const surveyed = await purger.survey({ sessionId: 'alpha' })
+    assert.equal(surveyed.ok, true)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

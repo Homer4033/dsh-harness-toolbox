@@ -121,7 +121,7 @@ export function attachCompactQueue(ctx, deps) {
       return { text: 'A compaction was requested moments ago; end this turn and wait for the automatic continuation.' }
     }
     lastRequest.set(id, now)
-    jobs.set(id, { state: 'queued', agent: target, compaction, at: now, userSpoke: false, compacting: false, sawCompaction: false })
+    jobs.set(id, { state: 'queued', agent: target, compaction, at: now, userSpoke: false, compacting: false, sawCompaction: false, summary: '' })
     trace('compact:queued', { sessionId: id })
     return {
       text: 'Compaction queued: it runs after this turn ends (even below the automatic threshold) and the conversation resumes automatically. End this turn now; do not call any more tools.',
@@ -141,6 +141,13 @@ export function attachCompactQueue(ctx, deps) {
       if (job.state === 'running' && event.type === 'compaction/end') {
         job.compacting = false
         job.sawCompaction = true
+        return
+      }
+      if (job.state === 'running' && event.type === 'compaction/summary') {
+        // The summary is written before `compaction/end`; keep the text so the
+        // panel can show what the last proactive compaction produced.
+        const summary = event.data && typeof event.data.summary === 'string' ? event.data.summary : ''
+        if (summary.trim() !== '') job.summary = summary
         return
       }
       if (event.type === 'user/message') {
@@ -186,7 +193,7 @@ export function attachCompactQueue(ctx, deps) {
         // but still bring the conversation back to work.
         text = 'The host just compacted automatically. Continue the unfinished task; do not restate the plan and do not end with "next I will…".'
         trace('compact:host-compacted', { sessionId: id })
-        finish({ ok: true, skipped: 'host' })
+        finish({ ok: true, skipped: 'host', summary: job.summary })
       } else if (outcome.result === null) {
         text = 'The requested compaction found no history to compact (the history is already short). Continue the current task.'
         trace('compact:nothing', { sessionId: id })
@@ -196,7 +203,7 @@ export function attachCompactQueue(ctx, deps) {
         const tokens = Number.isFinite(outcome.result.shadowedTokenCount) ? outcome.result.shadowedTokenCount : 0
         text = `Context compacted: ${count} history entries became one summary, freeing about ${tokens} tokens. Continue the unfinished task; do not restate the plan and do not end with "next I will…".`
         trace('compact:done', { sessionId: id, tokens })
-        finish({ ok: true, result: outcome.result, replaced: count, tokens })
+        finish({ ok: true, result: outcome.result, replaced: count, tokens, summary: job.summary })
       }
     } catch (error) {
       const message = error && error.message ? error.message : String(error)

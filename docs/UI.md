@@ -273,7 +273,8 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 
 - 导航第七项 `backup`（中「备份」/ 英 `Backups`），页内一张 `.ct-panel[data-backup]`：标题行（标题 + 启用状态）→ 目录 `.ct-note` → 间隔 / 保留 / 上次 / 下次 `.ct-note` → 上次结果 `.ct-note` → 三个 `.ct-field`（备份目录文本、间隔小时数字、保留份数数字）→ 动作行 → `快照` `.ct-list` → `.ct-status`。
 - 页面只放值、路径与结果：目录、上次 / 下次时间、上次结果（成功 / 失败、文件数、字节数、清理数、错误数）。**不写教学段、原理段或操作步骤**（第 15 条），空目录就用输入框的 `placeholder` 显示默认目录，并在状态行追加「默认目录」。
-- 五个动作按钮常显：`backupToggle`（启用·停用）、`backupSave`（干净时置灰，`title` 写「没有未保存的更改」）、`backupRun`（主操作，正在跑时置灰并写「正在备份…」）、`backupOpen`（平台不能打开目录时置灰并写原因）。全部经 `actionButton()` / `actionRow()`。
+- **SQLite 会话存储（3.11.6）**：`backup.storage === 'sqlite'` 时，目录行下面多一条 `.ct-note--error`（`backupSqliteNote`）说明快照不含会话日志；`backupExport` 置灰，`title` 写 `backupExportSqlite`。其余动作与按钮照常常显；`storage` 为 `jsonl` 或缺失时不渲染这条注记。
+- 五个动作按钮常显：`backupToggle`（启用·停用）、`backupSave`（干净时置灰，`title` 写「没有未保存的更改」）、`backupRun`（主操作，正在跑时置灰并写「正在备份…」）、`backupOpen`（平台不能打开目录时置灰并写原因）、`backupExport`（SQLite 存储时置灰并写原因）。全部经 `actionButton()` / `actionRow()`。
 - 快照列表复用 `.ct-list` + `.ct-item`：行首是快照名（`.ct-item-name`，`data-snapshot` 供测试定位）、`live` 标记（`.ct-item-pin`）与「N 个文件 · N 个错误」（`.ct-item-state`），行内 `.ct-item-path` 写创建时间 · 大小 · 插件版本。没有快照时写「还没有快照」；最多画前 20 行，避免一份异常长的历史把页面撑爆。
 - 数据只走 `GET/POST /compression-tiers/api/backup`：GET 返回 `backup` 状态与 `snapshots`，POST 只接受 `save` / `run` / `open`；`run` 回 202，页面在 `running` 为真时每 1.5 秒静默刷新，结束后自动停。目录必须是 DSH home 之外的绝对路径，面板把接口的 400 原文显示在状态行里。
 - `backupExport`（「导出可导入包」）：按需把会话导出成 chat.deepseek.com 导出格式 v3 的 ZIP，落在备份根 `import/`；`title` 必须写明「可移植副本、不是恢复路径」。运行中与其它动作一样置灰。
@@ -288,6 +289,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - **确认浮层**（`shell.overlay`，id `compression-tiers.trash.dialog`）：先 `plan` 再展示——`.ct-note` 写将移出的目录数与分叉数（有 live 目标时追加「运行中」），隐藏子会话时给一个原生复选框，动作行 `确认放入`（主操作）/ `取消`。确认后才 `move`；成功后关闭并刷新页脚数量。
 - **回收站浮层**（`shell.overlay`，id `compression-tiers.trash.panel`）：`.ct-trash-backdrop` 铺满视口（`--dsw-alias-bg-overlay`），`.ct-trash-modal.ct-trash-modal-wide` 居中、最大 `80vh` 滚动，右上角 `.ct-trash-close`（×）。里面就是原来的三段列表：待删除（`恢复` 在左、`立刻删除` 在右，两段点击确认）、孤儿会话、以及底部的「清空回收站」（两段确认）/「刷新」。Esc 与点遮罩关闭。
 - 恢复成功后的状态行必须写「重启 DSH 后才能继续对话」——运行时与页面状态是启动时建立的。
+- **SQLite 会话存储（3.11.6）**：`payload.storage === 'sqlite'` 时（服务端 `storageKind()`），根路径行下面多一条 `.ct-note--error`（`trashSqliteNote`）；`放入回收站` 与 `恢复` 置灰并把原因写进 `title`，`清空回收站` / `刷新` 照常可用（回收站里已有的目录仍能真删）。三段列表和入口都不隐藏。
 - 空状态按段写：「没有可删除的会话」/「回收站为空」/「没有孤儿会话」，不隐藏浮层、不隐藏入口。数据只走 `GET/POST /compression-tiers/api/session-purge`。
 - 可删除的会话列表（会话行上的 `放入回收站`）保留在 `TrashPage` 的接口与面板组件里供浮层复用；面板导航不再有第八项。
 
@@ -373,6 +375,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 | `.ct-panel` | 卡片（玻璃） |
 | `.ct-rules-head` / `.ct-actions` | 卡片标题行 / 动作行 |
 | `.ct-levels` / `.ct-level` | 档位按钮组 / 单个档位 |
+| `.ct-compact-summary` / `.ct-compact-summary-text` | 档位卡片里「上次压缩摘要」的原生 `details` 折叠条（`summary` 用 `--dsw-alias-label-tertiary`，正文 `pre-wrap` + 最多 220px 滚动）；只在 `lastCompact.summary` 非空且不是失败记录时渲染，默认收起 |
 | `.ct-field` / `.ct-textarea` / `.ct-input` | 字段 / 文本域 / 路径输入 |
 | `.ct-select` / `.ct-select-value` | 下拉触发器 / 当前值 |
 | `.ct-menu` / `.ct-menu-head` / `.ct-menu-option` | 弹层 / 分组标题 / 选项 |
@@ -410,7 +413,9 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 卡片仍是 20px 圆角、同一套玻璃配方；导航栏比卡片低一层。
 - [ ] 导航栏 `sticky` 的 `top` 是 0，导航栏顶部与第一张卡片同一水平线；`.ct-page` 有 `scrollbar-gutter: stable`，切分页时外壳不会横向挪动。
 - [ ] 电脑控制页：第六个分页在导航里，**只有一个动作按钮**（`computerSave`），状态三条 + 错误注记，审计行四列且目标可读；浮层固定在右下角、active/stopped 两种按钮，不占 dock 行。
-- [ ] 备份页：第七个分页在导航里，页面只有值 / 路径 / 结果，没有教学段；五个动作按钮常显（保存干净时置灰、运行中禁用「立即备份」「打开」与「导出可导入包」并写原因、平台不支持打开目录时禁用「打开」），快照列表为空时写「还没有快照」。
+- [ ] 备份页：第七个分页在导航里，页面只有值 / 路径 / 结果，没有教学段；五个动作按钮常显（保存干净时置灰、运行中禁用「立即备份」「打开」与「导出可导入包」并写原因、平台不支持打开目录时禁用「打开」、SQLite 会话存储时禁用导出并写原因），快照列表为空时写「还没有快照」；SQLite 时另有一条 `.ct-note--error` 说明快照不含会话日志。
+- [ ] 档位卡片里有上次压缩摘要时是默认收起的 `details.ct-compact-summary`（只有正文、没有教学段）；上次压缩失败或没有摘要时不渲染。
+- [ ] 会话回收站：SQLite 存储时 `放入回收站` / `恢复` 置灰并写原因，另有一条 `.ct-note--error`；三段列表、清空与刷新照常。
 - [ ] 所有动作按钮常显，禁用时有 `title`。
 - [ ] 没有原生 `<select>`；弹层是 layer-3 + portal + `data-side`，表面不是 layer-2。
 - [ ] 键盘：↑ / ↓ / Home / End / Enter / Esc 与外部点击都能走通。

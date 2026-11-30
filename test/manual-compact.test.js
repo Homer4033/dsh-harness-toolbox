@@ -159,3 +159,21 @@ test('the tool name and engine resolution stay stable', async () => {
   const answer = request({ header: { id: 'session-b' } }, { status: 'idle' })
   assert.match(answer.text, /no compaction service mounted/)
 })
+
+test('the compaction summary is captured and handed to the panel record', async () => {
+  const h = harness()
+  const finished = []
+  const { request } = attachCompactQueue(h.ctx, { onFinished: (payload) => finished.push(payload) })
+  const gate = h.controlCompaction()
+  request(h.session, h.agent)
+  h.turnEnds()
+  await waitFor(() => h.calls.compact === 1, 'the compaction call')
+  h.fire({ type: 'compaction/start', data: { turn: null } })
+  h.fire({ type: 'compaction/summary', data: { summary: '  distilled summary  ' } })
+  h.fire({ type: 'compaction/end', data: { turn: null } })
+  gate.resolve({ shadowedSeqs: [1, 2], shadowedTokenCount: 42 })
+  await waitFor(() => finished.length === 1, 'the finished record')
+  assert.equal(finished[0].ok, true)
+  assert.equal(finished[0].summary, '  distilled summary  ')
+  assert.equal(finished[0].tokens, 42)
+})

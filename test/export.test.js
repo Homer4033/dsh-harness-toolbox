@@ -268,3 +268,19 @@ test('the ZIP writer stores entries with a valid central directory', () => {
   assert.deepEqual(entries.map((entry) => entry.name), ['a.json', 'dir/b.json'])
   assert.equal(entries[0].data.toString('utf8'), '{"a":1}')
 })
+
+test('the SQLite database marker refuses the import bundle before writing', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ct-export-sqlite-'))
+  try {
+    mkdirSync(join(root, '.segments'), { recursive: true })
+    writeFileSync(join(root, '.segments', 'sessions.sqlite'), 'sqlite')
+    const outDir = join(root, 'import')
+    assert.throws(
+      () => exportImportBundle({ sessionRoot: root, outDir }),
+      /SQLite session store cannot be exported/,
+    )
+    assert.equal(existsSync(outDir), false)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

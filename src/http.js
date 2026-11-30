@@ -95,21 +95,32 @@ export async function readBody(req, limit = MAX_BODY_BYTES) {
  */
 export function guard(ctx, req, res, log = console.error) {
   const connection = typeof ctx.get === 'function' ? ctx.get('connection') : undefined
-  if (!connection || typeof connection.requestRejection !== 'function') {
+  // DSH 0.2.2 exposes `requestRejection()` as a shim over `admit()`. The
+  // 0.2.3 alphas drop the shim and keep only `admit(request)`, which answers
+  // `{ peer }` or `{ rejection: 401 | 403 | 503 }`, so accept both shapes:
+  // refusing every route on a newer runtime would take the whole panel down.
+  const legacy = connection && typeof connection.requestRejection === 'function'
+  const modern = connection && typeof connection.admit === 'function'
+  if (!connection || (!legacy && !modern)) {
     if (!guardErrorLogged) {
       guardErrorLogged = true
-      log('[compression-tiers] connection.requestRejection is unavailable; rejecting /compression-tiers/* requests')
+      log('[compression-tiers] connection.requestRejection/admit are unavailable; rejecting /compression-tiers/* requests')
     }
     sendJson(res, 503, { error: 'security check is unavailable; request rejected' })
     return true
   }
   let rejection
   try {
-    rejection = connection.requestRejection(req)
+    if (legacy) {
+      rejection = connection.requestRejection(req)
+    } else {
+      const admission = connection.admit(req)
+      rejection = admission && admission.peer ? undefined : (admission && admission.rejection) || 503
+    }
   } catch (error) {
     if (!guardErrorLogged) {
       guardErrorLogged = true
-      log('[compression-tiers] connection.requestRejection failed; rejecting /compression-tiers/* requests:', error instanceof Error ? error.message : String(error))
+      log('[compression-tiers] connection.requestRejection/admit failed; rejecting /compression-tiers/* requests:', error instanceof Error ? error.message : String(error))
     }
     sendJson(res, 503, { error: 'security check is unavailable; request rejected' })
     return true

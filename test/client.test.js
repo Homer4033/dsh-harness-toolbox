@@ -523,6 +523,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'trashRefresh', 'trashConfirmMove', 'trashCancel', 'trashIncludeSubagents', 'trashPlanned', 'trashDirs',
       'trashMoved', 'trashRestored', 'trashEmptyConfirm', 'trashPurgeConfirm', 'trashEmptied', 'trashWorking',
       'trashLoadFailed', 'trashActionFailed', 'trashTrashRoot', 'trashSessionsRoot',
+      'trashSqliteNote',
       'backupTitle', 'backupEnabled', 'backupDisabled', 'backupEnable', 'backupDisable',
       'backupInterval', 'backupKeep', 'backupPathLabel', 'backupPathDefault', 'backupRoot',
       'backupLast', 'backupNext', 'backupNever', 'backupRunning', 'backupWorking',
@@ -530,6 +531,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'backupClean', 'backupLoadFailed', 'backupActionFailed', 'backupSnapshots',
       'backupNoSnapshots', 'backupFiles', 'backupLive', 'backupErrors', 'backupReport',
       'backupReportOk', 'backupReportFailed', 'backupRemoved', 'backupOpenUnsupported',
+      'backupSqliteNote', 'backupExportSqlite',
       'memoryTitle', 'memoryWorkspaceLabel', 'memoryNone', 'memoryDir', 'memoryEntries',
       'memoryIndex', 'memoryPromises', 'memoryRecent', 'memoryNoEntries', 'memoryOver',
       'memoryReload', 'memoryRebuild', 'memoryDream', 'memoryFailed', 'memoryLoadFailed',
@@ -548,6 +550,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'vialUntil', 'vialLevel', 'vialSystem', 'vialTools', 'vialMessages', 'vialUnavailable',
       'vialLoading', 'vialClose',
       'levelsTitle', 'ghScopesLabel', 'ghScopesNone',
+      'lastCompactSummary',
     ]) {
       assert.ok(keys.includes(key), `${locale} is missing ${key}`)
     }
@@ -1377,6 +1380,32 @@ test('the workspace picker is a self-drawn listbox, not a native select', () => 
   assert.equal(idle.props.disabled, true)
 })
 
+test('a successful compaction carries its summary as a collapsed disclosure', () => {
+  const withSummary = {
+    ...settingsState,
+    lastCompact: {
+      at: '2026-11-30T02:00:00.000Z',
+      compacted: true,
+      replaced: 12,
+      tokensSaved: 3456,
+      summary: 'Distilled summary text',
+    },
+  }
+  const nodes = renderPage({ state: withSummary })
+  const details = nodes.find((node) => node.type === 'details' && hasClass(node, 'ct-compact-summary'))
+  assert.ok(details, 'the summary is a details disclosure, not a wall of text')
+  assert.match(deepText(details), /lastCompactSummary/)
+  assert.match(deepText(details), /Distilled summary text/)
+  // A failed or plain last compaction never shows a stale summary.
+  const failed = renderPage({
+    state: { ...settingsState, lastCompact: { at: '2026-11-30T02:00:00.000Z', compacted: false, note: 'busy', summary: 'stale' } },
+  })
+  assert.equal(failed.some((node) => node.type === 'details' && hasClass(node, 'ct-compact-summary')), false)
+  const plain = renderPage({ state: settingsState })
+  assert.equal(plain.some((node) => node.type === 'details' && hasClass(node, 'ct-compact-summary')), false)
+  assert.match(source, /\.ct-compact-summary\s*\{/)
+})
+
 test('each page renders only its own cards', () => {
   const cases = [
     ['levels', {}, ['levelsTitle']],
@@ -1524,6 +1553,21 @@ test('the backup page is wired into the shell as its own section', () => {
   assert.ok(page, 'the backup section renders the BackupPage component')
 })
 
+test('the backup page names what a SQLite session store leaves out and disables the export', () => {
+  const nodes = renderBackupPage([backupPayload(backupState({ storage: 'sqlite' })), true, '', '24', '7', '', false])
+  const text = deepText({ props: { children: nodes } })
+  assert.match(text, /backupSqliteNote/)
+  // Every action stays rendered; only the importer-facing export is refused,
+  // and its title says why.
+  assert.equal(buttonOf(nodes, 'backupExport').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'backupExport').props.title, 'backupExportSqlite')
+  assert.equal(buttonOf(nodes, 'backupRun').props.disabled, false)
+  const jsonl = renderBackupPage([backupPayload(backupState({ storage: 'jsonl' })), true, '', '24', '7', '', false])
+  assert.equal(buttonOf(jsonl, 'backupExport').props.disabled, false)
+  assert.equal(buttonOf(jsonl, 'backupExport').props.title, 'backupExportNote')
+  assert.equal(deepText({ props: { children: jsonl } }).includes('backupSqliteNote'), false)
+})
+
 function trashPayload(overrides = {}) {
   return {
     ok: true,
@@ -1611,6 +1655,22 @@ test('the trash page lists sessions, the bin and orphans, with every action visi
   assert.match(deepText({ props: { children: loading } }), /loading/)
   assert.match(source, /trashEntry: '回收站'/)
   assert.match(source, /trashEntry: 'Recycle bin'/)
+})
+
+test('the trash page refuses moves on a SQLite store but still lets the bin empty', () => {
+  const nodes = renderTrashPage([trashPayload({ storage: 'sqlite' }), '', false, null, false, '', false])
+  const text = deepText({ props: { children: nodes } })
+  assert.match(text, /trashSqliteNote/)
+  // Every action still renders; only the directory-based ones are disabled and
+  // carry the reason in their title.
+  assert.equal(buttonOf(nodes, 'trash-move-s1').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'trash-move-s1').props.title, 'trashSqliteNote')
+  assert.equal(buttonOf(nodes, 'trash-restore-b1').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'trash-restore-b1').props.title, 'trashSqliteNote')
+  assert.equal(buttonOf(nodes, 'trash-empty').props.disabled, false)
+  const jsonl = renderTrashPage([trashPayload({ storage: 'jsonl' }), '', false, null, false, '', false])
+  assert.equal(buttonOf(jsonl, 'trash-move-s1').props.disabled, false)
+  assert.equal(deepText({ props: { children: jsonl } }).includes('trashSqliteNote'), false)
 })
 
 test('the recycle bin is a session action, not a settings page', () => {

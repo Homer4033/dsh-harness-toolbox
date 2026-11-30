@@ -17,6 +17,7 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
+import { sqliteStorageAt } from './session-storage.js'
 
 /** The only export format version the importer reads. */
 export const EXPORT_FORMAT_VERSION = 3
@@ -365,6 +366,9 @@ export function createZip(entries, modified = new Date()) {
  */
 export function exportImportBundle({ sessionRoot, outDir, sessionIds, titles, now = new Date(), limits = EXPORT_LIMITS }) {
   if (typeof sessionRoot !== 'string' || sessionRoot === '') throw new Error('the session root is unknown')
+  // The opt-in SQLite provider keeps sessions inside one database, so a
+  // directory scan would report a successful archive with zero sessions.
+  if (sqliteStorageAt(sessionRoot)) throw new Error('the SQLite session store cannot be exported as an import bundle; switch to the JSONL provider first')
   const wanted = Array.isArray(sessionIds) && sessionIds.length > 0 ? new Set(sessionIds) : null
   const dirs = scanSessionDirs(sessionRoot)
   const docs = []

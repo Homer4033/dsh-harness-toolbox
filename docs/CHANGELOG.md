@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.11.6 — 2026-11-30
+
+- **提前跟进 DSH 0.2.3-alpha.1 / alpha.2 / alpha.3**（用户：「dsh有新版本…看看插件有没有可以提前跟进的地方」）。从 npm 取了三份 `@deepseek-ai/dsh` 与相关的 client / connection / persistence / tools 包，按三份升级指南逐条核对本插件的实际接触面；结论是大部分面安全（React 19、list / hoc / factory 的 DOM 根、标准 props、工具注册、`section()`、压缩引擎 API、`engines.dsh` 的预发布判定都不用改），但有一个阻断项与三处值得顺手补的：
+  - **P0 阻断：alpha 上整块面板会 503**。`@deepseek-ai/dsh-client-connection@0.2.3-alpha.*` 已经删掉 `requestRejection()`，只留 `admit(request)`（`{ peer }` 或 `{ rejection: 401 | 403 | 503 }`）；安装中的 `0.2.2-rc.5` 还留着兼容垫片，所以现在看不出来。插件的 [`guard()`](../src/http.js) 只认旧方法，11 个路由注册点都过它，于是 alpha 上每个 `/compression-tiers/api/*`（档位、规则、记忆、组件、GitHub、备份、回收站、`app_test` 长轮询……）都会 fail-closed 503。现在两条路径都支持：旧方法优先，没有则调 `admit()`；既无 peer 又无 rejection、服务缺失或抛错仍一律 503。`test/http.test.js` 从 1 条扩到 9 条，覆盖两代连接面、两者共存时的优先级与 fail-closed。
+  - **SQLite 会话存储不再静默成功**：新增 [`src/session-storage.js`](../src/session-storage.js)——`sessionStorageKind()` 用 SQLite 提供方独有的 `compactStorage()` 识别，`sqliteStorageAt()` 认 `<root>/.segments/sessions.sqlite`，`sessionStorageKindAt()` 让服务识别优先、标记兜底。`exportImportBundle()` 见到标记在写盘前抛错；备份页 `backup.storage` 为 `sqlite` 时显示「快照不含会话日志」并禁用「导出可导入包」；回收站 `list()` 透传 `storage`，`survey()` 回 `sqlite-storage`，页面上移动 / 恢复置灰、清空仍可用。否则导出会产出 0 会话的「成功」包、回收站会显示一个空计划。
+  - **上次压缩摘要**：`src/manual-compact.js` 在任务运行中捕获 `compaction/summary` 的 `event.data.summary`，经 `onFinished({ summary })` 交给 `recordCompact()`；`settings.lastCompact.summary` 截到 4,000 字符，失败记录不保留旧摘要。档位卡片在当前档位下面多一个默认收起的 `details.ct-compact-summary`。
+  - **`engines.node` 对齐**：`>=24.9.0` → `^24.22.3 || >=26.13.1`，与 DSH 0.2.3-alpha.2 起的要求一致；README / DETAIL 中英同步。
+- 测试 456 → **475**（新增 `test/session-storage.test.js` 3 条、guard 8 条、purge 2 条，以及 export / backup / manual-compact / client 的 SQLite 与摘要用例）。改过的文档：[UI.md](UI.md)（SQLite 注记、摘要折叠条、检查清单）、[VERIFY.md](VERIFY.md)、[FACTS.md](FACTS.md)（guard 双路径、SQLite 探测、摘要捕获）、README 中英。版本 3.11.6。
+- **渲染未验证**：档位卡片的摘要折叠条、备份页与回收站的 SQLite 注记只在 `test/client.test.js` 的沙箱里渲染过；当前 profile 里跑着的仍是旧版本，没有在装好的 DSH 窗口里实机打开确认（装 3.11.6 后应看一次：档位页出现默认收起的「上次压缩摘要」，SQLite profile 的备份 / 回收站出现对应注记与置灰）。
+
 ## 3.11.5 — 2026-11-30
 
 - **顺手把同类错误一次性查了一遍**（用户：「有检查其他地方类似错误吗？」）。审的是 3.11.3 / 3.11.4 暴露出来的四类问题：路由回包结构与页面读取形状不一致、异步动作开始后没人轮询、状态字段把「失败」读成「成功」、失败被静默吞掉。逐个核对 19 条 `/compression-tiers/api/*` 路由与 38 处 `fetch` 调用：

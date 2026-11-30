@@ -25,6 +25,7 @@ import { createControl, normalizeHotkey, normalizeLeaseMinutes } from './src/con
 import { WebTester, WEB_ACTIONS } from './src/web-test.js'
 import { ComputerController, COMPUTER_ACTIONS } from './src/computer.js'
 import { SessionPurger } from './src/session-purge.js'
+import { sessionStorageKind } from './src/session-storage.js'
 import { dirname, join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -230,18 +231,37 @@ function engineSummary(ctx) {
   }
 }
 
+/** A compaction summary is a model answer; keep the panel's copy bounded. */
+const LAST_COMPACT_SUMMARY_MAX = 4000
+
+function compactSummaryOf(value) {
+  if (typeof value !== 'string') return ''
+  const text = value.trim()
+  if (text === '') return ''
+  return text.length > LAST_COMPACT_SUMMARY_MAX ? `${text.slice(0, LAST_COMPACT_SUMMARY_MAX)}…` : text
+}
+
 function recordCompact(payload) {
   const at = new Date().toISOString()
+  const summary = compactSummaryOf(payload.summary)
   if (payload.ok && payload.result) {
     writeSettings(homeDir(), {
       settings: {
-        lastCompact: { at, compacted: true, replaced: payload.replaced ?? null, tokensSaved: payload.tokens ?? null },
+        lastCompact: {
+          at,
+          compacted: true,
+          replaced: payload.replaced ?? null,
+          tokensSaved: payload.tokens ?? null,
+          ...(summary === '' ? {} : { summary }),
+        },
       },
     })
     return
   }
   if (payload.ok && payload.skipped === 'host') {
-    writeSettings(homeDir(), { settings: { lastCompact: { at, compacted: true, by: 'automatic' } } })
+    writeSettings(homeDir(), {
+      settings: { lastCompact: { at, compacted: true, by: 'automatic', ...(summary === '' ? {} : { summary }) } },
+    })
     return
   }
   const detail = payload.error ? { error: payload.error } : { note: payload.note || payload.skipped || 'not compacted' }
@@ -1497,7 +1517,11 @@ export function apply(ctx) {
           const root = resolveBackupRoot(current.backup, { home: homeDir() })
           return {
             ok: true,
-            backup: backupStatus(current.backup, { home: homeDir(), running: backupRuntime.running }),
+            backup: backupStatus(current.backup, {
+              home: homeDir(),
+              running: backupRuntime.running,
+              storage: sessionStorageKind(safeGet(ctx, 'sessionPersistence')),
+            }),
             snapshots: await listSnapshots(root),
             error: backupRuntime.lastError || undefined,
           }
@@ -1547,6 +1571,9 @@ export function apply(ctx) {
           if (action === 'export') {
             const sessionRoot = purger.sessionsRoot()
             if (!sessionRoot) throw httpError(404, 'the session root is unknown')
+            if (sessionStorageKind(safeGet(ctx, 'sessionPersistence')) === 'sqlite') {
+              throw httpError(409, 'the SQLite session store keeps sessions inside one database, so the import bundle exporter cannot read them; switch to the JSONL provider first')
+            }
             const current = readSettings(homeDir()).settings.backup
             const root = resolveBackupRoot(current.backup, { home: homeDir() })
             const report = await exportImportBundle({
@@ -1615,6 +1642,9 @@ export function apply(ctx) {
             return
           }
           if (action === 'restore') {
+            if (purger.storageKind() === 'sqlite') {
+              throw httpError(409, 'the SQLite session store has no session directory to restore; use the JSONL provider or DSH itself')
+            }
             const pending = await purger.scanBin()
             const entry = pending.find((candidate) => candidate.id === request.sessionId)
             if (entry === undefined) throw httpError(404, `the recycle bin holds no session ${JSON.stringify(request.sessionId)}`)
