@@ -1656,11 +1656,16 @@ export function apply(ctx) {
             return
           }
           if (action === 'login') {
-            sendJson(res, 200, { ok: true, ...beginGithubLogin(toolsRoot()) })
+            // The client reads the session from `body.login` (the GET response
+            // uses that shape too). Spreading the snapshot at the top level made
+            // the panel drop the session right after the click, so the code and
+            // the "open the device page" button never appeared (3.11.4).
+            const session = beginGithubLogin(toolsRoot())
+            sendJson(res, 200, { ok: true, login: session })
             return
           }
           if (action === 'cancel') {
-            sendJson(res, 200, { ok: true, ...cancelGithubLogin() })
+            sendJson(res, 200, { ok: true, login: cancelGithubLogin() })
             return
           }
           sendJson(res, 400, { error: 'unknown action: download, login, cancel' })

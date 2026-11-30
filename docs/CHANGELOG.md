@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.11.4 — 2026-11-30
+
+- **修「点『登录 GitHub』什么也不出来」**（用户：点登录啥也弹不出来，页面只剩「—」和三个灰按钮）：`POST /compression-tiers/api/github` 的 `login` / `cancel` 把设备码快照**摊在响应顶层**（`{ ok, active, state, code }`），而客户端 `applyLogin()` 读的是 `body.login`——于是点完立刻把会话置空，设备码、`打开授权页`、`复制验证码` 全部回到「—」，看起来就是「什么都没发生」。`GET /api/github` 本来就是 `{ login }` 形状，现在 POST 与它一致（`{ ok: true, login: … }`）。
+- **第二个原因：登录开始后没有任何轮询**。设备码是 `gh` 在点击之后才打印的，成功/失败更晚；页面只在挂载时读一次，所以即使响应形状对了，也要刷新页面才看得到码。现在只要会话 `active` 就每 2 秒 `loadLogin()`；成功后额外 `loadAuth()` 并把仓库列表缓存清空（新凭据能看到不同仓库）。
+- **实机验证**：`app_test` 在装好 3.11.3 的面板里点「登录 GitHub」，面板确实只留下「—」；`gh` 子进程在跑、设备码却永远不显示——与上面两处完全对得上。修复后的路径需要装 3.11.4 后复验（点一次应当出现 8 位码、`打开授权页` 变可点，2 秒内自动刷新到「等待授权」）。
+- 测试 451 → **452**：`test/client.test.js` 新增「等待授权时显示设备码并启用复制/打开/取消，没有会话时三个按钮置灰」。
+- 契约与文档：[UI.md](UI.md)（GitHub 页的登录块）、[VERIFY.md](VERIFY.md)、[FACTS.md](FACTS.md)（POST 响应形状）。版本 3.11.4。
+
 ## 3.11.3 — 2026-11-30
 
 - **修「面板说已登录、仓库却是空的」**（用户：3.11.2 装好后「还是没有啊」，截图里 GitHub 页写着「已登录：Homer4033、授权范围：未报告」）：`gh` 2.104 的 `gh auth status --json hosts` 对**失效 token** 返回 `{"state":"error","error":"HTTP 401: Bad credentials","login":"Homer4033"}`，而且**退出码是 0**。原来的 `parseGhAuthJson()` 只回退到「有 login 就算登录」，于是面板把死凭据显示成「已登录」；同一个响应里也没有 `scopes`，所以「授权范围」跟着写「未报告」。真实状态是每次 API 都 401，仓库清单当然永远是空的。

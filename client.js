@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.11.3'
+    const PLUGIN_VERSION = '3.11.4'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -6521,6 +6521,17 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         return function () { window.clearInterval(timer) }
       }, [dreamRunningPoll])
 
+      // The device flow runs in the background: the one-time code shows up a
+      // moment after the click, and the outcome only later. Poll while a
+      // session is live, otherwise the panel sits on "—" and looks dead
+      // (2026-11-30: "点击「登录 GitHub」啥也弹出来").
+      const loginRunning = Boolean(login && login.active)
+      React.useEffect(function () {
+        if (!loginRunning) return undefined
+        const timer = window.setInterval(function () { loadLogin() }, 2000)
+        return function () { window.clearInterval(timer) }
+      }, [loginRunning])
+
       const loggingIn = login ? login.active === true : false
       React.useEffect(function () {
         if (!loggingIn) return undefined
@@ -6862,7 +6873,13 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           .then(function (body) {
             if (!mounted.current) return
             applyLogin(body)
-            if (body && body.login && body.login.state === 'success') loadAuth()
+            if (body && body.login && body.login.state === 'success') {
+              loadAuth()
+              // A fresh credential changes what the picker can see: drop the
+              // cached list so the next open asks gh again.
+              repoCache.repos = null
+              repoCache.at = 0
+            }
           })
           .catch(function (error) {
             if (!mounted.current) return

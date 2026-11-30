@@ -1016,6 +1016,34 @@ test('a refused token reads as signed out with the reason, not as a logged-in ac
   assert.match(textOf(error), /HTTP 401: Bad credentials/)
 })
 
+test('a live device flow shows its code and enables the device page', () => {
+  // 2026-11-30: the POST answered with the snapshot at the top level while the
+  // page read `body.login`, so right after clicking "登录 GitHub" the panel
+  // dropped the session and nothing (no code, no browser) ever appeared.
+  const login = {
+    active: true,
+    state: 'waiting',
+    code: 'ABCD-1234',
+    url: 'https://github.com/login/device',
+    note: '',
+    error: null,
+  }
+  const nodes = renderSection('github', { login, auth: { available: true, authenticated: false, account: null, scopes: [], error: 'HTTP 401: Bad credentials', missingRepoScope: false } })
+  const code = nodes.find((node) => hasClass(node, 'ct-code'))
+  assert.equal(textOf(code), 'ABCD-1234')
+  const open = nodes.find((node) => node.props && node.props['data-action'] === 'ghOpenDevice')
+  assert.equal(open.props.disabled, false, 'the device page opens while the flow waits')
+  const copy = nodes.find((node) => node.props && node.props['data-action'] === 'ghCopy')
+  assert.equal(copy.props.disabled, false, 'the code can be copied')
+  const cancel = nodes.find((node) => node.props && node.props['data-action'] === 'ghCancel')
+  assert.equal(cancel.props.disabled, false)
+
+  // No session: the same controls are disabled instead of disappearing.
+  const idle = renderSection('github', { login: { active: false, state: 'idle', code: null, url: null, note: '', error: null }, auth: null })
+  const idleOpen = idle.find((node) => node.props && node.props['data-action'] === 'ghOpenDevice')
+  assert.equal(idleOpen.props.disabled, true)
+})
+
 test('the composer dock renders a repository pill that opens a listbox', () => {
   const repos = [
     { nameWithOwner: 'Homer4033/dsh-compression-tiers', private: false },
