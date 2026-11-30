@@ -143,6 +143,14 @@ function fileSize(stat, path) {
   }
 }
 
+function isFolder(stat, path) {
+  try {
+    return stat(path).isDirectory() === true
+  } catch {
+    return false
+  }
+}
+
 /**
  * State of one model below `root`: which pinned files are already complete, how
  * many bytes are on disk, and the live download (if any). A file counts only
@@ -176,6 +184,9 @@ export function modelStatus(root, id, { fs = {} } = {}) {
     state: installed ? 'installed' : partial ? 'partial' : 'missing',
     installed,
     dir,
+    // The page does not print the path; this is the folder its 「打开文件目录」
+    // button opens, and null keeps that button disabled until the model starts.
+    folder: exists(dir) && isFolder(stat, dir) ? dir : null,
     bytes: installed ? total : Math.max(0, Math.min(total, liveBytes)),
     total,
     percent: total > 0 ? Math.min(100, Math.round((Math.max(0, Math.min(total, liveBytes)) / total) * 100)) : 0,

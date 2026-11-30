@@ -292,6 +292,7 @@ const componentRow = (id, state, extra) => ({
   error: null,
   running: state === 'downloading',
   installDir: null,
+  folder: null,
   tools: null,
   ...(extra || {}),
 })
@@ -511,7 +512,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'toolsPathLabel', 'toolsPathSave', 'toolsPathReset', 'toolsPathRunning',
       'ghAuthTitle', 'ghLogin', 'ghCopy', 'ghOpenDevice', 'ghCancel',
       'toolsNotFound', 'toolsManaged', 'toolsSystem', 'pathLabel',
-      'probe', 'downloadIdle', 'downloadKeep', 'downloadContinue', 'downloadRetry',
+      'probe', 'openFolder', 'openFolderNone', 'openFolderDone', 'downloadIdle', 'downloadKeep', 'downloadContinue', 'downloadRetry',
       'downloadRunning', 'downloadDone', 'downloadUnsupported',
       'stateMissing', 'statePartial', 'stateFailed', 'stateSystem',
       'repoSelectLabel', 'repoNone', 'repoTitle', 'repoTruncated',
@@ -679,20 +680,22 @@ test('an unchanged rules draft keeps saving disabled', () => {
 })
 
 test('the component panel renders one row per managed component', () => {
+  const root = 'C:/dsh/compression-tiers'
   const rows = [
-    componentRow('gh', 'installed', { path: 'C:/dsh/compression-tiers/gh/bin/gh.exe' }),
-    componentRow('git', 'installed', { path: 'C:/dsh/compression-tiers/git/cmd/git.exe', toolVersion: '2.56.1.windows.1' }),
+    componentRow('gh', 'installed', { path: root + '/gh/bin/gh.exe', folder: root + '/gh' }),
+    componentRow('git', 'installed', { path: root + '/git/cmd/git.exe', toolVersion: '2.56.1.windows.1', folder: root + '/git' }),
     componentRow('ffmpeg', 'installed', {
-      path: 'C:/dsh/compression-tiers/ffmpeg/bin/ffmpeg.exe',
+      path: root + '/ffmpeg/bin/ffmpeg.exe',
       toolVersion: '7.1.1',
+      folder: root + '/ffmpeg',
       tools: [
-        { name: 'ffmpeg', path: 'C:/dsh/compression-tiers/ffmpeg/bin/ffmpeg.exe', version: '7.1.1', managed: true },
-        { name: 'ffprobe', path: 'C:/dsh/compression-tiers/ffmpeg/bin/ffprobe.exe', version: '7.1.1', managed: true },
+        { name: 'ffmpeg', path: root + '/ffmpeg/bin/ffmpeg.exe', version: '7.1.1', managed: true },
+        { name: 'ffprobe', path: root + '/ffmpeg/bin/ffprobe.exe', version: '7.1.1', managed: true },
       ],
     }),
-    componentRow('python', 'installed', { path: 'C:/dsh/compression-tiers/python/python.exe', toolVersion: '3.11.18' }),
-    componentRow('comfyui', 'installed', { path: 'C:/dsh/compression-tiers/comfyui' }),
-    componentRow('comfy-mcp', 'installed', { path: 'C:/dsh/compression-tiers/comfy-mcp' }),
+    componentRow('python', 'installed', { path: root + '/python/python.exe', toolVersion: '3.11.18', folder: root + '/python' }),
+    componentRow('comfyui', 'installed', { path: root + '/comfyui', folder: root + '/comfyui' }),
+    componentRow('comfy-mcp', 'installed', { path: root + '/comfy-mcp', folder: root + '/comfy-mcp' }),
   ]
   const nodes = renderSection('components', { components: componentsPayload(rows) })
   const names = nodes
@@ -706,26 +709,33 @@ test('the component panel renders one row per managed component', () => {
   assert.equal(nodes.filter((node) => Boolean(node.props['data-model'])).length, 1, 'one local model row')
   assert.match(deepText(items[0]), /downloadDone/)
   assert.match(deepText(items[0]), /v2\.76\.2/)
-  assert.match(deepText(items[0]), /gh\\?\.exe|gh\.exe/)
-  // The ffmpeg row still lists both binaries and where they came from.
+  // No path is printed any more (3.13.1): the row carries one folder button.
+  assert.equal(/\.exe/.test(deepText(items[0])), false, 'no binary path on the row')
+  assert.equal(nodes.some((node) => hasClass(node, 'ct-item-path')), false, 'no path line on the components page')
+  // The ffmpeg row still lists both binaries and where they came from, without
+  // repeating where each binary lives.
   const tools = nodes.filter((node) => String(node.props.className || '') === 'ct-tool-name').map((node) => textOf(node))
   assert.deepEqual(tools, ['ffmpeg', 'ffprobe'])
   assert.match(deepText(items[2]), /toolsManaged v7\.1\.1/)
-  assert.match(deepText(items[2]), /ffprobe\.exe/)
-  // A source tree shows its tag with a `v`, a commit pin without one, and the
-  // install root instead of a binary.
+  assert.equal(/ffprobe\.exe/.test(deepText(items[2])), false, 'the per-binary path is gone too')
+  // A source tree shows its tag with a `v`, a commit pin without one.
   assert.match(deepText(items[4]), /downloadDone/)
   assert.match(deepText(items[4]), /v0\.46\.0/)
-  assert.match(deepText(items[4]), /comfyui/)
   assert.match(deepText(items[5]), /downloadDone/)
   assert.match(deepText(items[5]), /commit 6c43880/)
-  // An installed component is done: the button is disabled but still rendered.
+  // An installed component is done: the button is disabled but still rendered,
+  // and the open-folder button is enabled because the folder is there.
   for (const id of ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp']) {
     const download = buttonOf(nodes, `download:${id}`)
     assert.ok(download, `download:${id} is rendered`)
     assert.equal(download.props.disabled, true)
     assert.equal(textOf(download), 'downloadDone')
     assert.ok(buttonOf(nodes, `probe:${id}`), `probe:${id} is rendered`)
+    const open = buttonOf(nodes, `open:${id}`)
+    assert.ok(open, `open:${id} is rendered`)
+    assert.equal(textOf(open), 'openFolder')
+    assert.equal(open.props.disabled, false)
+    assert.equal(open.props.title, '')
   }
 })
 
@@ -748,7 +758,7 @@ test('the components and the model are one list, not one card per item', () => {
     const children = Array.isArray(item.props.children) ? item.props.children.flat(Infinity) : []
     const actions = children.filter((child) => child && hasClass(child, 'ct-actions'))
     assert.equal(actions.length, 1, 'the buttons ride the row itself')
-    assert.equal(actions[0].props.children.flat(Infinity).length, 2, 'download then re-check, no third button')
+    assert.equal(actions[0].props.children.flat(Infinity).length, 3, 'download, re-check and open folder')
   }
   // No per-item surface: the old per-component block classes are gone.
   assert.equal(nodes.some((node) => String(node.props.className || '').includes('ct-component')), false)
@@ -805,11 +815,16 @@ test('every component row obeys one button standard', () => {
     const probe = buttonOf(nodes, `probe:${id}`)
     assert.deepEqual(String(probe.props.className).split(' '), ['ct-btn'])
     assert.equal(textOf(probe), 'probe')
-    // Download first, re-check second, exactly two buttons in the row.
+    // Download first, re-check second, open folder third: three buttons, one
+    // standard per row, and the folder button is disabled until one exists.
     const row = actionRowOf(nodes, `download:${id}`)
     assert.ok(row, `download:${id} sits in a ct-actions row`)
-    assert.deepEqual(row.map((button) => button.props['data-action']), [`download:${id}`, `probe:${id}`])
-    assert.deepEqual(row.map((button) => button.props.className), ['ct-btn ct-btn--primary', 'ct-btn'])
+    assert.deepEqual(row.map((button) => button.props['data-action']), [`download:${id}`, `probe:${id}`, `open:${id}`])
+    assert.deepEqual(row.map((button) => button.props.className), ['ct-btn ct-btn--primary', 'ct-btn', 'ct-btn'])
+    const open = buttonOf(nodes, `open:${id}`)
+    assert.equal(textOf(open), 'openFolder')
+    assert.equal(open.props.disabled, true, 'nothing installed, nothing to open')
+    assert.equal(open.props.title, 'openFolderNone')
   }
 })
 
@@ -834,7 +849,9 @@ test('a PATH-only component offers the same forced download', () => {
     .filter((node) => String(node.props.className || '') === 'ct-item')
     .find((node) => deepText(node).startsWith('git'))
   assert.match(deepText(block), /stateSystem/)
-  assert.match(deepText(block), /Git\/cmd\/git\.exe/)
+  // A copy on PATH is not ours: no path line, and no folder to open yet.
+  assert.equal(/git\.exe/.test(deepText(block)), false, 'the row does not print where the binary lives')
+  assert.equal(buttonOf(nodes, 'open:git').props.disabled, true)
 })
 
 test('a running download shows its progress and blocks a second start', () => {
@@ -1720,6 +1737,36 @@ test('the recycle bin is a session action, not a settings page', () => {
   assert.equal(plugin.__test.trash.state.open, false)
 })
 
+test('every row carries the one folder it can open, and says why it cannot', () => {
+  const nodes = renderSection('components', {
+    components: componentsPayload([
+      componentRow('gh', 'installed', { folder: 'C:/dsh/compression-tiers/gh' }),
+      componentRow('git', 'missing'),
+    ]),
+    models: {
+      ok: true,
+      models: [{ id: 'flux2-klein-4b', name: 'FLUX.2 [klein] 4B', state: 'partial', installed: false, running: false, dir: 'C:/dsh/compression-tiers/models/flux2-klein-4b', folder: 'C:/dsh/compression-tiers/models/flux2-klein-4b', bytes: 0, total: 100, percent: 0, files: 0, fileCount: 18, error: null }],
+      running: false,
+    },
+  })
+  const installed = buttonOf(nodes, 'open:gh')
+  assert.equal(installed.props.disabled, false)
+  assert.equal(installed.props.title, '')
+  // No folder yet: the button stays rendered, disabled, with the reason.
+  const missing = buttonOf(nodes, 'open:git')
+  assert.equal(missing.props.disabled, true)
+  assert.equal(missing.props.title, 'openFolderNone')
+  // The model row uses the same rule with its own action id.
+  assert.equal(buttonOf(nodes, 'modelOpen:flux2-klein-4b').props.disabled, false)
+  // The page never prints the folder it would open.
+  assert.equal(nodes.some((node) => hasClass(node, 'ct-item-path')), false, 'no path line on the components page')
+  assert.equal(nodes.some((node) => hasClass(node, 'ct-tool-path')), false, 'no per-binary path line')
+  // A row without a payload is not allowed to open anything it cannot name.
+  const empty = renderSection('components', {})
+  assert.equal(buttonOf(empty, 'open:gh').props.disabled, true)
+  assert.equal(buttonOf(empty, 'open:gh').props.title, 'openFolderNone')
+})
+
 test('the local model row keeps its buttons and reports bytes, progress and state', () => {
   const model = {
     id: 'flux2-klein-4b',
@@ -1729,6 +1776,7 @@ test('the local model row keeps its buttons and reports bytes, progress and stat
     installed: false,
     running: false,
     dir: 'C:/dsh/compression-tiers/models/flux2-klein-4b',
+    folder: null,
     bytes: 0,
     total: 15980131745,
     percent: 0,
@@ -1747,11 +1795,16 @@ test('the local model row keeps its buttons and reports bytes, progress and stat
   // Missing is downloadable; the probe button is always there.
   assert.equal(buttonOf(nodes, 'model:flux2-klein-4b').props.disabled, false)
   assert.ok(buttonOf(nodes, 'modelProbe:flux2-klein-4b'))
-  // Installed rows keep the disabled download button instead of dropping it.
+  // Nothing on disk means nothing to open: the button stays, disabled.
+  assert.equal(buttonOf(nodes, 'modelOpen:flux2-klein-4b').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'modelOpen:flux2-klein-4b').props.title, 'openFolderNone')
+  // Installed rows keep the disabled download button instead of dropping it,
+  // and their folder becomes openable.
   const installed = renderSection('components', {
-    models: { ...payload, models: [{ ...model, state: 'installed', installed: true, percent: 100 }] },
+    models: { ...payload, models: [{ ...model, state: 'installed', installed: true, percent: 100, folder: model.dir }] },
   })
   assert.equal(buttonOf(installed, 'model:flux2-klein-4b').props.disabled, true)
+  assert.equal(buttonOf(installed, 'modelOpen:flux2-klein-4b').props.disabled, false)
   // No payload yet: the row still renders, disabled, with the loading state.
   const loading = buttonOf(renderSection('components', {}), 'model:flux2-klein-4b')
   assert.ok(loading, 'the row waits for its status instead of vanishing')

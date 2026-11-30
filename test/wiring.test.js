@@ -64,3 +64,16 @@ test('the host copies a session log on every completed turn and has no clock sch
   assert.match(entry, /backupSessionsRoot\(\)/)
   assert.doesNotMatch(entry, /BACKUP_CHECK_MS|maybeBackup|backupDue/)
 })
+
+test('the panel never sends a path: the host resolves the folder from the row id', () => {
+  const entry = readFileSync(join(ROOT, 'index.js'), 'utf8')
+  // Both routes take an id and resolve the folder themselves, then check it.
+  assert.match(entry, /if \(action === 'open'\) \{/)
+  assert.match(entry, /componentFolder\(root, id\)/)
+  assert.match(entry, /existingFolder\(modelDir\(root, id\)\)/)
+  assert.match(entry, /openFolder\(folder\)/)
+  // The browser half only posts the id, and never starts Explorer itself.
+  const client = readFileSync(join(ROOT, 'client.js'), 'utf8')
+  assert.match(client, /JSON\.stringify\(\{ id: id, action: 'open' \}\)/)
+  assert.doesNotMatch(client, /explorer\.exe|require\('child_process'\)/)
+})

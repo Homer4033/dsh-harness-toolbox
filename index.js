@@ -11,8 +11,9 @@ import { beginGithubLogin, cancelGithubLogin, ghAuthStatus, ghDownloadRunning, g
 import { networkReport, detectProxy } from './src/publish.js'
 import { ffmpegDownloadRunning, ffmpegStatus, prependFfmpegPath, startFfmpegDownload } from './src/ffmpeg.js'
 import { COMPONENT_IDS, componentBinDirs, componentDownloadRunning, componentStatus, prependComponentPath, startComponentDownload } from './src/components.js'
-import { COMPONENT_ORDER, componentRows } from './src/component-rows.js'
-import { MODEL_IDS, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
+import { COMPONENT_ORDER, componentFolder, componentRows } from './src/component-rows.js'
+import { MODEL_IDS, modelDir, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
+import { existingFolder, openFolder } from './src/open-folder.js'
 import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCommand } from './src/app-test.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
 import { decideProposals, dream, ensureIndex, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
@@ -1973,11 +1974,22 @@ export function apply(ctx) {
         if (req.method === 'POST') {
           const body = await readBody(req)
           const action = typeof body.action === 'string' ? body.action : ''
-          if (action !== 'download') {
-            sendJson(res, 400, { error: 'unknown action: download' })
+          const id = typeof body.id === 'string' ? body.id : ''
+          // Opening the managed folder is the only path-shaped action: the page
+          // sends an id, never a path, and the host resolves the folder itself.
+          if (action === 'open') {
+            if (!COMPONENT_ORDER.includes(id)) throw httpError(400, `unknown component: ${id || '(empty)'}`)
+            const folder = componentFolder(root, id)
+            if (!folder) throw httpError(404, 'this component is not installed yet, so it has no folder')
+            openFolder(folder)
+            sendJson(res, 200, { ok: true })
             return
           }
-          await startManagedDownload(root, typeof body.id === 'string' ? body.id : '')
+          if (action !== 'download') {
+            sendJson(res, 400, { error: 'unknown action: download or open' })
+            return
+          }
+          await startManagedDownload(root, id)
           sendJson(res, 202, { ok: true, ...(await componentsPayload(root)) })
           return
         }
@@ -2003,8 +2015,16 @@ export function apply(ctx) {
           const body = await readBody(req)
           const action = typeof body.action === 'string' ? body.action : ''
           const id = typeof body.id === 'string' ? body.id : ''
+          if (action === 'open') {
+            if (!MODEL_IDS.includes(id)) throw httpError(400, `unknown model: ${id}`)
+            const folder = existingFolder(modelDir(root, id))
+            if (!folder) throw httpError(404, 'this model has not been downloaded yet, so it has no folder')
+            openFolder(folder)
+            sendJson(res, 200, { ok: true })
+            return
+          }
           if (action !== 'download' && action !== 'probe') {
-            sendJson(res, 400, { error: 'unknown action: download or probe' })
+            sendJson(res, 400, { error: 'unknown action: download, probe or open' })
             return
           }
           if (!MODEL_IDS.includes(id)) {

@@ -36,11 +36,12 @@
  */
 
 import { createHash } from 'node:crypto'
-import { spawn } from 'node:child_process'
 import { createReadStream, mkdirSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+
+import { openFolder } from './open-folder.js'
 
 export const BACKUP_KIND = 'dsh-harness-backup'
 export const BACKUP_FORMAT = 1
@@ -797,7 +798,5 @@ export function openBackupRoot(root) {
     throw error
   }
   mkdirSync(root, { recursive: true })
-  const child = spawn('explorer.exe', [root], { detached: true, stdio: 'ignore' })
-  child.on('error', () => {})
-  child.unref()
+  openFolder(root)
 }

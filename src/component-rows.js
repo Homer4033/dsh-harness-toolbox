@@ -1,11 +1,16 @@
+import { componentRoot } from './components.js'
 import { ffmpegRoot } from './ffmpeg.js'
+import { ghRoot } from './gh.js'
+import { existingFolder } from './open-folder.js'
 
 /**
  * The settings page renders every managed component the same way: one row with
- * a name, a pinned version, the version actually installed, a state, a path and
- * one download / one re-check button. The modules that know a component
- * (`src/gh.js`, `src/ffmpeg.js`, `src/components.js`) report three different
- * shapes, so this module is the single place that turns them into that row.
+ * a name, a pinned version, the version actually installed, a state and the
+ * buttons that act on it. The path itself is not shown any more (3.13.1): the
+ * row carries the one folder its 「打开文件目录」 button opens, or null when that
+ * folder does not exist yet. The modules that know a component (`src/gh.js`,
+ * `src/ffmpeg.js`, `src/components.js`) report three different shapes, so this
+ * module is the single place that turns them into that row.
  */
 
 /** Render order of the component panel. */
@@ -18,11 +23,13 @@ export const COMPONENT_ORDER = ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'com
  *   `partial` / `missing`, the same set `src/gh.js` already used.
  * - `ready`: the component can be used right now (managed or PATH copy).
  * - `managed` / `system`: where the used copy comes from.
- * - `path`: the binary that is actually used, for the panel's path line.
+ * - `path`: the binary that is actually used (the page no longer prints it).
+ * - `folder`: the managed folder the 「打开文件目录」 button opens, or null when it
+ *   has not been created yet.
  * - `tools`: the individual binaries of a multi-binary component (ffmpeg +
  *   ffprobe), or null.
  */
-export function componentRow({ id, name, version, toolVersion, state, supported, managed, system, path, percent, error, installDir, tools }) {
+export function componentRow({ id, name, version, toolVersion, state, supported, managed, system, path, percent, error, installDir, folder, tools }) {
   return {
     id,
     name,
@@ -38,6 +45,7 @@ export function componentRow({ id, name, version, toolVersion, state, supported,
     error: error || null,
     running: state === 'downloading',
     installDir: installDir || null,
+    folder: folder || null,
     tools: Array.isArray(tools) && tools.length > 0 ? tools : null,
   }
 }
@@ -113,6 +121,13 @@ export function managedComponentRow(status) {
   })
 }
 
+/** The managed folder of one component, or null when it has not been created. */
+export function componentFolder(root, id) {
+  if (id === 'gh') return existingFolder(ghRoot(root))
+  if (id === 'ffmpeg') return existingFolder(ffmpegRoot(root))
+  return existingFolder(componentRoot(root, id))
+}
+
 /** Every row, in render order; a missing status simply drops its row. */
 export function componentRows(root, statuses) {
   const rows = {}
@@ -123,5 +138,10 @@ export function componentRows(root, statuses) {
     else if (id === 'ffmpeg') rows[id] = ffmpegComponentRow(root, status)
     else rows[id] = managedComponentRow(status)
   }
-  return COMPONENT_ORDER.filter((id) => rows[id]).map((id) => rows[id])
+  // The page never prints a path: it only needs the one folder the row's
+  // 「打开文件目录」 button opens, computed from the managed layout rather than from
+  // a status probe so a page read stays cheap.
+  return COMPONENT_ORDER
+    .filter((id) => rows[id])
+    .map((id) => ({ ...rows[id], folder: componentFolder(root, id) }))
 }

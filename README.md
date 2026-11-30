@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.13.0-0f172a?style=flat-square" alt="Version 3.13.0" />
+  <img src="https://img.shields.io/badge/Version-3.13.1-0f172a?style=flat-square" alt="Version 3.13.1" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.13.1**：组件 / 模型行不再显示路径，行尾多一个「打开文件目录」——面板只发 id，宿主按托管布局解析目录、校验存在后 `spawn('explorer.exe', [dir])`（非 Windows 400、目录不存在 404），页面传来的路径一律不执行；`src/backup.js` 的「打开备份目录」改为复用同一实现。测试 481 → 486。
 - **3.13.0**：记忆页去掉两个「专家」按钮——**「重建索引」删除**，索引改由宿主在读取状态时自动补齐（缺失或落后于 `entries.jsonl` 就重建；没有条目文件不凭空造，手写文件不动），每条写入本来就会重建它；**「取消剩余」删除**，做梦批次一开始就只会跑完（宿主接口仍收 `cancel`，`shouldStop` 仍只在项目之间检查）。面板动作行从三个变两个（重新检测 / 生成提案），做梦区从四个变三个（启用·停用 / 保存计划 / 立即提案）。测试 480 → 481。
 - **3.12.2**：纯文档版本——把 3.12.1 的 DETAIL 详情页修正（每轮增量、热力图镜像、五个动作、没有时间计划）随 npm 包一起发出去，代码与行为不变。测试仍 480。
 - **3.12.1**：新会话的用量热力图也纳入备份——每完成一轮，与逐轮会话副本一起把 `<DSH home>/storages/session_projcache/sessions/*.json` 镜像到 `<备份根>/heatmap/sessions/`（覆盖式最新一份，删除缓存里已不存在的会话）；完整快照本来就包含它。恢复时把它复制回投影缓存目录即可。测试 479 → 480。
@@ -307,7 +308,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 
 ### 模型和组件页
 
-一张卡片里的两段列表：上面是六套托管组件，下面是一行本地模型，每行是名称与钉住版本、状态、行尾「下载 / 重新检测」；路径、进度、错误横跨整行，单行不套卡片，状态没读到时整行仍在、按钮置灰。列表下方是下载目录（`settings.json` 的 `toolsPath`），迁移只接受绝对路径、整体搬六套组件、任一下载进行中 409。
+一张卡片里的两段列表：上面是六套托管组件，下面是一行本地模型，每行是名称与钉住版本、状态、行尾「下载 / 重新检测 / 打开文件目录」；行内不显示路径（只保留进度、二进制名称与来源、错误），单行不套卡片，状态没读到时整行仍在、按钮置灰。**打开文件目录**由宿主执行：面板只发 id，宿主按托管布局（`<toolsPath>/<id>`、`<root>/models/<id>`）自己解析目录并校验存在，目录还没有时按钮置灰写原因，页面传来的路径一律不执行——浏览器打不开资源管理器，也不该打开任意路径。列表下方是下载目录（`settings.json` 的 `toolsPath`），迁移只接受绝对路径、整体搬六套组件、任一下载进行中 409。
 
 本地模型目前只有一个：**FLUX.2 [klein] 4B** 的蒸馏 4 步版本。
 
@@ -421,7 +422,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 - **源码树只负责下载**：装完是两棵可以直接查看、自行接管依赖的树，插件不建 venv、不装 torch，也不启动 ComfyUI——`<root>/comfyui/main.py`、`<root>/comfy-mcp/pyproject.toml` 就是安装完成的凭据。GitHub 的 `/archive/<ref>.zip` 会在仓库外面多包一层 `ComfyUI-0.46.0/`，这一层会被剥掉，所以安装目录就是仓库根。
 - **Windows 占用**：替换经 `moveIntoPlace()`——rename 重试退避，仍失败就复制过去，不再因为杀毒扫描刚写出的二进制而报 `EPERM`。
 - **下载目录**：`settings.json` 的 `toolsPath`（空 = `<DSH home>/compression-tiers`）。迁移只接受绝对路径、整体搬六套组件、任一下载进行中 409、目标已存在拒绝、跨卷自动退化为复制后删除，复制中途失败会回滚目标并保留源，好让下一次还能重试。
-- **接口**：`GET/POST /compression-tiers/api/components`（读六行状态 / `{id, action:'download'}`），`GET/POST /compression-tiers/api/tools`（读目录状态 / `{action:'migrate', path}`）。
+- **接口**：`GET/POST /compression-tiers/api/components`（读六行状态 / `{id, action:'download'}` / `{id, action:'open'}`），`GET/POST /compression-tiers/api/tools`（读目录状态 / `{action:'migrate', path}`）。
 - **边界**：gh / git / ffmpeg / Python 的托管源只有 Windows，Linux / macOS 只做 PATH 检测并显示「当前系统不可用」；ComfyUI 与 MCP 的仓库归档不分平台，两种系统都能装。
 
 ---
@@ -431,7 +432,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.13.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.13.1`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十一个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
 - **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.11.6` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
@@ -447,7 +448,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 - **本机用量只读**：`<DSH home>/storages/session_projcache/sessions/*.json` 由宿主自己写，插件只读、不写、不复制。
 - **托管安装**：下载 → `.staging` → 自检 → `moveIntoPlace()` 原子替换 → 失败回滚；已下载完的归档在下一次重试时复用，不再白下第二遍——但**只有完整下载才落成归档**（body 比 `content-length` 短算可重试的断点续传），归档解压不出二进制或暂存自检失败时会先删掉它，下一次重新下载而不是反复解压同一个坏文件。
 - **发布边界**：会话绑定的仓库只改 `github_push` 的推送目标，不克隆、不切分支、不动会话工作区；绑定归一化为 `owner/name`，非法值丢弃，最多 200 条。
-- **测试**：`npm test` 343 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾两个按钮、不再有 `ct-component`）、本地模型（钉住的文件清单与总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、底光 `::before` 与 `--ct-glow-height`、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
+- **测试**：`npm test` 343 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾三个按钮含「打开文件目录」、行内不再有路径、不再有 `ct-component`）、本地模型（钉住的文件清单与总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、底光 `::before` 与 `--ct-glow-height`、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
 
 </details>
 

@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   COMPONENT_ORDER,
@@ -250,4 +252,32 @@ test('an unsupported platform is reported as unsupported, not missing', () => {
   assert.equal(row.supported, false)
   assert.equal(row.state, 'missing')
   assert.equal(row.ready, false)
+})
+
+test('every row carries the managed folder its button opens, and null until it exists', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ct-component-rows-'))
+  try {
+    const before = componentRows(root, {
+      gh: ghStatus({ installDir: join(root, 'gh') }),
+      ffmpeg: ffmpegStatus(),
+    })
+    assert.deepEqual(before.map((row) => [row.id, row.folder]), [['gh', null], ['ffmpeg', null]])
+
+    mkdirSync(join(root, 'gh'), { recursive: true })
+    mkdirSync(join(root, 'comfyui'), { recursive: true })
+    const after = componentRows(root, {
+      gh: ghStatus({ installDir: join(root, 'gh') }),
+      comfyui: managedStatus('comfyui'),
+      ffmpeg: ffmpegStatus(),
+    })
+    // The folder is derived from the managed layout, not from the reported
+    // binary path: a folder that does not exist yet stays null.
+    assert.deepEqual(after.map((row) => [row.id, row.folder]), [
+      ['gh', join(root, 'gh')],
+      ['ffmpeg', null],
+      ['comfyui', join(root, 'comfyui')],
+    ])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

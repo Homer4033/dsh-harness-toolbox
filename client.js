@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.13.0'
+    const PLUGIN_VERSION = '3.13.1'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -576,6 +576,9 @@ const CONTROL_API = '/compression-tiers/api/control'
         toolsPathFailed: '迁移失败：',
         ghAuthTitle: 'GitHub 登录',
         probe: '重新检测',
+        openFolder: '打开文件目录',
+        openFolderNone: '还没有可打开的目录',
+        openFolderDone: '已打开所在文件夹',
         downloadIdle: '下载',
         downloadKeep: '重新下载',
         downloadContinue: '继续下载',
@@ -920,6 +923,9 @@ const CONTROL_API = '/compression-tiers/api/control'
         toolsPathFailed: 'Could not move: ',
         ghAuthTitle: 'GitHub sign-in',
         probe: 'Re-check',
+        openFolder: 'Open folder',
+        openFolderNone: 'No folder to open yet',
+        openFolderDone: 'Opened the folder',
         downloadIdle: 'Download',
         downloadKeep: 'Download again',
         downloadContinue: 'Resume download',
@@ -1713,15 +1719,11 @@ const CONTROL_API = '/compression-tiers/api/control'
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
 }
-.ct-tool-path {
-  color: var(--dsw-alias-label-tertiary);
-  word-break: break-all;
-}
 /* Components and local models share one list. The page owns the only card
    (the only card on the page), so every managed item is a flat .ct-item line separated by a
    hairline and never by a surface of its own; the trailing edge of the line
-   carries the two buttons. Six components plus the model therefore read as a
-   list instead of a stack of mini cards. */
+   carries the buttons (download / re-check / open folder). Six components plus
+   the model therefore read as a list instead of a stack of mini cards. */
 .ct-list {
   display: grid;
 }
@@ -7051,6 +7053,29 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           })
       }
 
+      /** Open one component's managed folder; the host resolves and checks it. */
+      function openComponentFolder(id) {
+        setComponentsBusy(true)
+        setComponentsMessage('')
+        fetch(COMPONENTS_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: id, action: 'open' }),
+        })
+          .then(readJson)
+          .then(function () {
+            if (mounted.current) setComponentsMessage(t('openFolderDone'))
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setComponentsMessage(t('componentsActionFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setComponentsBusy(false)
+          })
+      }
+
       /** The local-model rows: pinned files already on disk and live progress. */
       function loadModels(options) {
         const quiet = Boolean(options && options.quiet)
@@ -7087,6 +7112,29 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             if (!mounted.current) return
             setModelsMessage(t('modelsActionFailed') + messageOf(error))
             loadModels({ quiet: true })
+          })
+          .then(function () {
+            if (mounted.current) setModelsBusy(false)
+          })
+      }
+
+      /** Open one model's folder; nothing exists until the download starts. */
+      function openModelFolder(id) {
+        setModelsBusy(true)
+        setModelsMessage('')
+        fetch(MODELS_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: id, action: 'open' }),
+        })
+          .then(readJson)
+          .then(function () {
+            if (mounted.current) setModelsMessage(t('openFolderDone'))
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setModelsMessage(t('modelsActionFailed') + messageOf(error))
           })
           .then(function () {
             if (mounted.current) setModelsBusy(false)
@@ -7308,6 +7356,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
        * Nothing is listed when none is found — the title already names the pair
        * and the state line already says 未安装, so a "未找到" line would only
        * repeat it. A single missing binary gets one line naming just that one.
+       * The path is deliberately absent (3.13.1): the row has one 打开文件目录
+       * button instead of printing where every binary lives.
        */
       function componentToolLines(row) {
         if (!row || !row.tools) return null
@@ -7317,8 +7367,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         const lines = found.map(function (tool) {
           return h('div', { className: 'ct-tool', key: tool.name },
             h('span', { className: 'ct-tool-name' }, tool.name),
-            h('span', { className: 'ct-note' }, (tool.managed ? t('toolsManaged') : t('toolsSystem')) + (tool.version ? ' v' + tool.version : '')),
-            tool.path ? h('span', { className: 'ct-tool-path' }, tool.path) : null)
+            h('span', { className: 'ct-note' }, (tool.managed ? t('toolsManaged') : t('toolsSystem')) + (tool.version ? ' v' + tool.version : '')))
         })
         if (missing.length > 0) {
           lines.push(h('div', { className: 'ct-tool', key: 'missing' },
@@ -7380,8 +7429,12 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
               primary: true,
             }),
             actionButton('probe:' + def.id, t('probe'), { onClick: function () { loadComponents(); loadAuth() } }),
+            actionButton('open:' + def.id, t('openFolder'), {
+              disabled: componentsBusy || !row || !row.folder,
+              title: row && row.folder ? '' : t('openFolderNone'),
+              onClick: function () { openComponentFolder(def.id) },
+            }),
           ]),
-          row && row.path ? h('p', { className: 'ct-note ct-item-path' }, t('pathLabel') + t('sep') + row.path) : null,
           componentToolLines(row),
           row && row.error ? h('p', { className: 'ct-status', role: 'alert' }, row.error) : null,
           bar ? h('div', { className: 'ct-progress' }, h('span', { style: { width: (row.percent || 0) + '%' } })) : null)
@@ -7460,9 +7513,13 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             actionButton('modelProbe:' + def.id, t('probe'), {
               onClick: function () { loadModels() },
             }),
+            actionButton('modelOpen:' + def.id, t('openFolder'), {
+              disabled: modelsBusy || !row || !row.folder,
+              title: row && row.folder ? '' : t('openFolderNone'),
+              onClick: function () { openModelFolder(def.id) },
+            }),
           ]),
           row && row.running && row.file ? h('p', { className: 'ct-note' }, t('modelsFetching') + t('sep') + row.file) : null,
-          row && row.dir ? h('p', { className: 'ct-note ct-item-path' }, t('pathLabel') + t('sep') + row.dir) : null,
           row && row.error ? h('p', { className: 'ct-status', role: 'alert' }, row.error) : null,
           progress ? h('div', { className: 'ct-progress' }, h('span', { style: { width: (row.percent || 0) + '%' } })) : null)
       })
