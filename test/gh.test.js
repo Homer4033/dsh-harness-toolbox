@@ -513,11 +513,37 @@ test('the JSON auth state carries scopes for the active account', () => {
       ],
     },
   })
-  assert.deepEqual(parseGhAuthJson(json), { authenticated: true, account: 'Homer4033', scopes: ['repo', 'read:org'] })
+  assert.deepEqual(parseGhAuthJson(json), { authenticated: true, account: 'Homer4033', scopes: ['repo', 'read:org'], error: '' })
   const stringScopes = JSON.stringify({ hosts: { 'github.com': [{ state: 'success', login: 'x', scopes: 'gist, read:org' }] } })
-  assert.deepEqual(parseGhAuthJson(stringScopes), { authenticated: true, account: 'x', scopes: ['gist', 'read:org'] })
-  assert.deepEqual(parseGhAuthJson('not json'), { authenticated: false, account: null, scopes: [] })
-  assert.deepEqual(parseGhAuthJson(JSON.stringify({ hosts: {} })), { authenticated: false, account: null, scopes: [] })
+  assert.deepEqual(parseGhAuthJson(stringScopes), { authenticated: true, account: 'x', scopes: ['gist', 'read:org'], error: '' })
+  assert.deepEqual(parseGhAuthJson('not json'), { authenticated: false, account: null, scopes: [], error: '' })
+  assert.deepEqual(parseGhAuthJson(JSON.stringify({ hosts: {} })), { authenticated: false, account: null, scopes: [], error: '' })
+})
+
+test('a dead token is not a login: gh 2.104 reports state error with a login name', () => {
+  // `gh auth status --json hosts` answers this with exit code 0, so reading the
+  // login field alone made the panel claim "已登录" while every API call 401'd.
+  const dead = JSON.stringify({
+    hosts: {
+      'github.com': [{
+        state: 'error',
+        error: 'HTTP 401: Bad credentials (https://api.github.com/)',
+        active: true,
+        host: 'github.com',
+        login: 'Homer4033',
+        tokenSource: 'default',
+        gitProtocol: 'https',
+      }],
+    },
+  })
+  assert.deepEqual(parseGhAuthJson(dead), {
+    authenticated: false,
+    account: 'Homer4033',
+    scopes: [],
+    error: 'HTTP 401: Bad credentials (https://api.github.com/)',
+  })
+  const failed = JSON.stringify({ hosts: { 'github.com': [{ state: 'failed', active: false, login: 'old' }] } })
+  assert.equal(parseGhAuthJson(failed).authenticated, false)
 })
 
 test('the device code is pulled out of the gh login output', () => {

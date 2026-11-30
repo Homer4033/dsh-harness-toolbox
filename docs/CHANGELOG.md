@@ -2,6 +2,13 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.11.3 — 2026-11-30
+
+- **修「面板说已登录、仓库却是空的」**（用户：3.11.2 装好后「还是没有啊」，截图里 GitHub 页写着「已登录：Homer4033、授权范围：未报告」）：`gh` 2.104 的 `gh auth status --json hosts` 对**失效 token** 返回 `{"state":"error","error":"HTTP 401: Bad credentials","login":"Homer4033"}`，而且**退出码是 0**。原来的 `parseGhAuthJson()` 只回退到「有 login 就算登录」，于是面板把死凭据显示成「已登录」；同一个响应里也没有 `scopes`，所以「授权范围」跟着写「未报告」。真实状态是每次 API 都 401，仓库清单当然永远是空的。
+- **改法**：只有 `state === 'success'` 才算登录（`error` / `failed` 一律按未登录），并把 `entry.error` 带出来；`ghAuthStatus()` 新增 `error` 字段（文本路径下从 `The token … is invalid` / `Bad credentials` 提取），未登录时 `account` 置空。GitHub 页把原因直接渲染成 `.ct-note--error`（`role="alert"`），不再用「未报告」糊过去——人点「重新登录」之前就知道是 token 失效，而不是以为已经登录了。
+- 测试 449 → **451**：`test/gh.test.js` 新增「死 token 不算登录」（`state: 'error'` + login 名字 + 错误原文；`state: 'failed'` 也按未登录），`test/client.test.js` 新增「被拒 token 显示未登录 + 错误注记，不出现已登录文案」。
+- 契约与文档：[FACTS.md](FACTS.md)（登录状态口径）、[VERIFY.md](VERIFY.md)、[UI.md](UI.md)（GitHub 页）、README 中英。版本 3.11.3。
+
 ## 3.11.2 — 2026-11-30
 
 - **修「仓库栏显示不完全」**（用户：「为什么我的仓库栏仓库显示不完全。」，确认是「列表里少了仓库」）：仓库胶囊的清单原来只跑 `gh repo list --limit 100`。这个子命令只列**自己拥有**的仓库，组织仓库和别人邀请你协作的仓库根本不在里面，而且上限 100 条——于是列表看起来少了一大截。现在主路径换成 `gh api graphql` 的 `viewer.repositories(affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: PUSHED_AT DESC)`，按 100 一页向上翻到 `REPO_LIMIT`（300），并回报 `total` / `truncated`；`gh repo list` 只保留为旧版 `gh` 的兜底（结果标 `fallback: true`）。行校验抽成 `normalizeRepoRows()`（只收 `owner/name`、≤200 字符、跨页去重），401 归 `not-authenticated`、连不通归 `network`。

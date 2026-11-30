@@ -631,27 +631,36 @@ export function parseGhAuthStatus(output) {
 /**
  * `gh auth status --json hosts` → the active github.com account and its scopes.
  * Older releases lack `--json`; the caller falls back to the text parser.
+ *
+ * Only `state: "success"` counts as logged in. gh 2.104 answers an invalid
+ * token with `{"state":"error","error":"HTTP 401: Bad credentials",
+ * "login":"Homer4033"}` and exit code 0 — reading `login` alone made the panel
+ * claim "已登录" for a dead credential while the repository list stayed empty
+ * (2026-11-30 report).
  */
 export function parseGhAuthJson(output) {
   let parsed
   try {
     parsed = JSON.parse(String(output || ''))
   } catch {
-    return { authenticated: false, account: null, scopes: [] }
+    return { authenticated: false, account: null, scopes: [], error: '' }
   }
   const hosts = parsed && typeof parsed === 'object' ? parsed.hosts : null
   const entries = hosts && typeof hosts === 'object' ? hosts['github.com'] : null
   const entry = Array.isArray(entries) && entries.length
-    ? (entries.find((item) => item && item.active && item.state !== 'failed') || entries.find((item) => item && item.state !== 'failed') || null)
+    ? (entries.find((item) => item && item.active) || entries[0] || null)
     : null
-  if (!entry) return { authenticated: false, account: null, scopes: [] }
+  if (!entry) return { authenticated: false, account: null, scopes: [], error: '' }
   const scopes = Array.isArray(entry.scopes)
     ? entry.scopes.filter((scope) => typeof scope === 'string')
     : typeof entry.scopes === 'string' ? entry.scopes.split(/[,\s]+/).filter(Boolean) : []
+  const state = typeof entry.state === 'string' ? entry.state : ''
+  const failure = state === 'error' || state === 'failed'
   return {
-    authenticated: entry.state !== 'failed' && (entry.state === 'success' || Boolean(entry.login)),
+    authenticated: !failure && (state === 'success' || state === ''),
     account: typeof entry.login === 'string' ? entry.login : null,
     scopes,
+    error: failure && typeof entry.error === 'string' ? entry.error : '',
   }
 }
 
@@ -665,7 +674,7 @@ export async function ghAuthStatus(root, { platform = process.platform, arch = p
   if (!gh) return { available: false, authenticated: false, account: null, scopes: [], missingRepoScope: false, path: null, version: null, detail: '', source: 'none' }
   const asJson = await runCommand(gh, ['auth', 'status', '--json', 'hosts'], { timeoutMs: VERIFY_TIMEOUT_MS })
   const version = await runCommand(gh, ['--version'], { timeoutMs: VERIFY_TIMEOUT_MS })
-  let parsed = asJson.code === 0 ? parseGhAuthJson(asJson.stdout) : { authenticated: false, account: null, scopes: [] }
+  let parsed = asJson.code === 0 ? parseGhAuthJson(asJson.stdout) : { authenticated: false, account: null, scopes: [], error: '' }
   let source = 'json'
   let detail = `${asJson.stdout}${asJson.stderr}`.trim()
   if (!parsed.account) {
@@ -674,13 +683,19 @@ export async function ghAuthStatus(root, { platform = process.platform, arch = p
     source = 'text'
     detail = `${asText.stdout}${asText.stderr}`.trim()
   }
+  // The JSON path knows why the token was refused; the text path only has the
+  // "The token … is invalid" line, so keep whichever explanation we got.
+  const authError = parsed.authenticated
+    ? ''
+    : (parsed.error || (/token[^\n]*invalid|bad credentials/i.exec(detail)?.[0] || ''))
   const firstLine = `${version.stdout}${version.stderr}`.trim().split(/\r?\n/)[0] || ''
   const versionText = /gh version (\S+)/i.exec(firstLine)?.[1] || null
   return {
     available: true,
     authenticated: parsed.authenticated,
-    account: parsed.account,
+    account: parsed.authenticated ? parsed.account : null,
     scopes: parsed.scopes,
+    error: authError,
     missingRepoScope: Boolean(parsed.authenticated && parsed.scopes.length > 0 && !parsed.scopes.includes('repo')),
     path: gh,
     version: versionText,

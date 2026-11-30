@@ -996,6 +996,26 @@ test('the GitHub page lists the token scopes and hides the row while signed out'
   }
 })
 
+test('a refused token reads as signed out with the reason, not as a logged-in account', () => {
+  // gh 2.104 keeps the login name on a 401 and exits 0; the page used to print
+  // "已登录 Homer4033" over an empty repository list (2026-11-30).
+  const dead = {
+    available: true,
+    authenticated: false,
+    account: null,
+    scopes: [],
+    error: 'HTTP 401: Bad credentials (https://api.github.com/)',
+    missingRepoScope: false,
+  }
+  const nodes = renderSection('github', { login: idleLogin, auth: dead })
+  assert.ok(deepText({ props: { children: nodes } }).includes('ghNotLoggedIn'))
+  assert.equal(deepText({ props: { children: nodes } }).includes('ghLoggedIn'), false)
+  const error = nodes.find((node) => hasClass(node, 'ct-note--error'))
+  assert.ok(error, 'the reason is printed on the page')
+  assert.equal(error.props.role, 'alert')
+  assert.match(textOf(error), /HTTP 401: Bad credentials/)
+})
+
 test('the composer dock renders a repository pill that opens a listbox', () => {
   const repos = [
     { nameWithOwner: 'Homer4033/dsh-compression-tiers', private: false },

@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.11.2'
+    const PLUGIN_VERSION = '3.11.3'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -7498,6 +7498,12 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('div', { className: 'ct-rules-head' },
           h('h3', null, t('ghAuthTitle'))),
         h('p', { className: 'ct-note' }, authText),
+        // gh 2.104 answers a dead token with `{"state":"error","login":…}` and
+        // exit code 0, so the reason has to be printed instead of a cheerful
+        // "已登录" over an empty repository list (2026-11-30).
+        auth && auth.available && auth.authenticated === false && auth.error
+          ? h('p', { className: 'ct-note ct-note--error', role: 'alert' }, auth.error)
+          : null,
         scopeText ? h('p', { className: 'ct-note ct-scopes' }, scopeText) : null,
         actionRow([
           actionButton('ghLogin', auth && auth.authenticated ? t('ghRelogin') : t('ghLogin'), {

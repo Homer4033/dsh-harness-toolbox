@@ -11,7 +11,7 @@
 - 当前策略：`<DSH home>/compression-tiers/settings.json`。引擎配置是派生态，可重建。
 - 全局规则唯一来源：`<DSH home>/AGENTS.md`，由官方 `dsh-agent-instructions` 读取；本插件不复制、不缓存，删文件即等于没有规则。
 - 工作区规则唯一来源：每个已注册工作区根目录的 `AGENTS.md`（工作区清单来自 `<DSH home>/storages/workspace.json` 的 `tables.workspaces`）；插件只拥有文件**开头一个受管块**（`<!-- compression-tiers:workspace-rules:start -->` … `:end -->`），文件其余正文是工作区自己的，插件不显示、不解析、只在保存时原样保留。只读注册表、不写注册表，也不持有第二份规则文本。
-- GitHub CLI 版本唯一来源：`src/gh.js` 的 `GH_VERSION`（当前 `2.76.2`）与官方 release URL；托管副本在 `<toolsPath>/gh`，登录凭据在 `gh` 自己的存储里，插件不读取。
+- GitHub CLI 版本唯一来源：`src/gh.js` 的 `GH_VERSION`（当前 `2.76.2`）与官方 release URL；托管副本在 `<toolsPath>/gh`，登录凭据在 `gh` 自己的存储里，插件不读取。**登录状态口径（3.11.3）**：`ghAuthStatus()` 读 `gh auth status --json hosts`，只有 `state === 'success'` 才算登录——gh 2.104 对失效 token 返回 `state: 'error'` + `login` 名字且退出码 0，按 login 判断会把死凭据显示成「已登录」；被拒时 `error` 字段带 `entry.error`（文本路径回退到 `The token … is invalid` / `Bad credentials`），`account` 置空，面板直接显示原因。
 - 下载位置唯一来源：`settings.json` 的 `toolsPath`（空 = `<DSH home>/compression-tiers`），由 `src/tools-path.js` 解析；`gh` 装 `<toolsPath>/gh`、git 装 `<toolsPath>/git`、ffmpeg 装 `<toolsPath>/ffmpeg`、Python 装 `<toolsPath>/python`。任何模块都不得再硬编码用户可见的安装目录。
 - 档位参数唯一来源：`src/levels.js` 的 `COMPRESSION`；文档与界面不得写出与之不一致的比例。
 - 发布目录选择唯一来源：`src/push-flow.js` 的 `resolvePushCwd`（显式路径 → 会话工作目录；没有配置项、没有兜底）；插件自己的检出目录不得作为工具默认值。
