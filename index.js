@@ -15,7 +15,7 @@ import { COMPONENT_ORDER, componentRows } from './src/component-rows.js'
 import { MODEL_IDS, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
 import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCommand } from './src/app-test.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
-import { decideProposals, dream, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
+import { decideProposals, dream, ensureIndex, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamForProject, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
 import { backupStatus, compactTurnReport, copyProjectionCache, copyTurnBackup, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
@@ -1424,6 +1424,10 @@ export function apply(ctx) {
             let memoryError = ''
             if (workspace) {
               try {
+                // Reading the page repairs a missing or lagging `MEMORY.md`
+                // itself: the panel offers no rebuild button, and every write
+                // already regenerates the index.
+                ensureIndex(workspace.path)
                 memory = memoryStatus(workspace.path)
               } catch (error) {
                 memoryError = error instanceof Error ? error.message : String(error)

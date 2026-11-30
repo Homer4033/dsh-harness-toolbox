@@ -1,6 +1,6 @@
 # Compression tiers & workbench
 
-> DSH plugin `dsh-harness-toolbox` · version **3.12.2** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH plugin `dsh-harness-toolbox` · version **3.13.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and one local model, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
 
@@ -49,7 +49,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
 | Page | What it does |
 | :--- | :--- |
 | **Tiers** | five buttons — `gentle` / `light` / `standard` / `aggressive` / `max`; one click writes every mounted engine |
-| **Memory** | the selected workspace's `<project>/memory/` health, index budget, promises, drift and proposals, plus three constant actions: re-check / rebuild index / propose, with accept and reject on each open proposal; the card footer holds the nightly schedule (enable, interval, last/next, save / propose now / cancel rest) |
+| **Memory** | the selected workspace's `<project>/memory/` health, index budget, promises, drift and proposals, plus two constant actions: re-check / propose (the host repairs a missing or lagging index while serving the read, and leaves a hand-written file alone), with accept and reject on each open proposal; the card footer holds the nightly schedule (enable, interval, last/next, save / propose now) |
 | **Rules** | the upper card edits the whole global `AGENTS.md`; the lower card edits the managed block at the top of the selected workspace's `AGENTS.md`, leaving the rest of the file untouched and hidden |
 | **Models and components** | six rows (GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP) plus one local model, FLUX.2 [klein] 4B, and the shared download root below them |
 | **GitHub** | account and token scopes, the `gh` device-code login, the network probe; the plugin never reads or stores credentials |
@@ -97,7 +97,7 @@ DSH can archive a session but never delete it. Deletion is a **session action**:
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.12.2`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.13.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -16,6 +16,7 @@ import {
   contradicting,
   decideProposals,
   dream,
+  ensureIndex,
   importanceOf,
   indexStatus,
   memoryRoot,
@@ -544,6 +545,48 @@ test('a hand-written index is moved aside once instead of silently overwritten',
     assert.ok(existsSync(rebuilt.foreign))
     assert.ok(readFileSync(join(memoryDir, 'MEMORY.md'), 'utf8').startsWith(INDEX_MARKER))
     assert.equal(readdirSync(memoryDir).some((name) => name.includes('.foreign-')), true)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('a missing or lagging index repairs itself while the panel reads it', () => {
+  const project = tempProject()
+  try {
+    // Nothing stored yet: no index is invented out of thin air.
+    assert.equal(ensureIndex(project, { now: NOW }), null)
+    assert.equal(indexStatus(project).exists, false)
+
+    writeMemory(project, { kind: 'fact', claim: '敌人受击后 0.4 秒进入硬直' }, { now: NOW })
+    const built = indexStatus(project)
+    assert.equal(built.exists, true)
+    assert.equal(ensureIndex(project, { now: NOW }), null, 'a fresh index is left alone')
+
+    // Deleted by hand: the next read puts it back.
+    rmSync(built.path)
+    const restored = ensureIndex(project, { now: NOW })
+    assert.ok(restored && restored.lines > 0)
+    assert.equal(indexStatus(project).exists, true)
+
+    // A crash between the append and the rebuild leaves the index behind the
+    // entries file; the read repairs that too.
+    const later = new Date(Date.now() + 60_000)
+    utimesSync(join(project, 'memory', 'entries.jsonl'), later, later)
+    assert.ok(ensureIndex(project, { now: NOW }), 'a lagging index is rebuilt')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('the self-repair leaves a hand-written index untouched', () => {
+  const project = tempProject()
+  try {
+    writeMemory(project, { kind: 'fact', claim: '数值只存在 data/ 目录' }, { now: NOW })
+    const file = indexStatus(project).path
+    writeFileSync(file, '# 我自己写的索引\n', 'utf8')
+    assert.equal(ensureIndex(project, { now: NOW }), null)
+    assert.equal(readFileSync(file, 'utf8'), '# 我自己写的索引\n')
+    assert.equal(readdirSync(join(project, 'memory')).some((name) => name.includes('.foreign-')), false)
   } finally {
     rmSync(project, { recursive: true, force: true })
   }

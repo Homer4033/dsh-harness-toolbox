@@ -180,7 +180,7 @@ const HOOK_ORDER = [
   'login', 'auth', 'ghMessage', 'ghBusy', 'network',
   'workspaceRules', 'workspaceId', 'workspaceText', 'workspaceMessage', 'workspaceBusy',
   'memory', 'memoryWorkspace', 'memoryMessage', 'memoryBusy',
-  'memoryDream', 'dreamEnabled', 'dreamInterval', 'dreamMessage', 'dreamBusy', 'dreamCancelSent',
+  'memoryDream', 'dreamEnabled', 'dreamInterval', 'dreamMessage', 'dreamBusy',
   'proposalMessage', 'proposalBusy',
   'section',
 ]
@@ -220,7 +220,6 @@ const BASE_PAGE = {
   dreamInterval: '24',
   dreamMessage: '',
   dreamBusy: false,
-  dreamCancelSent: false,
   proposalMessage: '',
   proposalBusy: false,
   section: 'levels',
@@ -535,7 +534,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'backupSqliteNote', 'backupExportSqlite',
       'memoryTitle', 'memoryWorkspaceLabel', 'memoryNone', 'memoryDir', 'memoryEntries',
       'memoryIndex', 'memoryPromises', 'memoryRecent', 'memoryNoEntries', 'memoryOver',
-      'memoryReload', 'memoryRebuild', 'memoryDream', 'memoryFailed', 'memoryLoadFailed',
+      'memoryReload', 'memoryDream', 'memoryFailed', 'memoryLoadFailed',
       'memoryForeign', 'memoryDrift', 'memoryQuarantine',
       'memoryProposalsTitle', 'memoryProposals', 'memoryProposalEmpty', 'memoryProposalAccepted',
       'memoryProposalRejected', 'memoryProposalSkipped', 'memoryProposalMerge', 'memoryProposalRetire',
@@ -545,7 +544,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'memoryDreamTitle', 'memoryDreamEnabled', 'memoryDreamDisabled', 'memoryDreamEnable',
       'memoryDreamDisable', 'memoryDreamInterval', 'memoryDreamNext', 'memoryDreamLast',
       'memoryDreamNever', 'memoryDreamRunning', 'memoryDreamSave', 'memoryDreamRun',
-      'memoryDreamCancel', 'memoryDreamCancelSent', 'memoryDreamDone', 'memoryDreamSaved', 'memoryDreamClean', 'memoryDreamFailed',
+      'memoryDreamDone', 'memoryDreamSaved', 'memoryDreamClean', 'memoryDreamFailed',
       'memoryDreamRoots', 'memoryDreamProposed', 'memoryDreamOpen', 'memoryDreamCompute',
       'vialTitle', 'vialAria', 'vialUsed', 'vialWindow', 'vialThreshold', 'vialRetain',
       'vialUntil', 'vialLevel', 'vialSystem', 'vialTools', 'vialMessages', 'vialUnavailable',
@@ -562,6 +561,12 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
     // The workspace page merged into the rules page; its own rail label must
     // not come back.
     assert.equal(keys.includes('navWorkspace'), false, `${locale} still carries navWorkspace`)
+    // The memory card offers no rebuild-index or cancel-rest action any more:
+    // the index repairs itself while the page is read, and a dreaming pass runs
+    // to completion, so neither label may come back.
+    for (const key of ['memoryRebuild', 'memoryDreamCancel', 'memoryDreamCancelSent']) {
+      assert.equal(keys.includes(key), false, `${locale} still carries ${key}`)
+    }
     // The appearance page is gone (2.8.2): its palette / motion / art copy must
     // not come back, and neither does the "follow the host" palette.
     for (const key of ['navAppearance', 'appearanceTitle', 'paletteLabel', 'paletteHost', 'paletteObsidian', 'paletteCrystal', 'motionLabel', 'motionFull', 'motionSubtle', 'motionOff', 'artLabel', 'artOn', 'artOff', 'appearanceApplied', 'appearanceFailed']) {
@@ -3024,7 +3029,7 @@ test('a decision in flight disables every proposal button, and an empty queue st
   assert.equal(buttonOf(empty, 'memoryProposalRefresh'), null, 'an empty queue keeps no refresh button')
 })
 
-test('the memory page shows the store, its injected-index budget and three constant actions', () => {
+test('the memory page shows the store, its injected-index budget and two constant actions', () => {
   const nodes = renderSection('memory', { memory: memoryState(), memoryWorkspace: 'game' })
   assert.deepEqual(nodes.filter((node) => node.type === 'h3').map((node) => textOf(node)), ['memoryTitle'])
   const notes = nodes.filter((node) => hasClass(node, 'ct-note')).map((node) => deepText(node)).join('\n')
@@ -3034,11 +3039,14 @@ test('the memory page shows the store, its injected-index budget and three const
   assert.match(notes, /memoryQuarantine 2/, 'the quarantine is shown')
   const recent = nodes.filter((node) => hasClass(node, 'ct-item-name')).map((node) => deepText(node))
   assert.deepEqual(recent, ['三视图先剪影'])
-  for (const action of ['memoryReload', 'memoryIndex', 'memoryDream']) {
+  for (const action of ['memoryReload', 'memoryDream']) {
     const button = buttonOf(nodes, action)
     assert.ok(button, `${action} is always rendered`)
     assert.equal(button.props.disabled, false)
   }
+  // The index repairs itself while the page is read, so the panel offers no
+  // rebuild button; a human never has to know the file exists.
+  assert.equal(buttonOf(nodes, 'memoryIndex'), null, 'no rebuild-index button')
   const picker = pickerOf(nodes)
   assert.ok(picker, 'the workspace picker is the shared self-drawn component')
   assert.deepEqual(picker.props.items.map((item) => item.value), ['game'])
@@ -3051,7 +3059,7 @@ test('a memory page with no registered workspace keeps its buttons and says so',
   })
   const text = nodes.map((node) => deepText(node)).join('\n')
   assert.match(text, /memoryNone/)
-  for (const action of ['memoryReload', 'memoryIndex', 'memoryDream']) {
+  for (const action of ['memoryReload', 'memoryDream']) {
     const button = buttonOf(nodes, action)
     assert.ok(button, `${action} stays rendered`)
     assert.equal(button.props.disabled, true)
@@ -3097,7 +3105,7 @@ function dreamState(overrides) {
   }
 }
 
-test('the memory page schedules nightly dreaming and keeps all four actions', () => {
+test('the memory page schedules nightly dreaming and keeps three actions', () => {
   const nodes = renderSection('memory', {
     memory: memoryState(),
     memoryWorkspace: 'game',
@@ -3106,13 +3114,14 @@ test('the memory page schedules nightly dreaming and keeps all four actions', ()
     dreamInterval: '24',
   })
   assert.ok(nodes.some((node) => node.type === 'h4' && textOf(node) === 'memoryDreamTitle'))
-  for (const action of ['memoryDreamToggle', 'memoryDreamSave', 'memoryDreamRun', 'memoryDreamCancel']) {
+  for (const action of ['memoryDreamToggle', 'memoryDreamSave', 'memoryDreamRun']) {
     const button = buttonOf(nodes, action)
     assert.ok(button, `${action} is always rendered`)
   }
   assert.equal(buttonOf(nodes, 'memoryDreamRun').props.disabled, false)
   assert.equal(buttonOf(nodes, 'memoryDreamSave').props.disabled, true, 'a clean schedule cannot be saved')
-  assert.equal(buttonOf(nodes, 'memoryDreamCancel').props.disabled, true, 'nothing to cancel while idle')
+  // A pass runs to completion; nothing in the panel pretends to stop it.
+  assert.equal(buttonOf(nodes, 'memoryDreamCancel'), null, 'no cancel-rest button')
   const input = nodes.find((node) => node.type === 'input' && node.props.className === 'ct-input')
   assert.ok(input, 'the interval field is rendered')
   assert.equal(input.props.value, '24')
@@ -3128,43 +3137,16 @@ test('the memory page schedules nightly dreaming and keeps all four actions', ()
   assert.match(source, /memoryDreamDone/)
 })
 
-test('a running nightly pass disables save and run but allows cancelling the rest', () => {
+test('a running nightly pass locks the schedule it is still reading', () => {
   const nodes = renderSection('memory', {
     memory: memoryState(),
     memoryDream: dreamState({ running: true }),
     dreamInterval: '24',
   })
   assert.equal(buttonOf(nodes, 'memoryDreamRun').props.disabled, true)
-  assert.equal(buttonOf(nodes, 'memoryDreamCancel').props.disabled, false)
-})
-
-test('a cancelled pass stops offering the cancel until it actually ends', () => {
-  // The host reports the armed flag, so a remount keeps the button disabled.
-  const armed = renderSection('memory', {
-    memory: memoryState(),
-    memoryDream: dreamState({ running: true, cancelRequested: true }),
-    dreamInterval: '24',
-  })
-  const button = buttonOf(armed, 'memoryDreamCancel')
-  assert.equal(button.props.disabled, true)
-  assert.equal(button.props.title, 'memoryDreamCancelSent')
-  // The click itself arms it before the next status refresh arrives.
-  const clicked = renderSection('memory', {
-    memory: memoryState(),
-    memoryDream: dreamState({ running: true }),
-    dreamInterval: '24',
-    dreamCancelSent: true,
-  })
-  assert.equal(buttonOf(clicked, 'memoryDreamCancel').props.disabled, true)
-  // Once the pass ends the flag clears and the button is merely idle-disabled.
-  const idle = renderSection('memory', {
-    memory: memoryState(),
-    memoryDream: dreamState({ running: false }),
-    dreamInterval: '24',
-  })
-  const idleButton = buttonOf(idle, 'memoryDreamCancel')
-  assert.equal(idleButton.props.disabled, true)
-  assert.equal(idleButton.props.title, '')
+  const input = nodes.find((node) => node.type === 'input' && node.props.className === 'ct-input')
+  assert.equal(input.props.disabled, true)
+  assert.equal(buttonOf(nodes, 'memoryDreamCancel'), null)
 })
 
 test('nightly dreaming cannot be run before a workspace is registered', () => {

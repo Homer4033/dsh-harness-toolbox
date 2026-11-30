@@ -398,6 +398,9 @@ const HOOK_ORDER = [
   'pathDraft', 'pathBusy',
   'login', 'auth', 'ghMessage', 'ghBusy', 'network',
   'workspaceRules', 'workspaceId', 'workspaceText', 'workspaceMessage', 'workspaceBusy',
+  'memory', 'memoryWorkspace', 'memoryMessage', 'memoryBusy',
+  'memoryDream', 'dreamEnabled', 'dreamInterval', 'dreamMessage', 'dreamBusy',
+  'proposalMessage', 'proposalBusy',
   'section',
 ]
 
@@ -427,6 +430,17 @@ const BASE_PAGE = {
   workspaceText: WORKSPACE_TEXT,
   workspaceMessage: '',
   workspaceBusy: false,
+  memory: null,
+  memoryWorkspace: '',
+  memoryMessage: '',
+  memoryBusy: false,
+  memoryDream: null,
+  dreamEnabled: false,
+  dreamInterval: '24',
+  dreamMessage: '',
+  dreamBusy: false,
+  proposalMessage: '',
+  proposalBusy: false,
   section: 'levels',
 }
 

@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.12.2'
+    const PLUGIN_VERSION = '3.13.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -507,7 +507,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryOver: '超限',
         memoryForeign: '外部写入',
         memoryReload: '重新检测',
-        memoryRebuild: '重建索引',
         memoryDream: '生成提案',
         memoryBusy: '处理中…',
         memoryDone: '已更新',
@@ -542,8 +541,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryDreamRunning: '运行中…',
         memoryDreamSave: '保存计划',
         memoryDreamRun: '立即提案',
-        memoryDreamCancel: '取消剩余',
-        memoryDreamCancelSent: '已请求取消，当前工作区做完就停',
         memoryDreamDone: '提案已生成，列表已刷新',
         memoryDreamSaved: '计划已保存',
         memoryDreamClean: '计划没有改动',
@@ -854,7 +851,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryOver: 'over budget',
         memoryForeign: 'foreign content',
         memoryReload: 'Re-check',
-        memoryRebuild: 'Rebuild index',
         memoryDream: 'Propose',
         memoryBusy: 'Working…',
         memoryDone: 'Updated',
@@ -889,8 +885,6 @@ const CONTROL_API = '/compression-tiers/api/control'
         memoryDreamRunning: 'Running…',
         memoryDreamSave: 'Save schedule',
         memoryDreamRun: 'Propose now',
-        memoryDreamCancel: 'Cancel rest',
-        memoryDreamCancelSent: 'Cancel requested: stops after the current workspace',
         memoryDreamDone: 'Proposals generated; the list was refreshed',
         memoryDreamSaved: 'Schedule saved',
         memoryDreamClean: 'No schedule change',
@@ -6537,9 +6531,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const [dreamInterval, setDreamInterval] = React.useState('24')
       const [dreamMessage, setDreamMessage] = React.useState('')
       const [dreamBusy, setDreamBusy] = React.useState(false)
-      // A cancel only stops the projects that have not started yet; until the
-      // running pass ends the button stays disabled instead of re-arming.
-      const [dreamCancelSent, setDreamCancelSent] = React.useState(false)
       // The proposal queue: accepting or rejecting one proposal at a time is
       // the only panel action that can tombstone an entry.
       const [proposalMessage, setProposalMessage] = React.useState('')
@@ -6657,7 +6648,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       /**
        * Memory health for one registered workspace. The payload already carries
        * the whole store summary, so switching the selector is one read and the
-       * three buttons just re-read the same route.
+       * actions just re-read the same route. The injected index needs no action
+       * of its own: the host repairs it while serving this read.
        */
       function applyMemory(body) {
         setMemory(body || null)
@@ -6774,7 +6766,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         }
         mounted.dreamRunning = runningNow
         setMemoryDream(dream)
-        if (dream && dream.running !== true) setDreamCancelSent(false)
         if (dream && syncDraft !== false) {
           setDreamEnabled(dream.enabled === true)
           setDreamInterval(String(dream.intervalHours))
@@ -6833,16 +6824,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         dreamRequest({ action: 'run' }, '', function (body) {
           const running = Boolean(body && body.dream && body.dream.running === true)
           if (!running) setDreamMessage(t('memoryDreamDone'))
-        })
-      }
-
-      function cancelDream() {
-        dreamRequest({ action: 'cancel' }, t('memoryDreamCancelSent'), function (body) {
-          const armed = Boolean(body && body.applied === true)
-          setDreamCancelSent(armed)
-          // A pass that ended before the click is not a cancel: say nothing
-          // instead of claiming one.
-          if (!armed) setDreamMessage('')
         })
       }
 
@@ -7704,9 +7685,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const dreamLimits = dreamInfo && dreamInfo.limits ? dreamInfo.limits : { minIntervalHours: 1, maxIntervalHours: 168 }
       const dreamOn = dreamInfo ? dreamInfo.enabled === true : dreamEnabled
       const dreamRunning = dreamInfo ? dreamInfo.running === true : false
-      // Either our own click or a status refresh may have armed the cancel; the
-      // button must not fire a second one that the host would answer with 409.
-      const dreamCancelPending = dreamCancelSent || Boolean(dreamInfo && dreamInfo.cancelRequested === true)
+      // A pass always runs to completion: the panel offers no cancel, so the
+      // running flag only disables the controls that would start another one.
       const dreamDirty = Boolean(dreamInfo) && (
         (dreamInfo.enabled === true) !== dreamEnabled
         || String(dreamInfo.intervalHours) !== String(dreamInterval)
@@ -7759,11 +7739,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             title: memoryEmpty ? t('memoryNone') : '',
             onClick: runDreamNow,
             primary: true,
-          }),
-          actionButton('memoryDreamCancel', t('memoryDreamCancel'), {
-            disabled: !dreamRunning || dreamCancelPending,
-            title: dreamCancelPending ? t('memoryDreamCancelSent') : '',
-            onClick: cancelDream,
           }),
         ]),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, dreamMessage))
@@ -7855,11 +7830,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             disabled: memoryBusy || memoryEmpty,
             title: memoryEmpty ? t('memoryNone') : '',
             onClick: function () { loadMemory(memoryWorkspace) },
-          }),
-          actionButton('memoryIndex', t('memoryRebuild'), {
-            disabled: memoryBusy || !memoryWorkspace,
-            title: memoryWorkspace ? '' : t('memoryNone'),
-            onClick: function () { memoryAction('index') },
           }),
           actionButton('memoryDream', t('memoryDream'), {
             disabled: memoryBusy || !memoryWorkspace,

@@ -767,6 +767,31 @@ export function indexStatus(root) {
   }
 }
 
+/**
+ * Repair the generated index without asking anyone to click a button. Every
+ * write already rebuilds `MEMORY.md`, so a missing or lagging copy only means a
+ * crash between the append and the rebuild, a deleted file or a store copied
+ * from another machine. A hand-written file (no marker) is left alone on
+ * purpose: `rebuildIndex` moves it aside when it does have to write, and the
+ * panel reports it as external instead of silently renaming it on page load.
+ */
+export function ensureIndex(root, options = {}) {
+  const projectRoot = memoryRoot(root)
+  const file = fileOf(projectRoot, INDEX_FILE)
+  const entries = fileOf(projectRoot, ENTRIES_FILE)
+  if (!existsSync(entries)) return null
+  if (existsSync(file)) {
+    const existing = readText(file)
+    if (existing.trim() && !existing.startsWith(INDEX_MARKER)) return null
+    let entryAt = 0
+    let indexAt = 0
+    try { entryAt = statSync(entries).mtimeMs } catch { entryAt = 0 }
+    try { indexAt = statSync(file).mtimeMs } catch { indexAt = 0 }
+    if (indexAt >= entryAt) return null
+  }
+  return rebuildIndex(projectRoot, options)
+}
+
 function evidenceDrift(projectRoot, active) {
   const missing = []
   for (const entry of active) {

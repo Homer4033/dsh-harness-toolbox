@@ -2,6 +2,17 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.13.0 — 2026-11-30
+
+- **记忆页去掉两个按钮**（用户：「重建索引和取消剩余取消没问题吧，不想让用户操作复杂的东西」）：
+  - **「重建索引」删除，改为读取时自动补**：`MEMORY.md` 本来由每条写入路径重建（`memory_write`、结算承诺、提案决定、做梦自动应用），面板却还摆着一个手动重建。新增 [`src/memory.js`](../src/memory.js) 的 `ensureIndex()`，宿主在 `GET /compression-tiers/api/memory` 读状态前调用：索引缺失或落后于 `entries.jsonl`（崩溃、手删）就重建；没有 `entries.jsonl` 时不动；缺插件标记的手写文件在这里不动（仍由下一次 `rebuildIndex` 移开，面板照旧标「外部写入」）。
+  - **「取消剩余」删除**：面板不再提供中断整批的入口，批次开始后只会跑完；宿主 `POST /api/memory/dream` 的 `cancel` 与 `dreamProjects()` 的 `shouldStop`（契约第 24 条：只在项目之间检查）都保留，接口层面仍可停，只是不再是面板操作。
+- 面板形状：记忆卡片动作行三个 → 两个（`重新检测` / `生成提案`），做梦区四个 → 三个（`启用·停用` / `保存计划` / `立即提案`）；字典删除 `memoryRebuild` / `memoryDreamCancel` / `memoryDreamCancelSent`（中英各一份），批次在跑时间隔输入与「立即提案」置灰。
+- 测试 480 → **481**：`test/memory.test.js` 新增 `ensureIndex()` 两条（缺失 / 落后自动重建，新鲜与手写不动）；`test/client.test.js` 重写字典、动作行与做梦区断言，并断言两个旧按钮不再渲染、三个旧键不得加回。
+- 文档：[UI.md](UI.md)（记忆页两处）、DETAIL 中英、README 中英；顺手修掉 README 中英与 CHANGELOG 里三处 **`` `n `` 字面量**（此前 PowerShell 替换把换行吞成了字面量）。
+- **顺手修掉离线截图舞台的错位**：`scripts/stage/render.mjs` 的 `HOOK_ORDER` 停在 `workspaceBusy`，而面板在那之后还有 11 个记忆 / 提案 hook，于是 `section` 的取值被 `memory` 吃掉——`panel-rules` / `panel-components` / `panel-github` 三份 HTML 其实全是档位页（文件长度一模一样）。补上 11 个占位 hook 后四页各不相同（档位页字节不变），复核过 `panel-components` 已是组件页。
+- **渲染未验证**：新的两按钮 / 三按钮动作行只在 `test/client.test.js` 的沙箱里渲染过。
+
 ## 3.12.2 — 2026-11-30
 
 - **纯文档版本**：3.12.1 发布后补充的 DETAIL 详情页修正（每轮增量、热力图镜像、五个动作、没有时间计划）原先只在 GitHub；现在随 npm 包一起发布，代码、设置与行为不变。
@@ -20,7 +31,8 @@
 - **SQLite 与每轮增量**：SQLite 会话存储没有逐轮文件可复制，宿主跳过逐轮复制；面板仍按 `backup.storage === 'sqlite'` 显示「快照不含会话日志 / 导出不可用」的注记。SQLite 下的完整快照仍不包含数据库（3.11.6 的限制未变）。
 - 测试 475 → **479**：`test/backup.test.js` 新增逐轮复制与轮转、日志定位拒绝、非法 root 拒绝、只删 turn 文件 4 条；`test/wiring.test.js` 新增宿主监听 `turn/end`、调用 `copyTurnBackup` / `compactTurnReport`、且不再有定时调度的断言；`test/store.test.js` 与 `test/client.test.js` 改为新设置形状（旧 `enabled` / `intervalHours` 读时丢弃、面板五按钮 / 两档保留数）。
 - 文档：[BACKUP.md](BACKUP.md)（两种副本、`turns/` 结构、按轮恢复、接口）、[UI.md](UI.md)（备份页与检查清单）、[VERIFY.md](VERIFY.md)（逐轮复制与无定时器断言）、[FACTS.md](FACTS.md)（逐轮副本唯一来源）、README 中英、DETAIL 中英。版本 3.12.0。
-- **实机验证（不装插件）**：直接对真实 `<DSH home>/sessions/.../session.v4.jsonl.zstd` 调 `copyTurnBackup()`，复制 16.5 MB 到临时备份根，`turns/<项目>/<会话>/<时间>-turn-1.jsonl.zstd` 与 `live: false` 均符合预期；临时目录已删除。`n- **渲染未验证**：备份页的五按钮 / 两档保留数只在 `test/client.test.js` 的沙箱里渲染过，没有在装好的 DSH 窗口里实机点过；装 3.12.0 后应看一次「每轮备份」开关、保留轮数与上次时间。
+- **实机验证（不装插件）**：直接对真实 `<DSH home>/sessions/.../session.v4.jsonl.zstd` 调 `copyTurnBackup()`，复制 16.5 MB 到临时备份根，`turns/<项目>/<会话>/<时间>-turn-1.jsonl.zstd` 与 `live: false` 均符合预期；临时目录已删除。
+- **渲染未验证**：备份页的五按钮 / 两档保留数只在 `test/client.test.js` 的沙箱里渲染过，没有在装好的 DSH 窗口里实机点过；装 3.12.0 后应看一次「每轮备份」开关、保留轮数与上次时间。
 
 ## 3.11.6 — 2026-11-30
 

@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.12.2-0f172a?style=flat-square" alt="Version 3.12.2" />
+  <img src="https://img.shields.io/badge/Version-3.13.0-0f172a?style=flat-square" alt="Version 3.13.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
@@ -160,8 +160,10 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.13.0**：记忆页去掉两个「专家」按钮——**「重建索引」删除**，索引改由宿主在读取状态时自动补齐（缺失或落后于 `entries.jsonl` 就重建；没有条目文件不凭空造，手写文件不动），每条写入本来就会重建它；**「取消剩余」删除**，做梦批次一开始就只会跑完（宿主接口仍收 `cancel`，`shouldStop` 仍只在项目之间检查）。面板动作行从三个变两个（重新检测 / 生成提案），做梦区从四个变三个（启用·停用 / 保存计划 / 立即提案）。测试 480 → 481。
 - **3.12.2**：纯文档版本——把 3.12.1 的 DETAIL 详情页修正（每轮增量、热力图镜像、五个动作、没有时间计划）随 npm 包一起发出去，代码与行为不变。测试仍 480。
-- **3.12.1**：新会话的用量热力图也纳入备份——每完成一轮，与逐轮会话副本一起把 `<DSH home>/storages/session_projcache/sessions/*.json` 镜像到 `<备份根>/heatmap/sessions/`（覆盖式最新一份，删除缓存里已不存在的会话）；完整快照本来就包含它。恢复时把它复制回投影缓存目录即可。测试 479 → 480。`n- **3.12.0**：备份改为**每轮增量**——每完成一轮把该会话日志复制到 `<备份根>/turns/<工作区>/<会话>/<时间>-turn-<n>.jsonl[.zstd]`，每会话默认保留 50 轮；整树快照保留为手动「立即备份」，**时间计划（enabled / intervalHours / 到期检查）删除**，旧字段读时丢弃。面板相应改为「开启·关闭每轮备份 + 两档保留数」，五个常显按钮。测试 475 → 479。
+- **3.12.1**：新会话的用量热力图也纳入备份——每完成一轮，与逐轮会话副本一起把 `<DSH home>/storages/session_projcache/sessions/*.json` 镜像到 `<备份根>/heatmap/sessions/`（覆盖式最新一份，删除缓存里已不存在的会话）；完整快照本来就包含它。恢复时把它复制回投影缓存目录即可。测试 479 → 480。
+- **3.12.0**：备份改为**每轮增量**——每完成一轮把该会话日志复制到 `<备份根>/turns/<工作区>/<会话>/<时间>-turn-<n>.jsonl[.zstd]`，每会话默认保留 50 轮；整树快照保留为手动「立即备份」，**时间计划（enabled / intervalHours / 到期检查）删除**，旧字段读时丢弃。面板相应改为「开启·关闭每轮备份 + 两档保留数」，五个常显按钮。测试 475 → 479。
 - **3.11.6**：提前跟进 DSH 0.2.3-alpha.1/2/3。**修 alpha 上整块面板失效**：0.2.3 alphas 删掉了 `connection.requestRejection`，只留下 `admit()`，而插件的 `guard()` 只认旧方法，所有 `/compression-tiers/api/*` 会 503——现在两代连接面都支持（旧方法优先，新方法按 `{ peer }` / `{ rejection }` 判定，都没有就 fail-closed）。**SQLite 会话存储**：新增 `src/session-storage.js`，识别 `compactStorage()` 与 `.segments/sessions.sqlite`；导出在写盘前拒绝，备份页显示「快照不含会话日志」并禁用导出，回收站禁用移动 / 恢复但保留清空。**压缩摘要**：从 `compaction/summary` 捕获摘要，写入有界的 `lastCompact.summary`，档位卡片里用默认收起的 `details` 展示。`engines.node` 对齐 DSH 的 `^24.22.3 || >=26.13.1`。测试 456 → 475。
 - **3.11.5**：把同类错误查了一遍——19 条 API 路由 × 38 处 `fetch` 逐个核对「回包结构 / 页面读取」「异步动作是否有轮询」「状态是否把失败读成成功」「错误是否被静默吞掉」；除已修的 GitHub 登录外没有第二处形状不一致，轮询矩阵完备（另把 3.11.4 里重复的登录轮询合成一条 1.5s），状态判据都是强判据，5 处静默 catch 全在从属刷新路径。新增 `test/routes-contract.test.js` 4 条静态契约测试，`npm test` 会拦住这类「两边对不上」。测试 452 → 456。
 - **3.11.4**：修「点『登录 GitHub』什么也不出来」——`POST /api/github` 的 `login` / `cancel` 把设备码快照摊在响应顶层，而客户端读的是 `body.login`，于是点完立刻把会话置空，设备码与三个按钮停在「—」；另外登录开始后没有轮询，设备码是点击之后才打印的，所以永远不显示。现在 POST 与 `GET` 一样回 `{ login }`，会话活跃时每 2 秒自动刷新（成功后清空仓库列表缓存）。测试 451 → 452。
@@ -240,9 +242,9 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 
 **整理是提案制（3.6.0）**：`memory_dream` 不再自动合并。默认动作 `propose` 只往 `proposals.jsonl` 写 `merge` / `retire` / `conflict` 三类提案，一条也不改；同一组目标只会有一份提案，被驳回后也不再提。会话里的 AI 先 `review` 看 open 提案（含两条 claim、相似度、重要度与建议保留方），再 `decide` 传 `approve` / `reject` / `keep` / `reason`——只有批准才会落下 tombstone（`merged` / `retired` / `conflict`）。旧的 `apply: true` 会被明确拒绝并指路，插件没有任何「自动应用」开关。退役候选按**遗忘分**排序：类型权重（rule 3 / decision 3 / fact 2 / promise 1.5 / skill 1.2 / episode 1 / question 0.8）+ 访问 + 180 天半衰期的新鲜度 − 每满 90 天 0.3 的年龄惩罚；只有「年龄 ≥ 90 天且分 < 0.6」或已过 `expiresAt` 的条目会被提议，`rule` / `decision` 与未决承诺永不入选。这条链路完全是确定性的，不调模型；换词的同义改写仍可能漏掉——语义版要等有模型端点之后再做。
 
-面板只做这几件事：切工作区、看状态（条目数、承诺、索引行数/字节、漂移、隔离区）、触发「重新检测 / 重建索引 / 生成提案」，以及在提案段逐条「接受 / 驳回」。条目本身只由工具写，面板不会替人编一条记忆，也不提供绕过提案的直接删除。接口是 `GET/POST /compression-tiers/api/memory`（`index` / `propose` / `decide` / `reconcile`）。
+面板只做这几件事：切工作区、看状态（条目数、承诺、索引行数/字节、漂移、隔离区）、触发「重新检测 / 生成提案」，以及在提案段逐条「接受 / 驳回」。索引没有单独的重建按钮：每条写入都会重建 `MEMORY.md`，面板读状态时宿主再自动补一次（缺失或落后于 `entries.jsonl` 就重写，手写文件不动）。条目本身只由工具写，面板不会替人编一条记忆，也不提供绕过提案的直接删除。接口是 `GET/POST /compression-tiers/api/memory`（`index` / `propose` / `decide` / `reconcile`）。
 
-卡片最后一节是**夜间做梦计划**（2.10.0，3.6.0 起只产提案）：启用 / 停用、间隔 1–168 小时（默认 24）、上次与下次运行、最近一轮的工作区 / 新增提案 / 待处理数，动作行四个按钮常显（启用·停用 / 保存计划 / 立即提案 / 取消剩余）。计划存在 `settings.json` 的 `memory.dream`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑，避开引擎重建），每轮对**所有已注册工作区**逐个 `dream(propose) + reconcile`，一个坏项目只失败它自己。整批在项目之间**让出事件循环**（2.10.1），所以「取消剩余」按得动：它只停还没轮到的工作区，正在扫描的那个会做完，请求发出后按钮置灰直到本轮结束。每轮把 `lastRunAt` 与一份有界报告（≤50 个工作区、≤8 KB：新增提案 / 合并 / 退役 / 矛盾 / 待处理 / 索引超限 / 外部写入 / 证据漂移 / 逾期承诺）写回设置。接口 `GET/POST /compression-tiers/api/memory/dream`（`save` / `run` / `cancel`），工具侧对应 `memory_dream` 的 `propose` + `all: true`。
+卡片最后一节是**夜间做梦计划**（2.10.0，3.6.0 起只产提案）：启用 / 停用、间隔 1–168 小时（默认 24）、上次与下次运行、最近一轮的工作区 / 新增提案 / 待处理数，动作行三个按钮常显（启用·停用 / 保存计划 / 立即提案）。计划存在 `settings.json` 的 `memory.dream`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑，避开引擎重建），每轮对**所有已注册工作区**逐个 `dream(propose) + reconcile`，一个坏项目只失败它自己。整批在项目之间**让出事件循环**（2.10.1），所以面板轮询读得到「运行中…」、间隔输入与「立即提案」在此期间置灰。**没有「取消剩余」**（3.13.0 删）：批次一开始就只会跑完，面板不给人再学一个按钮；宿主接口仍收 `cancel`，`shouldStop` 也仍只在项目之间检查。每轮把 `lastRunAt` 与一份有界报告（≤50 个工作区、≤8 KB：新增提案 / 合并 / 退役 / 矛盾 / 待处理 / 索引超限 / 外部写入 / 证据漂移 / 逾期承诺）写回设置。接口 `GET/POST /compression-tiers/api/memory/dream`（`save` / `run` / `cancel`），工具侧对应 `memory_dream` 的 `propose` + `all: true`。
 
 ### 本地备份
 
@@ -429,7 +431,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.12.2`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.13.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十一个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
 - **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.11.6` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
