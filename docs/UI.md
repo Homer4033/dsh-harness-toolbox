@@ -275,7 +275,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - 页面只放值、路径与结果：目录、上次快照时间、每轮备份最后时间与错误、上次快照结果（成功 / 失败、文件数、字节数、清理数、错误数）。**不写教学段、原理段或操作步骤**（第 15 条），空目录就用输入框的 `placeholder` 显示默认目录，并在状态行追加「默认目录」。
 - **SQLite 会话存储（3.11.6）**：`backup.storage === 'sqlite'` 时，目录行下面多一条 `.ct-note--error`（`backupSqliteNote`）说明快照不含会话日志；`backupExport` 置灰，`title` 写 `backupExportSqlite`。其余动作与按钮照常常显；`storage` 为 `jsonl` 或缺失时不渲染这条注记。
 - 五个动作按钮常显：`backupTurnsToggle`（开启·关闭每轮备份）、`backupSave`（干净时置灰，`title` 写「没有未保存的更改」）、`backupRun`（主操作，正在拍快照时置灰并写「正在备份…」）、`backupOpen`（平台不能打开目录时置灰并写原因）、`backupExport`（SQLite 存储时置灰并写原因）。全部经 `actionButton()` / `actionRow()`。
-- **每轮增量（3.12.0）**：`turn/end` 后宿主只复制该会话日志到 `<备份根>/turns/...`，面板只显示上次时间 / 错误与「开启·关闭」按钮；没有时间间隔、没有「下次」。
+- **每轮增量（3.12.0）**：`turn/end` 后宿主只复制该会话日志到 `<备份根>/turns/...`，同时把新会话热力图的投影缓存镜像到 `<备份根>/heatmap/sessions/`；面板只显示上次时间 / 错误与「开启·关闭」按钮；没有时间间隔、没有「下次」。
 - 快照列表复用 `.ct-list` + `.ct-item`：行首是快照名（`.ct-item-name`，`data-snapshot` 供测试定位）、`live` 标记（`.ct-item-pin`）与「N 个文件 · N 个错误」（`.ct-item-state`），行内 `.ct-item-path` 写创建时间 · 大小 · 插件版本。没有快照时写「还没有快照」；最多画前 20 行，避免一份异常长的历史把页面撑爆。
 - 数据只走 `GET/POST /compression-tiers/api/backup`：GET 返回 `backup` 状态与 `snapshots`，POST 只接受 `save` / `run` / `open`；`run` 回 202，页面在 `running` 为真时每 1.5 秒静默刷新，结束后自动停。目录必须是 DSH home 之外的绝对路径，面板把接口的 400 原文显示在状态行里。
 - `backupExport`（「导出可导入包」）：按需把会话导出成 chat.deepseek.com 导出格式 v3 的 ZIP，落在备份根 `import/`；`title` 必须写明「可移植副本、不是恢复路径」。运行中与其它动作一样置灰。

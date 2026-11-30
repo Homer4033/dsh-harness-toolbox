@@ -59,6 +59,7 @@ test('the host copies a session log on every completed turn and has no clock sch
   // 3.12.0: per-turn copies replace the interval snapshot schedule.
   assert.match(entry, /event\.type !== 'turn\/end'/)
   assert.match(entry, /copyTurnBackup\(\{/)
+  assert.match(entry, /copyProjectionCache\(\{/)
   assert.match(entry, /compactTurnReport\(report\)/)
   assert.match(entry, /backupSessionsRoot\(\)/)
   assert.doesNotMatch(entry, /BACKUP_CHECK_MS|maybeBackup|backupDue/)

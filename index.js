@@ -17,7 +17,7 @@ import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCom
 import { usageHeatmap } from './src/usage-heatmap.js'
 import { decideProposals, dream, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamForProject, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
-import { backupStatus, compactTurnReport, copyTurnBackup, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
+import { backupStatus, compactTurnReport, copyProjectionCache, copyTurnBackup, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
 import { migrateTools, parseToolsPath, resolveToolsPath, toolsStatus } from './src/tools-path.js'
 import { pushFlow, pushReportText, resolvePushCwd, sessionTarget } from './src/push-flow.js'
@@ -1118,16 +1118,21 @@ export function apply(ctx) {
   async function runTurnBackup(job) {
     const settings = readSettings(homeDir()).settings
     const turns = settings.backup && settings.backup.turns ? settings.backup.turns : {}
+    const root = resolveBackupRoot(settings.backup, { home: homeDir() })
     const report = await copyTurnBackup({
       home: homeDir(),
-      root: resolveBackupRoot(settings.backup, { home: homeDir() }),
+      root,
       sessionRoot: backupSessionsRoot(),
       sessionId: job.sessionId,
       turn: job.turn,
       keep: turns.keep,
     })
+    // The heatmap reads storages/session_projcache; mirror it on every turn too
+    // so the new-session usage board is restorable without a full snapshot.
+    report.heatmap = await copyProjectionCache({ home: homeDir(), root })
     recordTurnBackup(report)
     if (!report.ok) trace('turn-backup:failed', report.error || 'unknown error')
+    if (report.heatmap && report.heatmap.ok === false) trace('turn-backup:heatmap-failed', report.heatmap.error || 'unknown error')
   }
 
   function scheduleTurnBackup(session, event) {

@@ -26,6 +26,7 @@ DSH 的工作区清单 `<DSH home>/storages/workspace.json` 和每条会话的 `
 | 副本 | 触发 | 内容 | 保留 |
 | :--- | :--- | :--- | :--- |
 | 每轮增量（`turns/`） | 每完成一轮（`turn/end`，延迟约 0.5 秒等日志落盘） | **只复制刚完成那一轮的会话日志**：`session.v4.jsonl` 或 `.jsonl.zstd` | 每条会话最近 `turns.keep` 轮，默认 50，可调 1–200 |
+| 热力图投影缓存（`heatmap/`） | 每完成一轮，与上面的日志副本一起 | `<home>/storages/session_projcache/sessions/*.json` → `<备份根>/heatmap/sessions/` | 覆盖式最新一份（缓存很小，几十 KB） |
 | 完整快照（`backup-*`） | 面板「立即备份」 | 下表的本机关键文件 + `manifest.json` | 最近 `keep` 份，默认 7，可调 1–30 |
 
 **每轮增量**只认文件名 `session.v4.jsonl` / `session.v4.jsonl.zstd`，按会话目录找到日志；复制时比较前后大小与 mtime，日志仍在增长就重试（最多三次），最后一次仍变则保留副本并标 `live`。拷贝落在 `<备份根>/turns/<项目目录>/<会话 id>/<时间>-turn-<轮次>.jsonl[.zstd]`，只轮转该会话目录里的副本，不碰别的文件。SQLite 会话存储下没有逐轮文件可复制，逐轮备份跳过（面板按 `backup.storage === 'sqlite'` 给注记）。
@@ -111,6 +112,10 @@ DSH 的工作区清单 `<DSH home>/storages/workspace.json` 和每条会话的 `
             └── 20261130-015812-044-turn-13.jsonl.zstd
 ```
 
+与 `turns/` 并列还有 `<备份根>/heatmap/sessions/*.json`：每轮同步一次的投影缓存最新镜像（热力图的数据源）。
+
+README 的「新会话用量热力图」读的就是 `<home>/storages/session_projcache/sessions/*.json`，所以每轮同时把它镜像到 `<备份根>/heatmap/sessions/`；恢复时复制回去即可。完整快照本来就包含这份缓存。
+
 文件名 `<本地时间>-<毫秒>-turn-<轮次>.jsonl[.zstd]`；同一个会话目录只保留最近 `turns.keep` 个。它是**原始会话日志的副本**，不是导出格式，直接替换回 `sessions/<工作区>/<会话>/session.v4.jsonl[.zstd]` 即可带回该轮之后的状态。
 
 `manifest.json` 示例：
@@ -168,7 +173,7 @@ DSH 的工作区清单 `<DSH home>/storages/workspace.json` 和每条会话的 `
 3. 把快照里的这些内容复制回 `<DSH home>`，覆盖同名文件：
    - `storages/workspace.json`
    - `sessions/`（整棵目录）
-   - `storages/session_projcache/sessions/`（投影缓存；删掉也可以，DSH 会重建，只是首次读取会慢一点）
+   - `storages/session_projcache/sessions/`（投影缓存；删掉也可以，DSH 会重建，只是首次读取会慢一点；热力图要用它，也可以从 `<备份根>/heatmap/sessions/` 复制回来）
    - `AGENTS.md`（如果用了全局规则）
    - `compression-tiers/settings.json`（如果恢复的是插件设置；这一份包含备份设置本身）
 4. 如果只想恢复一条会话，可以只复制它的 `sessions/<工作区>/<会话>/` 目录；会话 id 就是目录名。**按轮恢复**则从 `<备份根>/turns/<工作区>/<会话>/` 挑最新的 `*-turn-<n>.jsonl[.zstd]`，复制成该会话目录下的 `session.v4.jsonl` / `session.v4.jsonl.zstd`（改回原文件名，不要保留时间前缀）。

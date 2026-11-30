@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.12.0'
+    const PLUGIN_VERSION = '3.12.1'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -711,6 +711,8 @@ const CONTROL_API = '/compression-tiers/api/control'
         backupTurnsLast: '上次每轮',
         backupTurnsNever: '还没有每轮备份',
         backupTurnsFailed: '失败：',
+        backupHeatmap: '热力图文件',
+        backupHeatmapFailed: '热力图失败：',
         backupKeep: '快照保留份数',
         backupPathLabel: '备份目录',
         backupPathDefault: '默认目录',
@@ -1056,6 +1058,8 @@ const CONTROL_API = '/compression-tiers/api/control'
         backupTurnsLast: 'Last turn copy',
         backupTurnsNever: 'no turn copy yet',
         backupTurnsFailed: 'failed: ',
+        backupHeatmap: 'heatmap files',
+        backupHeatmapFailed: 'heatmap failed: ',
         backupKeep: 'Snapshot keep',
         backupPathLabel: 'Backup directory',
         backupPathDefault: 'default directory',
@@ -5850,7 +5854,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         ? t('backupTurnsTitle') + t('sep') + (turns && turns.enabled ? t('backupTurnsOn') : t('backupTurnsOff'))
           + ' · ' + t('backupTurnsKeep') + t('sep') + (turns ? turns.keep : '—')
           + ' · ' + t('backupTurnsLast') + t('sep') + (turns && turns.lastAt ? timeLabel(turns.lastAt) : t('backupTurnsNever'))
+          + (turnReport && turnReport.heatmap ? ' · ' + t('backupHeatmap') + ' ' + turnReport.heatmap.files : '')
           + (turnReport && turnReport.ok === false && turnReport.error ? ' · ' + t('backupTurnsFailed') + turnReport.error : '')
+          + (turnReport && turnReport.heatmap && turnReport.heatmap.ok === false ? ' · ' + t('backupHeatmapFailed') + (turnReport.heatmap.error || '') : '')
         : ''
       const report = backup && backup.lastReport ? backup.lastReport : null
       const reportText = report

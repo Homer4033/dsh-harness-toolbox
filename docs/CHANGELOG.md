@@ -2,6 +2,12 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.12.1 — 2026-11-30
+
+- **新会话热力图纳入备份**（用户：「新会话中的热力图我也需要备份」）：热力图读的是 `<DSH home>/storages/session_projcache/sessions/*.json`，此前只有手动完整快照包含它，逐轮增量只复制会话日志。现在每完成一轮，宿主在 `copyTurnBackup()` 之后调用 `src/backup.js` 的 `copyProjectionCache()`，把整个投影缓存目录镜像到 `<备份根>/heatmap/sessions/`（覆盖式最新一份，并删除缓存里已不存在的会话文件），随 `turns.lastReport.heatmap` 记录 `{ ok, files, bytes, error }`；完整快照的内容不变。面板的每轮状态行追加「热力图文件 N」。
+- 恢复：把 `<备份根>/heatmap/sessions/*.json` 复制回 `<DSH home>/storages/session_projcache/sessions/` 即可让热力图恢复；`docs/BACKUP.md` 的两种副本、目录树、恢复步骤与接口说明已同步。
+- 测试 479 → **480**：`test/backup.test.js` 新增投影缓存镜像 / 覆盖 / 清理已删除会话 / home 内目录拒绝；`test/wiring.test.js` 断言宿主调用 `copyProjectionCache()`；`test/client.test.js` 覆盖状态行与两个新文案键。版本 3.12.1。
+- **渲染未验证**：状态行里的「热力图文件」只在单测沙箱中渲染过。
 ## 3.12.0 — 2026-11-30
 
 - **备份改成每轮增量**（用户：「每轮增量备份实现、取消时间备份」）：每完成一轮（`session/event` 的 `turn/end`，延迟 500ms 等日志落盘），宿主只把这一条会话的日志复制到 `<备份根>/turns/<项目目录>/<会话 id>/<本地时间>-<毫秒>-turn-<轮次>.jsonl[.zstd]`。每会话默认保留最近 **50** 轮（1–200 可调），`pruneTurnBackups()` 只轮转该会话目录；复制沿用已有的稳定性检查（前后大小 / mtime，最多重试三次，最后仍变则标 `live`）。面板新增「开启·关闭每轮备份」按钮与保留轮数输入，状态行显示上次每轮时间 / 错误。

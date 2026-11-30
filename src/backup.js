@@ -192,6 +192,14 @@ export function compactTurnReport(report) {
     bytes: Number(report.bytes) || 0,
     live: report.live === true,
     pruned: Number(report.pruned) || 0,
+    heatmap: report.heatmap && typeof report.heatmap === 'object'
+      ? {
+          ok: report.heatmap.ok === true,
+          files: Number(report.heatmap.files) || 0,
+          bytes: Number(report.heatmap.bytes) || 0,
+          error: errorText(report.heatmap.error),
+        }
+      : null,
     error: errorText(report.error),
   }
 }
@@ -401,6 +409,56 @@ async function copySource(source, destination, copy) {
     if (attempt + 1 < COPY_ATTEMPTS) await pause(COPY_RETRY_MS)
   }
   return { bytes: copied ? copied.size : 0, mtime: sourceMtime, live }
+}
+
+/** Directory under the backup root that mirrors the usage projection cache. */
+export const HEATMAP_BACKUP_DIR = 'heatmap'
+
+/**
+ * Mirror the usage heatmap's source (`storages/session_projcache/sessions/*.json`)
+ * into `<root>/heatmap/sessions/`. It is small (tens of KB), so every completed
+ * turn refreshes one rolling copy; a full snapshot still carries it too.
+ */
+export async function copyProjectionCache(options = {}) {
+  const report = { ok: false, files: 0, bytes: 0, error: '' }
+  const home = typeof options.home === 'string' && options.home.trim() ? resolve(options.home) : ''
+  const root = typeof options.root === 'string' && options.root.trim() ? resolve(options.root.trim()) : defaultBackupRoot()
+  try {
+    if (!home) throw new Error('heatmap backup needs a DSH home')
+    if (pathWithin(home, root)) throw new Error(`backup directory must be outside the DSH home: ${root}`)
+    const sourceDir = join(home, 'storages', 'session_projcache', 'sessions')
+    const names = (await readdirOrEmpty(sourceDir))
+      .filter((entry) => entry.isFile() && !entry.isSymbolicLink() && entry.name.endsWith('.json'))
+      .map((entry) => entry.name)
+    const destinationDir = join(root, HEATMAP_BACKUP_DIR, 'sessions')
+    if (names.length === 0) {
+      report.ok = true
+      return report
+    }
+    await mkdir(destinationDir, { recursive: true })
+    const copy = typeof options.copy === 'function' ? options.copy : copyFile
+    let bytes = 0
+    for (const name of names) {
+      const source = join(sourceDir, name)
+      await copy(source, join(destinationDir, name))
+      const info = await stat(join(destinationDir, name))
+      bytes += info.size
+    }
+    // Keep the mirror exact: a session removed from the cache should not linger
+    // in the backup and later reappear in the heatmap.
+    const keep = new Set(names)
+    for (const entry of await readdirOrEmpty(destinationDir)) {
+      if (entry.isFile() && entry.name.endsWith('.json') && !keep.has(entry.name)) {
+        await rm(join(destinationDir, entry.name), { force: true })
+      }
+    }
+    report.ok = true
+    report.files = names.length
+    report.bytes = bytes
+  } catch (error) {
+    report.error = errorText(error)
+  }
+  return report
 }
 
 /** Root of the per-turn transcript archive. */

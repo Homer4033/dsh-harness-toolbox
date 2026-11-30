@@ -22,6 +22,7 @@ import {
   TURN_BACKUP_DEFAULT_KEEP,
   backupStatus,
   compactBackupReport,
+  copyProjectionCache,
   copyTurnBackup,
   defaultBackupRoot,
   defaultBackupSettings,
@@ -423,6 +424,30 @@ test('pruning turn copies only touches turn files', async () => {
     const pruned = await pruneTurnBackups(dir, 1)
     assert.deepEqual(pruned.removed, ['20260102-030405-000-turn-1.jsonl.zstd'])
     assert.deepEqual(readdirSync(dir).sort(), ['20260102-030406-000-turn-2.jsonl.zstd', 'notes.txt'])
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('the heatmap cache is mirrored and stale copies are removed', async () => {
+  const base = tempBase()
+  try {
+    const home = makeHome(base)
+    const root = join(base, 'backups')
+    const first = await copyProjectionCache({ home, root })
+    assert.equal(first.ok, true)
+    assert.equal(first.files, 1)
+    assert.equal(readFileSync(join(root, 'heatmap', 'sessions', 'session-a.json'), 'utf8'), '{"id":"session-a"}')
+    writeFileSync(join(home, 'storages', 'session_projcache', 'sessions', 'session-b.json'), '{"id":"session-b"}')
+    const second = await copyProjectionCache({ home, root })
+    assert.equal(second.files, 2)
+    rmSync(join(home, 'storages', 'session_projcache', 'sessions', 'session-b.json'))
+    const third = await copyProjectionCache({ home, root })
+    assert.equal(third.files, 1)
+    assert.deepEqual(readdirSync(join(root, 'heatmap', 'sessions')), ['session-a.json'])
+    const refused = await copyProjectionCache({ home, root: join(home, 'backups') })
+    assert.equal(refused.ok, false)
+    assert.match(refused.error, /outside the DSH home/)
   } finally {
     rmSync(base, { recursive: true, force: true })
   }
