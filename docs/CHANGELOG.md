@@ -2,6 +2,11 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.12.2 — 2026-11-30
+
+- **纯文档版本**：3.12.1 发布后补充的 DETAIL 详情页修正（每轮增量、热力图镜像、五个动作、没有时间计划）原先只在 GitHub；现在随 npm 包一起发布，代码、设置与行为不变。
+- 版本号 `package.json` / `client.js` / README 中英 / DETAIL 中英同步为 3.12.2；测试仍 480。
+
 ## 3.12.1 — 2026-11-30
 
 - **新会话热力图纳入备份**（用户：「新会话中的热力图我也需要备份」）：热力图读的是 `<DSH home>/storages/session_projcache/sessions/*.json`，此前只有手动完整快照包含它，逐轮增量只复制会话日志。现在每完成一轮，宿主在 `copyTurnBackup()` 之后调用 `src/backup.js` 的 `copyProjectionCache()`，把整个投影缓存目录镜像到 `<备份根>/heatmap/sessions/`（覆盖式最新一份，并删除缓存里已不存在的会话文件），随 `turns.lastReport.heatmap` 记录 `{ ok, files, bytes, error }`；完整快照的内容不变。面板的每轮状态行追加「热力图文件 N」。
