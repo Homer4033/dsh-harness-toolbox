@@ -2,12 +2,19 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.13.2 — 2026-12-01
+
+- **回收站页面被用量卡片压住**（用户：「回收站页面和热力图 UI 重叠，应该是回收站页面在上」）：空白会话的本机用量卡片是 body 上的固定浮层（`.ct-heat-layer`，`z-index: 20`），而回收站面板与移入确认挂在宿主的 `shell.overlay` 槽里，那个叠加根在 body 这一层之下——所以对话框即使有 `.ct-trash-backdrop` 也压不过它。现在 `trashPublish()` 在任一插件浮层打开时给 `<body>` 挂 `data-ct-modal='on'`、关闭时清除，样式表加一条 `body[data-ct-modal='on'] .ct-heat-layer { visibility: hidden }`：用量卡片让位（本来就是「模态遮罩该盖住的东西」），用 `visibility` 保留布局测量，不去和宿主抢 `z-index`。
+- 测试 480 → **481**；顺手把 `npm test` 收窄成 `node --test "test/*.test.js"`——此前不带参数的 `node --test` 会把 `temp/` 下两个遗留的一次性脚本也当测试跑（多 6 条，其中 `temp/archive/fix-test.mjs` 还会去改 `test/client.test.js`，并在一次并发运行里把套件跑挂）。`test/client.test.js` 新增 1 条——面板打开 / 关闭与移入确认三种状态下 `<body>` 的 `data-ct-modal` 变化，以及样式表用的是 `visibility: hidden` 而不是改 `z-index`。
+- 文档：[UI.md](UI.md)（回收站浮层一节）、[CONSTRAINTS.md](CONSTRAINTS.md) 第 14 条全文、[VERIFY.md](VERIFY.md)（布局断言）。
+- **渲染未验证**：只在单测沙箱与样式断言里验证；装好后应在空白会话打开回收站，确认用量卡片不再盖在对话框上。
+
 ## 3.13.1 — 2026-11-30
 
 - **组件 / 模型行不再显示路径，改成「打开文件目录」按钮**（用户：「组件和模型的路径取消显示，直接添加对应『打开文件目录』按钮打开跳转到文件夹」）：六套组件与本地模型的行尾从两个按钮变三个（下载 / 重新检测 / 打开文件目录），行内的 `.ct-item-path` 与每二进制那一行的 `.ct-tool-path` 整块删除——行只保留名称、钉住版本、状态、二进制明细（名称 + 来源 + 版本）、进度与错误。
 - **打开目录是宿主动作**：新增 [`src/open-folder.js`](../src/open-folder.js) 的 `openFolder()` / `existingFolder()`——只接受已存在的目录、只 `spawn('explorer.exe', [dir], { detached: true })`、非 Windows 400、目录不存在 404；`src/backup.js` 的 `openBackupRoot()` 改为复用它（不再自带一份 spawn）。面板只发 `{ id, action: 'open' }`，组件路由按托管布局（`GH` → `<toolsPath>/gh`、ffmpeg → `<toolsPath>/ffmpeg`、其余 → `<toolsPath>/<id>`）自己解析目录，模型路由按 `modelDir()` 解析，**页面传来的路径一律不执行**。**实机踩到一个坑**：`explorer.exe "D:/Components/ffmpeg"` 这类正斜杠参数会被资源管理器当成 URL，静默打开「文档」而不是目标文件夹；现在交给 Explorer 之前统一换成反斜杠（`D:\Components\ffmpeg`），实机复验正、反斜杠两种写法都能打开。
 - **`folder` 字段**：`src/component-rows.js` 新增 `componentFolder()`，`componentRows()` 给每行带上 `folder`（目录存在才是它，否则 `null`），`src/models.js` 的 `modelStatus()` 同样带 `folder`。按钮在没有目录时置灰、`title` 写「还没有可打开的目录」；状态没读到时也照常渲染。
-- 测试 481 → **486**：新增 `test/open-folder.test.js` 2 条（目录 / 文件 / 缺失判定，spawn 参数与「被拒时不启动进程」）；`test/component-rows.test.js` 新增 `folder` 取值 1 条；`test/wiring.test.js` 新增「面板只发 id、宿主自己解析目录」1 条；`test/client.test.js` 改为三按钮、行内无路径、`open:<id>` / `modelOpen:<id>` 的置灰与 `title`。
+- 测试 481 → **486**（旧口径；`test/` 口径为 480——当时 `npm test` 还会把 `temp/` 里两个遗留脚本一起跑，3.13.2 起收窄）：新增 `test/open-folder.test.js` 2 条（目录 / 文件 / 缺失判定，spawn 参数与「被拒时不启动进程」）；`test/component-rows.test.js` 新增 `folder` 取值 1 条；`test/wiring.test.js` 新增「面板只发 id、宿主自己解析目录」1 条；`test/client.test.js` 改为三按钮、行内无路径、`open:<id>` / `modelOpen:<id>` 的置灰与 `title`。
 - 契约与文档：`AGENTS.md` 第 18 条、[CONSTRAINTS.md](CONSTRAINTS.md) 第 16 / 18 条全文、[UI.md](UI.md)（组件列表段、类名表、检查清单）、[FACTS.md](FACTS.md)（组件行 / 打开目录唯一来源）、[VERIFY.md](VERIFY.md)（两条断言）、DETAIL 中英、README 中英（组件页与接口）。
 - **渲染未验证**：三按钮行只在 `test/client.test.js` 的沙箱里渲染过；装好后应打开「模型和组件」页确认行尾三个按钮不换行、未安装的行按钮置灰。
 

@@ -1737,6 +1737,33 @@ test('the recycle bin is a session action, not a settings page', () => {
   assert.equal(plugin.__test.trash.state.open, false)
 })
 
+test('a plugin dialog hides the blank-session usage board instead of stacking over it', () => {
+  const calls = []
+  const body = {
+    setAttribute(name, value) { calls.push(['set', name, value]) },
+    removeAttribute(name) { calls.push(['remove', name]) },
+  }
+  const { module } = loadClient({ document: { body } })
+  const plugin = module.factory(() => fakeReact([]))
+  const trash = plugin.__test.trash
+  // The bin panel owns the screen: the board (a body-level fixed layer) stands
+  // down, or it is painted over the dialog mounted in the host's overlay root.
+  trash.set({ open: true })
+  assert.deepEqual(calls, [['set', 'data-ct-modal', 'on']])
+  calls.length = 0
+  trash.set({ open: false })
+  assert.deepEqual(calls, [['remove', 'data-ct-modal']])
+  calls.length = 0
+  // The move confirmation is a modal too.
+  trash.set({ request: { sessionId: 's1', displayTitle: 'T' } })
+  assert.deepEqual(calls, [['set', 'data-ct-modal', 'on']])
+  calls.length = 0
+  trash.set({ request: null })
+  assert.deepEqual(calls, [['remove', 'data-ct-modal']])
+  // The rule is CSS `visibility`, not a z-index fight with the host overlay.
+  assert.match(source, /body\[data-ct-modal='on'\] \.ct-heat-layer \{\s*visibility: hidden;/)
+})
+
 test('every row carries the one folder it can open, and says why it cannot', () => {
   const nodes = renderSection('components', {
     components: componentsPayload([

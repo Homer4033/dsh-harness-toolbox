@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.13.1'
+    const PLUGIN_VERSION = '3.13.2'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -1838,6 +1838,13 @@ body[data-ct-blank='on'] [data-conversation-region='composer'] {
   pointer-events: none;
   /* Own container: the two-column chassis stacks below 660px. */
   container-type: inline-size;
+}
+/* Our own dialogs (the session bin and its move confirmation) mount inside the
+   host's shell-overlay root, which stacks under this body-level layer: the board
+   would otherwise be painted over the dialog. While one is open the board is
+   hidden, which is also what a backdrop is supposed to do. */
+body[data-ct-modal='on'] .ct-heat-layer {
+  visibility: hidden;
 }
 .ct-heat-layer > .ct-heat {
   width: 100%;
@@ -6223,6 +6230,17 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
     const trashListeners = new Set()
 
     function trashPublish() {
+      // One of our own dialogs owns the screen while it is up. The blank-session
+      // usage board is portalled to <body> at `z-index: 20`, which sits above the
+      // host's shell-overlay root (where these dialogs mount) — so without this
+      // it floats over the dialog. The board stands down instead of fighting
+      // over z-index; `visibility` keeps its measurements alive.
+      if (typeof document !== 'undefined' && document.body
+        && typeof document.body.setAttribute === 'function') {
+        const modal = trashUi.open === true || Boolean(trashUi.request)
+        if (modal) document.body.setAttribute('data-ct-modal', 'on')
+        else document.body.removeAttribute('data-ct-modal')
+      }
       for (const listener of Array.from(trashListeners)) listener(trashUi)
     }
 
@@ -8439,6 +8457,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           bin: RecycleBinOverlay,
           dialog: SessionPurgeOverlay,
           state: trashUi,
+          set: trashSet,
         },
         // The in-page probe: the page executor is reachable without a real
         // browser renderer, so the confinement rules can be unit-tested.

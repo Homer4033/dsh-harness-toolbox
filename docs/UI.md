@@ -288,7 +288,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - **会话「…」菜单一行**：注册在 `sidebar.workspaces.session.menu.item`（id `compression-tiers.trash.menu`，order 500，排在宿主归档行之后）。用一条 1px `.ct-trash-menu-sep` 分隔，行内是 `role="menuitem"` 的 `.ct-trash-menu-item`（垃圾桶图标 + 「放入回收站」）。点击先 `useMenuOpenState()` 收起菜单，再抬起确认浮层。
 - **侧栏页脚入口**：注册在 `sidebar.footer.action`（id `compression-tiers.trash.bin`，order 600）。`.ct-bin-entry` 是 28px 高的胶囊按钮（垃圾桶图标 + 「回收站」+ 待删数量徽标），徽标数字 = 回收站里的条目数 + 孤儿会话数；点开浮层。
 - **确认浮层**（`shell.overlay`，id `compression-tiers.trash.dialog`）：先 `plan` 再展示——`.ct-note` 写将移出的目录数与分叉数（有 live 目标时追加「运行中」），隐藏子会话时给一个原生复选框，动作行 `确认放入`（主操作）/ `取消`。确认后才 `move`；成功后关闭并刷新页脚数量。
-- **回收站浮层**（`shell.overlay`，id `compression-tiers.trash.panel`）：`.ct-trash-backdrop` 铺满视口（`--dsw-alias-bg-overlay`），`.ct-trash-modal.ct-trash-modal-wide` 居中、最大 `80vh` 滚动，右上角 `.ct-trash-close`（×）。里面就是原来的三段列表：待删除（`恢复` 在左、`立刻删除` 在右，两段点击确认）、孤儿会话、以及底部的「清空回收站」（两段确认）/「刷新」。Esc 与点遮罩关闭。
+- **回收站浮层**（`shell.overlay`，id `compression-tiers.trash.panel`）：`.ct-trash-backdrop` 铺满视口（`--dsw-alias-bg-overlay`），`.ct-trash-modal.ct-trash-modal-wide` 居中、最大 `80vh` 滚动，右上角 `.ct-trash-close`（×）。里面就是原来的三段列表：待删除（`恢复` 在左、`立刻删除` 在右，两段点击确认）、孤儿会话、以及底部的「清空回收站」（两段确认）/「刷新」。Esc 与点遮罩关闭。**任一插件浮层打开时 `<body>` 带 `data-ct-modal='on'`**（3.13.2）：空白会话的用量浮层随之 `visibility: hidden` 让位——它在 body 这一层、`shell.overlay` 的叠加根更低，否则卡片会盖在对话框上（用户实机截图：回收站页面被用量卡片压住）。对话框因此永远在最上面，不需要和宿主比 `z-index`。
 - 恢复成功后的状态行必须写「重启 DSH 后才能继续对话」——运行时与页面状态是启动时建立的。
 - **SQLite 会话存储（3.11.6）**：`payload.storage === 'sqlite'` 时（服务端 `storageKind()`），根路径行下面多一条 `.ct-note--error`（`trashSqliteNote`）；`放入回收站` 与 `恢复` 置灰并把原因写进 `title`，`清空回收站` / `刷新` 照常可用（回收站里已有的目录仍能真删）。三段列表和入口都不隐藏。
 - 空状态按段写：「没有可删除的会话」/「回收站为空」/「没有孤儿会话」，不隐藏浮层、不隐藏入口。数据只走 `GET/POST /compression-tiers/api/session-purge`。
