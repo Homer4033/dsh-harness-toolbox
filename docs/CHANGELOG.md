@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.11.5 — 2026-11-30
+
+- **顺手把同类错误一次性查了一遍**（用户：「有检查其他地方类似错误吗？」）。审的是 3.11.3 / 3.11.4 暴露出来的四类问题：路由回包结构与页面读取形状不一致、异步动作开始后没人轮询、状态字段把「失败」读成「成功」、失败被静默吞掉。逐个核对 19 条 `/compression-tiers/api/*` 路由与 38 处 `fetch` 调用：
+  - **形状不一致**：除已修的 GitHub `login` 外没有第二处。`rules` / `workspace-rules` / `memory` / `memory/dream` / `backup` / `session-purge` / `github/auth|network|online|binding` / `tools` / `ffmpeg` / `components` / `models` / `usage` / `control` / `app_test` 两边字段名逐一对上（`backup`、`dream`、`auth`、`network`、`repo` 都是同名的具名对象）；`session-purge` 的 `restoredTo`、`tools` 的 `report` 服务端有、页面不读，它们只是补充信息，页面靠状态行与重读列表告知结果，不算错位。
+  - **缺轮询**：除登录外都已具备——控制浮层与电脑页 2.5s、备份与夜间做梦在跑时 1.5s、组件 / 本地模型在跑时 1.2s、`app_test` 是长轮询。**同时发现 3.11.4 里我把登录轮询写了两份**（新增的 2s 与原有的 1.5s），现在合成一条 1.5s 的定时器，避免每次登录都双倍拉 `/api/github`。
+  - **状态把失败读成成功**：除 `gh` 已修的 `state: 'error'` 外，其余状态都有强判据——worker 看 `exitCode === null`、组件看整树原子替换后的标记文件、模型看 `MODELS` 清单文件、`web_test` 同时要求 browser + proc + cdp 三者存在、备份与做梦用运行时标志。没有第二处「有名字就算成功」的写法。
+  - **静默吞错**：客户端 5 处 `.catch(function () {})` 都是刷新 / 角标 / 结果回传这类从属路径（控制浮层轮询、回收站移动后重读、待删角标、`app_test` 回传结果），用户主动动作的失败都有可见状态行，不掩盖失败。
+- **新增静态契约测试** `test/routes-contract.test.js`（4 条）：页面调用的每个 `/compression-tiers/api/*` 端点必须在宿主注册；GitHub `login` / `cancel` 必须回 `{ ok: true, login: … }` 且页面只读 `body.login`；具名对象路由（`auth` / `network` / `repo` / `dream`）必须保留键名；仓库清单必须把 `total` / `truncated` 透传并配 `.ct-menu-foot`。这类「两个文件对不上」以后在 `npm test` 就会红，不用等人点到。
+- 测试 452 → **456**。契约与文档：[VERIFY.md](VERIFY.md)、[FACTS.md](FACTS.md)、[UI.md](UI.md)、README 中英。版本 3.11.5。
+
 ## 3.11.4 — 2026-11-30
 
 - **修「点『登录 GitHub』什么也不出来」**（用户：点登录啥也弹不出来，页面只剩「—」和三个灰按钮）：`POST /compression-tiers/api/github` 的 `login` / `cancel` 把设备码快照**摊在响应顶层**（`{ ok, active, state, code }`），而客户端 `applyLogin()` 读的是 `body.login`——于是点完立刻把会话置空，设备码、`打开授权页`、`复制验证码` 全部回到「—」，看起来就是「什么都没发生」。`GET /api/github` 本来就是 `{ login }` 形状，现在 POST 与它一致（`{ ok: true, login: … }`）。

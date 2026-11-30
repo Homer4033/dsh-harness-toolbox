@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.11.4-0f172a?style=flat-square" alt="Version 3.11.4" />
+  <img src="https://img.shields.io/badge/Version-3.11.5-0f172a?style=flat-square" alt="Version 3.11.5" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.11.5**：把同类错误查了一遍——19 条 API 路由 × 38 处 `fetch` 逐个核对「回包结构 / 页面读取」「异步动作是否有轮询」「状态是否把失败读成成功」「错误是否被静默吞掉」；除已修的 GitHub 登录外没有第二处形状不一致，轮询矩阵完备（另把 3.11.4 里重复的登录轮询合成一条 1.5s），状态判据都是强判据，5 处静默 catch 全在从属刷新路径。新增 `test/routes-contract.test.js` 4 条静态契约测试，`npm test` 会拦住这类「两边对不上」。测试 452 → 456。
 - **3.11.4**：修「点『登录 GitHub』什么也不出来」——`POST /api/github` 的 `login` / `cancel` 把设备码快照摊在响应顶层，而客户端读的是 `body.login`，于是点完立刻把会话置空，设备码与三个按钮停在「—」；另外登录开始后没有轮询，设备码是点击之后才打印的，所以永远不显示。现在 POST 与 `GET` 一样回 `{ login }`，会话活跃时每 2 秒自动刷新（成功后清空仓库列表缓存）。测试 451 → 452。
 - **3.11.3**：修「面板说已登录、仓库却是空的」——`gh` 2.104 对**失效 token** 的 `gh auth status --json hosts` 返回 `state: "error"` + `login` 名字，并且退出码是 0，旧解析只按「有 login 就算登录」，于是死凭据被显示成「已登录」、授权范围写「未报告」，仓库清单永远是空的。现在只有 `state: "success"` 才算登录，被拒时把 `HTTP 401: Bad credentials` 原文直接显示在 GitHub 页上。测试 449 → 451。
 - **3.11.2**：修「仓库栏显示不完全」——仓库胶囊的清单原来只跑 `gh repo list --limit 100`，而这个子命令**只列自己拥有的仓库**，组织仓库与协作仓库不在里面，还会被 100 条上限裁掉。现在主路径是 `gh api graphql` 的 `viewer.repositories`（`OWNER / COLLABORATOR / ORGANIZATION_MEMBER`，按推送时间倒序，翻页到 300 条并回报总数），`gh repo list` 只作旧版兜底；菜单标题写「仓库 · 已列出/总数」，被截断时底部多一行「只列出前 N 个，共 M 个」，胶囊的 `title` 也带上完整 `owner/name`。测试 444 → 449。
@@ -425,10 +426,10 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.11.4`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.11.5`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.11.4` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.11.5` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。
