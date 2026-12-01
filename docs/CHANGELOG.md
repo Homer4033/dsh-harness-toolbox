@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.14.1 — 2026-12-01
+
+- **修 `transcribe` 被官方语音服务判成 "Invalid speech WAV"**：`speechToText` 的 `validateWave()` 只接受**规范 44 字节头**的 16 kHz 单声道 PCM16 WAV（`fmt ` 在 12、长度正好 16、`data` 在 36、不许有别的 chunk、RIFF/data 长度必须自洽），而 ffmpeg 默认会在 `data` 前面写一个 `LIST`/`ISFT`（`Lavf63.1.100`）chunk，`data` 因此落到 36 之后，校验直接失败。
+  - `extractAudio()` 对 wav 追加 `-fflags +bitexact -flags:a +bitexact -map_metadata -1`，让 ffmpeg 的 wav muxer 不再写 `LIST`；mp3 / m4a 不受影响。
+  - 新增 `isCanonicalWav()` / `canonicalWav()`：`transcribe` 在把字节交给 `service.resolve({ audio })` 之前先判一次，非规范就按 chunk 重排成规范头（只留 `fmt ` + `data`，奇数尾字节按 RIFF 对齐截掉），这样别的 muxer 或旧缓存也不会再撞这条限制；`fmt ` 不是 PCM16 / 16 kHz / 单声道时报明确错误而不是让服务端拒收。
+  - 用 DSH 自带的那份 `validateWave()` 实测：ffmpeg 默认输出被拒（"Audio must be a canonical 16 kHz mono PCM16 WAV recording"），`+bitexact` 输出与 `canonicalWav()` 重写后的输出都被接受（8.287 s）。
+- **测试 507 → 510**：`test/media.test.js` 新增 3 条——规范缓冲原样返回、带 `LIST` chunk 的缓冲被重写成规范头且payload 不变、非 RIFF / 立体声直接报错；转写路径喂进去的是带 `LIST` 的 wav，断言到达服务端时已经规范；`audio` 的 ffmpeg 参数断言包含三面 bitexact 与 `-ar 16000` / `-ac 1`。
+- **语音链路的两个前置条件（本机实测记录）**：① profile 里那份 voice-input 必须与 DSH 版本对齐，0.1.7-alpha.1 的 peer 要 `^0.1.7` 的核心包，在 0.2.2-rc.5 上四行 speech 插件会被启动时拒载；② SenseVoice 的模型资产按 `runtime/assets.json` 钉住字节数与 SHA-256，本机 `huggingface.co` 直连被阻断（HTTP 000）而 `hf-mirror.com` 可用，按同一路径取回三个文件、逐个核对 SHA-256 后放进 `<DSH home>/speech-to-text/sensevoice/models/`，provider 自检后即为 `ready`。
+
 ## 3.14.0 — 2026-12-01
 
 - **新增 `media` 智能体工具：视频 / 在线视频 / GIF / 字幕 / 音频**（用户：「插件添加 AIagent 识别视频、在线视频（B站、youtube、视频地址）、GIF、字幕、音频功能；视频识别可单帧、任意选取时间段、可调帧率」）。先做开源社区调研：claudetube（MIT，yt-dlp + faster-whisper + 按需抽帧）、videoctx（Apache-2.0，ffmpeg 关键帧 + 场景切分 + 转写索引）、amagi-watch 与 video-vision-mcp（关键帧 + transcript、`frame_interval`）的共识是「文字时间轴 + 按需画面」，而不是把整段视频交给模型。插件沿用这条路线但不引 Python：

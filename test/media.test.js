@@ -7,11 +7,13 @@ import { fileURLToPath } from 'node:url'
 import {
   MediaTool,
   cacheStats,
+  canonicalWav,
   classifySource,
   cuesToSrt,
   directoryBytes,
   formatBytes,
   formatTimecode,
+  isCanonicalWav,
   isPrivateHost,
   mediaCacheRoot,
   mediaPaths,
@@ -56,6 +58,25 @@ function wavBytes(seconds = 2) {
   buffer.write('data', 36)
   buffer.writeUInt32LE(dataBytes, 40)
   return buffer
+}
+
+function le32(value) {
+  const buffer = Buffer.alloc(4)
+  buffer.writeUInt32LE(value, 0)
+  return buffer
+}
+
+/** The layout ffmpeg writes by default: a LIST/ISFT chunk wedged in before `data`. */
+function wavWithListChunk(seconds = 2) {
+  const canonical = wavBytes(seconds)
+  const header = canonical.subarray(0, 36)
+  const data = canonical.subarray(36)
+  const value = Buffer.from('Lavf63.1.100\0', 'latin1')
+  const listBody = Buffer.concat([Buffer.from('INFOISFT', 'latin1'), le32(value.length), value])
+  const list = Buffer.concat([Buffer.from('LIST', 'latin1'), le32(listBody.length), listBody])
+  const out = Buffer.concat([header, list, list.length % 2 === 1 ? Buffer.alloc(1) : Buffer.alloc(0), data])
+  out.writeUInt32LE(out.length - 8, 4)
+  return out
 }
 
 function probeJson() {
@@ -311,6 +332,81 @@ test('a local subtitle file reads directly; an embedded track extracts', async (
     const extracted = await media.runAction({ action: 'subtitles', source: video, mode: 'extract' }, null)
     assert.equal(extracted.ok, true)
     assert.match(extracted.text, /Embedded line/)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('a canonical WAV passes through and a foreign LIST chunk is rewritten', () => {
+  const canonical = wavBytes()
+  assert.equal(isCanonicalWav(canonical), true)
+  assert.equal(canonicalWav(canonical), canonical)
+
+  const foreign = wavWithListChunk()
+  assert.equal(isCanonicalWav(foreign), false)
+  assert.equal(foreign.toString('ascii', 36, 40), 'LIST')
+  const rewritten = canonicalWav(foreign)
+  assert.equal(isCanonicalWav(rewritten), true)
+  assert.equal(rewritten.toString('ascii', 36, 40), 'data')
+  assert.equal(rewritten.length, canonical.length)
+  assert.deepEqual(rewritten.subarray(44), canonical.subarray(44))
+  assert.equal(rewritten.readUInt32LE(4), rewritten.length - 8)
+  assert.equal(rewritten.readUInt32LE(40), rewritten.length - 44)
+
+  assert.throws(() => canonicalWav(Buffer.from('not a wav file at all')), /RIFF\/WAVE/)
+  const stereo = wavBytes()
+  stereo.writeUInt16LE(2, 22)
+  assert.throws(() => canonicalWav(stereo), /16 kHz mono PCM16/)
+})
+
+test('speech input is rewritten to the canonical header before it reaches the service', async () => {
+  const home = tempDir()
+  try {
+    const source = touch(join(home, 'clip.mp4'), 'video')
+    const seen = []
+    const service = fakeSpeech()
+    service.resolve = (request) => {
+      seen.push(request.audio)
+      return { provider: { info: { id: 'sensevoice-local' } }, audio: request.audio, language: request.language }
+    }
+    const run = async (command, args) => {
+      if (/ffprobe/i.test(String(command))) return { code: 0, stdout: JSON.stringify(probeJson()), stderr: '' }
+      const target = args[args.length - 1]
+      if (typeof target === 'string' && target.endsWith('.wav')) writeFileSync(target, wavWithListChunk())
+      return { code: 0, stdout: '', stderr: '' }
+    }
+    const media = newMedia(home, { speech: () => service, run })
+    const transcript = await media.runAction({ action: 'transcribe', source, maxMinutes: 1 }, null)
+    assert.equal(transcript.ok, true)
+    assert.ok(seen.length > 0)
+    for (const audio of seen) assert.equal(isCanonicalWav(audio), true)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('wav extraction asks ffmpeg for a bitexact canonical container', async () => {
+  const home = tempDir()
+  try {
+    const source = touch(join(home, 'clip.mp4'), 'video')
+    const calls = []
+    const run = async (command, args) => {
+      calls.push(args)
+      if (/ffprobe/i.test(String(command))) return { code: 0, stdout: JSON.stringify(probeJson()), stderr: '' }
+      const target = args[args.length - 1]
+      if (typeof target === 'string' && target.endsWith('.wav')) writeFileSync(target, wavBytes())
+      return { code: 0, stdout: '', stderr: '' }
+    }
+    const media = newMedia(home, { run })
+    await media.runAction({ action: 'audio', source, start: 0, end: 2, format: 'wav' }, null)
+    const wav = calls.find((args) => String(args[args.length - 1]).endsWith('.wav'))
+    assert.ok(wav)
+    const joined = wav.join(' ')
+    assert.match(joined, /-fflags \+bitexact/)
+    assert.match(joined, /-flags:a \+bitexact/)
+    assert.match(joined, /-map_metadata -1/)
+    assert.match(joined, /-ar 16000/)
+    assert.match(joined, /-ac 1/)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

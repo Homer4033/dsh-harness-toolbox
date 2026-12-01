@@ -691,6 +691,81 @@ export function subtitleTracksFromProbe(probe) {
   return probe && Array.isArray(probe.subtitles) ? probe.subtitles : []
 }
 
+/**
+ * Whether a buffer already is the canonical 16 kHz mono PCM16 WAV that the
+ * official speech service demands: `fmt ` at 12, exactly 16 bytes of format,
+ * `data` at 36, no other chunks, and sizes that match the payload.
+ * @param {Buffer} data Decoded bytes.
+ * @returns {boolean} True when the header needs no rewriting.
+ */
+export function isCanonicalWav(data) {
+  return data.length >= 46
+    && data.toString('ascii', 0, 4) === 'RIFF'
+    && data.toString('ascii', 8, 12) === 'WAVE'
+    && data.toString('ascii', 12, 16) === 'fmt '
+    && data.readUInt32LE(16) === 16
+    && data.readUInt16LE(20) === 1
+    && data.readUInt16LE(22) === 1
+    && data.readUInt32LE(24) === 16000
+    && data.readUInt32LE(28) === 32000
+    && data.readUInt16LE(32) === 2
+    && data.readUInt16LE(34) === 16
+    && data.toString('ascii', 36, 40) === 'data'
+    && data.readUInt32LE(4) === data.length - 8
+    && data.readUInt32LE(40) === data.length - 44
+}
+
+/**
+ * Rewrite a PCM16 WAV into the canonical layout `validateWave` accepts. ffmpeg
+ * appends a `LIST`/`ISFT` chunk before `data` unless it runs with `+bitexact`,
+ * and that one chunk pushes `data` past offset 36 and fails the strict header
+ * check; the chunks are re-emitted here so a foreign muxer still transcribes.
+ * @param {Buffer|Uint8Array} source Audio bytes.
+ * @returns {Buffer} Canonical bytes, the input unchanged when it already is.
+ */
+export function canonicalWav(source) {
+  const data = Buffer.isBuffer(source) ? source : Buffer.from(source)
+  if (isCanonicalWav(data)) return data
+  if (data.length < 12 || data.toString('ascii', 0, 4) !== 'RIFF' || data.toString('ascii', 8, 12) !== 'WAVE') {
+    throw new Error('the speech input is not a RIFF/WAVE file')
+  }
+  let format = null
+  let pcm = null
+  let offset = 12
+  while (offset + 8 <= data.length) {
+    const id = data.toString('ascii', offset, offset + 4)
+    const size = data.readUInt32LE(offset + 4)
+    const body = offset + 8
+    if (body + size > data.length) break
+    if (id === 'fmt ' && format === null) format = data.subarray(body, body + size)
+    else if (id === 'data' && pcm === null) pcm = data.subarray(body, body + size)
+    offset = body + size + (size % 2)
+  }
+  if (!format || format.length < 16) throw new Error('the speech input has no PCM format chunk')
+  if (format.readUInt16LE(0) !== 1 || format.readUInt16LE(2) !== 1
+    || format.readUInt32LE(4) !== 16000 || format.readUInt32LE(8) !== 32000
+    || format.readUInt16LE(12) !== 2 || format.readUInt16LE(14) !== 16) {
+    throw new Error('the speech input must be 16 kHz mono PCM16')
+  }
+  if (!pcm) throw new Error('the speech input has no data chunk')
+  const payload = pcm.subarray(0, pcm.length - (pcm.length % 2))
+  const header = Buffer.alloc(44)
+  header.write('RIFF', 0, 'ascii')
+  header.writeUInt32LE(36 + payload.length, 4)
+  header.write('WAVE', 8, 'ascii')
+  header.write('fmt ', 12, 'ascii')
+  header.writeUInt32LE(16, 16)
+  header.writeUInt16LE(1, 20)
+  header.writeUInt16LE(1, 22)
+  header.writeUInt32LE(16000, 24)
+  header.writeUInt32LE(32000, 28)
+  header.writeUInt16LE(2, 32)
+  header.writeUInt16LE(16, 34)
+  header.write('data', 36, 'ascii')
+  header.writeUInt32LE(payload.length, 40)
+  return Buffer.concat([header, payload])
+}
+
 // ---- the tool -------------------------------------------------------------
 
 const ACTIONS = new Set(['status', 'probe', 'download', 'frames', 'subtitles', 'transcribe', 'audio', 'install', 'cleanup'])
@@ -1340,8 +1415,11 @@ export class MediaTool {
     args.push('-i', entry.kind === 'local' ? entry.path : this.downloadedFile(entry))
     if (end > start) args.push('-t', String(end - start))
     args.push('-vn', '-sn', '-dn', '-ac', '1', '-ar', '16000')
-    if (ext === 'wav') args.push('-c:a', 'pcm_s16le')
-    else if (ext === 'mp3') args.push('-c:a', 'libmp3lame', '-b:a', '128k')
+    if (ext === 'wav') {
+      // +bitexact keeps the WAV muxer from writing a LIST/ISFT chunk before
+      // `data`; the speech service only accepts the canonical 44-byte header.
+      args.push('-fflags', '+bitexact', '-flags:a', '+bitexact', '-map_metadata', '-1', '-c:a', 'pcm_s16le')
+    } else if (ext === 'mp3') args.push('-c:a', 'libmp3lame', '-b:a', '128k')
     else args.push('-c:a', 'aac', '-b:a', '128k')
     args.push(path)
     await this.command(ffmpeg, args, { timeoutMs: 10 * 60_000 })
@@ -1757,7 +1835,7 @@ export class MediaTool {
       for (let offset = start; offset < end; offset += chunkSeconds) {
         const chunkEnd = Math.min(end, offset + chunkSeconds)
         const extracted = await this.extractAudio(entry, offset, chunkEnd, 'wav')
-        const bytes = readFileSync(extracted.path)
+        const bytes = canonicalWav(readFileSync(extracted.path))
         const spec = service.resolve({ audio: bytes, language, providerId })
         const transcript = await service.transcribe(spec, AbortSignal.timeout(120_000))
         const text = String(transcript && transcript.text ? transcript.text : '').trim()
