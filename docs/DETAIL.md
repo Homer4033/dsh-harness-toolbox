@@ -1,6 +1,6 @@
 # Compression tiers & workbench
 
-> DSH plugin `dsh-harness-toolbox` · version **3.13.4** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH plugin `dsh-harness-toolbox` · version **3.14.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and one local model, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
 
@@ -8,8 +8,8 @@ Five context compression tiers plus the workbench around them: a context vial ab
 
 - [What it is](#what-it-is)
 - [Three screens](#three-screens)
-- [Eight pages](#eight-pages)
-- [Ten tools](#ten-tools)
+- [Seven pages](#seven-pages)
+- [Twelve tools](#twelve-tools)
 - [Local backups](#local-backups)
 - [Session trash](#session-trash)
 - [Install](#install)
@@ -32,7 +32,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
   <img src="screenshots/hero.png" width="100%" alt="The context vial popover and the repository pill above the input, obsidian palette" />
 </p>
 
-**The panel: glass shell, eight pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, three buttons at each row's trailing edge (download, re-check, open folder), no path printed on the row, progress and errors spanning it.
+**The panel: glass shell, seven pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, three buttons at each row's trailing edge (download, re-check, open folder), no path printed on the row, progress and errors spanning it.
 
 <p align="center">
   <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local model in one card list" />
@@ -44,7 +44,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
   <img src="screenshots/heat.png" width="100%" alt="The local usage board in a blank session" />
 </p>
 
-## Eight pages
+## Seven pages
 
 | Page | What it does |
 | :--- | :--- |
@@ -67,7 +67,7 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `aggressive` | 50% | 10% |
 | `max` | 40% | 6% |
 
-## Ten tools
+## Twelve tools
 
 | Tool | What it does |
 | :--- | :--- |
@@ -82,8 +82,11 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `web_test` | headless CDP web testing: open / snapshot refs / hit-tested click, hover, drag / fill, select / scroll, back-forward-reload / read / screenshot / wait / eval / console / network; the real mouse does not move and every session gets its own page |
 | `app_test` | in-page rendering probe: drives this plugin's own panel inside the DSH page (open / snapshot / read / styles / click / fill / wait / align / console), `align` reports edge drift, no mouse and no other host UI |
 | `computer_use` | Windows UIA desktop control: list windows with process names / snapshot / element click, hover, drag, set value, key / scroll / window minimize, maximize, restore, close / screenshot / wait; protected applications are refused and the stop key interrupts |
+| `media` | video / online video (Bilibili, YouTube, direct URLs) / GIF / subtitles / audio: probe, background download, single frame or arbitrary range at an adjustable fps, scene changes, subtitle list / fetch / extract / read, audio extraction and local SenseVoice transcription; frames return as image attachments and the cache is removable |
 
 Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to **`Ctrl+Shift+E`** (a low-level keyboard hook takes over when the combination is already taken), a stopped turn must not retry, and only the panel can resume; every action is audited. A desktop takeover lights a native gradient glow around the whole screen with the stop hotkey on it (visible while working in another app); a `web_test` lease still uses the in-page rim. See [WEB-COMPUTER.md](WEB-COMPUTER.md).
+
+`media` turns a video into the two things a model can read: timestamped text and frames taken on demand. Frames support one exact time, an arbitrary range with an adjustable fps, an even count, or scene changes, and come back as image attachments. Online sources (Bilibili / YouTube / direct URLs) use a pinned managed yt-dlp, subtitles come before speech, and transcription reuses the official local SenseVoice service. No cookies, no login / paywall / DRM bypass; the cache stays below the DSH home. See [MEDIA.md](MEDIA.md).
 
 ## Local backups
 
@@ -97,7 +100,7 @@ DSH can archive a session but never delete it. Deletion is a **session action**:
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.13.4`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.14.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 

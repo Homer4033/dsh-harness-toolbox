@@ -6,16 +6,16 @@
 
 **Five compression tiers and a full workbench for DeepSeek Harness**
 
-Five tiers · a moving context vial · a local usage board for blank sessions · a local model plus six managed components · two palettes that follow the host theme · global and workspace rules · per-session repository publishing · project memory (four tools, an index budget and proposal-first dreaming)
+Five tiers · a moving context vial · a local usage board for blank sessions · a local model plus six managed components · video / online video / GIF / subtitles / audio through the `media` tool · two palettes that follow the host theme · global and workspace rules · per-session repository publishing · project memory (four tools, an index budget and proposal-first dreaming)
 
 [**简体中文**](../README.md) | [**English**](README.en.md) · [**CHANGELOG**](CHANGELOG.md) · [**Issues**](https://github.com/Homer4033/dsh-harness-toolbox/issues) · [**npm**](https://www.npmjs.com/package/dsh-harness-toolbox) · [**Plugin detail**](DETAIL.md)
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.13.4-0f172a?style=flat-square" alt="Version 3.13.4" />
+  <img src="https://img.shields.io/badge/Version-3.14.0-0f172a?style=flat-square" alt="Version 3.14.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-507%20passing-16a34a?style=flat-square" alt="507 tests passing" />
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="../NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -55,7 +55,7 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
   - [The row above the input](#the-row-above-the-input)
   - [The usage board of a blank session](#the-usage-board-of-a-blank-session)
   - [The reasoning slider inside the official model menu](#the-reasoning-slider-inside-the-official-model-menu)
-  - [The ten agent tools](#the-ten-agent-tools)
+  - [The twelve agent tools](#the-twelve-agent-tools)
 - [The five tiers](#the-five-tiers)
 - [Managed components](#managed-components)
 - [Internals](#internals)
@@ -123,7 +123,7 @@ Requires **Node.js `^24.22.3 || >=26.13.1`** and a DSH runtime between **`0.2.2-
 
 ### Way one: from npm (recommended)
 
-1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.13.4`);
+1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.14.0`);
 2. after it installs, open a new session — a **compression tiers** panel shows up in the sidebar;
 3. the first page is the five tier buttons; pick one.
 
@@ -160,6 +160,7 @@ Installed as a local link, the host packages (`@deepseek-ai/dsh-home-paths`, `@d
 - **2.7.5 → 2.7.6**: the board only appears in a session the host itself flags as blank. Blankness used to be inferred from a missing reading, so switching sessions could flash the card (and push the host block down) before the new projection arrived; it now reads `session.blank`, and a session with history always draws just the row above the input.
 - **2.7.6 → 2.7.7**: docs and screenshots only. The README becomes one page with three images (conversation / panel / usage board) and gains this English edition; the plugin detail pages are rewritten as "table of contents + prose" instead of a single image; every screenshot is reshot from the 2.7.6 interface by the offline stage, so the pixel companions removed in 2.5.0 and the retired palettes and pages no longer appear. Code, routes, settings and downloaded files are all untouched.
 - **2.8.2**: the appearance page is gone. The skin now follows DSH's own dark / light switch with one pair (深空黑曜 / 白昼冷晶), and "follow the host", the motion tiers and the optics switch are removed with it; the silver rim on the composer card is removed on request too. An old `appearance` block is dropped on read and never written back — no configuration change needed.
+- **3.14.0**: a new `media` agent tool — local / online video, GIF, subtitles and audio. Video recognition is frame-based: one exact time, an arbitrary range with adjustable fps, an even count, or scene changes; frames come back as image attachments with exact timestamps. Online sources use a pinned managed yt-dlp (Bilibili / YouTube / direct URLs, background download with resume), subtitles come before speech, and transcription reuses the official local SenseVoice service. No cookies, no DRM or login-wall bypass; the cache stays below the DSH home and only an explicit `cleanup` removes it. Tests 481 → 507.
 - **3.13.4**: one five-step type scale (`--ct-fs-xs` 11 / `sm` 12 / `md` 13 / `lg` 15 / `xl` 26, every value a two-digit pixel size) and all 61 `font-size` declarations now read it; 10px→11, 14px→13, 18px→15, and the hero `clamp()`→26. A static scan keeps the rule honest: one literal or fluid size fails the suite. Tests stay 481.
 - **3.13.3**: "Move to bin" becomes **"Delete session"** (confirm button "Delete"), and the delete entries plus the sidebar "Recycle bin" take the error colour: a new `ct-btn--danger` modifier changes the text colour only — size, border and padding stay — and `:disabled` still wins. Tests stay 481.
 - **3.13.2**: fixes "the recycle bin is covered by the usage board" — on a blank session that board is a fixed layer on `<body>` (`z-index: 20`), while the bin panel mounts in the host's `shell.overlay` root, which stacks lower. While one of our dialogs is open `<body>` now carries `data-ct-modal='on'` and the board stands down with `visibility: hidden`, so the dialog is always on top. Tests 480 → 481 under the test/ scope (486 → 487 with the old script); `npm test` is now scoped to `test/*.test.js` so leftover scratch scripts under `temp/` are no longer run as tests.
@@ -367,7 +368,21 @@ Mounting is fail-open: no `modelDirectories` service, a model without `reasoning
 - **Limits**: Windows only for desktop control; no macOS / Linux, VM or remote-desktop isolation, OCR or vision grounding. Web testing does not switch iframes or handle uploads/downloads, native HTML5 drag-and-drop may need the page's own support, and the protected-application list has no "allow anyway" switch. Full mechanics in [WEB-COMPUTER.md](WEB-COMPUTER.md).
 - **Verification**: `npm test` covers the lease, the pure web functions and per-session pages, the computer formatting and the blank-frame decision; a live run on this machine confirmed the occlusion refusal and `force` re-check, `select_option` / `hover` / `scroll` / `drag` / back-forward / two-session pages, stale refs, and screenshot without moving the cursor, plus UIA window rows with process names, the protected-target refusal, snapshot and `PrintWindow` capture. **The panel and the floating pill have not been re-checked in an installed DSH window.**
 
-### The ten agent tools
+### Video, audio and subtitles (`media`)
+
+3.14.0 adds `media`: it turns a video into the two things a model can read — **timestamped text** and **frames taken on demand**. The whole video is never pushed into context: ffprobe probes it, a download happens only when needed, and the agent picks the exact moments; a second question about the same video reads the cache.
+
+- **Four ways to take frames**: `at` with one or more exact times (a single frame is one time), `start` / `end` plus `fps` for any range at an adjustable rate (0.1–10), `count` for an even sample, and `scene` for a shot-change threshold (falls back to an even sample and says so when nothing is detected). Defaults: 24 frames per call (max 48), 1280 px wide, so the visual-token budget stays bounded.
+- **Frames come back to the conversation**: each frame is an image attachment, and the text lists the same order as `[HH:MM:SS.mmm] path`; the model sees the picture, the agent cites the timestamp.
+- **Online video**: Bilibili, YouTube and direct media URLs go through yt-dlp (managed copy pinned to `2026.11.23`, SHA-256 checked, `--version` probed, atomic swap; a PATH copy also works). `download` transfers in the background and `status` reports progress; defaults are 720p, 30 minutes, 2 GB, and live streams are refused. Without yt-dlp, a direct media URL still falls back to ffmpeg.
+- **Subtitles first**: `subtitles` covers `list` / `fetch` / `extract` / `read` for online tracks, embedded tracks and local `.srt` / `.vtt` / `.ass`; `fetch` downloads no video. Use `transcribe` only when no trustworthy track exists.
+- **Audio and transcription**: `audio` extracts 16 kHz mono audio; `transcribe` chunks it into the official local SenseVoice provider (the `voice-input` bundle) and writes `.txt` / `.srt` / `.json`. One call defaults to 10 minutes (max 60); the provider returns whole-recording text, so SRT timestamps are chunk-level (coarse) and the result says so.
+- **Boundaries**: only http(s) URLs and local paths; `file:` / `data:` / `ftp:`, URLs with credentials, localhost and private networks are refused; **no browser cookies, no login / paywall / DRM bypass**. Bilibili 1080p, YouTube reachability and the speech model download depend on the platform and network; failures carry the reason. The cache lives under `<DSH home>/compression-tiers/media/`; `cleanup` removes cache entries, never the original file.
+- **Install**: ffmpeg from the Models & components page; yt-dlp with `media action=install target=yt-dlp`; speech needs the official voice-input bundle enabled in the plugin settings (about 239 MB on first use). `media status` names what is missing.
+
+Full parameters, cache layout, troubleshooting and verification: [MEDIA.md](MEDIA.md).
+
+### The twelve agent tools
 
 | Tool | What it does |
 | :--- | :--- |
@@ -382,6 +397,7 @@ Mounting is fail-open: no `modelDirectories` service, a model without `reasoning
 | `web_test` | headless CDP web testing: open / snapshot refs / hit-tested click, hover, drag / fill, select / scroll, back-forward-reload / read / screenshot / wait / eval / console / network; the real mouse does not move and every session gets its own page |
 | `app_test` | in-page rendering probe: drives this plugin's own panel inside the DSH page (open / snapshot / read / styles / click / fill / wait / align / console), no mouse and no other host UI |
 | `computer_use` | Windows UIA desktop control: list windows with process names / snapshot / element click, hover, drag, set value, key / scroll / window minimize, maximize, restore, close / screenshot / wait; protected applications are refused and the stop key interrupts |
+| `media` | video / online video (Bilibili, YouTube, direct URLs) / GIF / subtitles / audio: probe, background download, single frame or arbitrary range at an adjustable fps, scene changes, subtitle list / fetch / extract / read, audio extraction and local SenseVoice transcription; frames return as image attachments and the cache is removable |
 
 Manual compaction always yields to a human: speaking cancels the queue, and a compaction that is already running is not interrupted — it just does not inject a resume message afterwards. Multiple repositories are handled by the agent calling `github_push` in each session; the plugin has no repository list and no push button.
 
@@ -428,9 +444,9 @@ The six managed components live under one configurable root. The first four are 
 <details>
 <summary><strong>Halves, vial physics, thresholds, palette plumbing and safety boundaries</strong></summary>
 
-**Version `3.13.4`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
+**Version `3.14.0`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
 
-- **Two halves, Host and Client**: `index.js` registers the eleven tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
+- **Two halves, Host and Client**: `index.js` registers the twelve tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
 - **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.11.6` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.
 - **The vial is physical**: `vial-core.js` exports `createWaterVialPhysics` and `mountPhysicalWaterVial`, running a 24-node shallow-water simulation with damping and surface tension on a 96×220 canvas; the host drives RAF and `step(dt)` and stops redrawing when `isSettled()` is true. The fill ratio and the threshold tick are computed by the panel from the official formula — the physics layer knows nothing about tokens.
 - **Numbers come from official projections**: occupancy and window from `useProjection('contextPressure')`, the three-part split from `useProjection('contextBreakdown')`. With no reading at all (before the first message of a new session) the vial is not rendered — the host does not paint its own `ContextMeter` then either, so there is no dead grey "—". The popover environment (port, theme, `reducedMotion`) is passed in by the client; the ported module reads no host globals.
@@ -517,7 +533,7 @@ dsh-harness-toolbox/
 ├── LICENSE / NOTICE              # the full GPL-3.0 text + derivative attribution and changes
 ├── THIRD_PARTY_NOTICES.md        # full notices for upstream and the MIT projects it absorbed
 ├── icon.svg                      # the panel icon
-├── index.js                      # host half: eleven tools, system prompt, panel routes, backup scheduler, reconciler, vendor route
+├── index.js                      # host half: twelve tools, system prompt, panel routes, backup scheduler, reconciler, vendor route
 ├── client.js                     # client half: sidebar panel (eight pages), composer dock, vial, usage heatmap, self-drawn popovers
 ├── vendor/obsidian-prism/        # the ported UMD module (vial-core.js)
 ├── src/

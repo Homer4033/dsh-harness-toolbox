@@ -32,6 +32,7 @@
 - [第 26 条](#第-26-条)
 - [第 27 条](#第-27-条)
 - [第 28 条](#第-28-条)
+- [第 29 条](#第-29-条)
 
 ### 第 1 条
 
@@ -177,3 +178,7 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 ### 第 28 条
 
 **会话回收站（3.3.0，3.4.0 移到会话级入口）**：只有人能删会话（会话「…」菜单一行、侧栏页脚入口、两个 `shell.overlay` 浮层；不是面板分页），**不注册智能体工具**。路由是 `/compression-tiers/api/session-purge`（GET = `list`；POST = `plan` / `move` / `restore` / `empty`），会话 id 必须匹配 `SESSION_ID_PATTERN`；`survey` 拿不到会话根时返回 404 并拒绝，不猜路径；带 `callerSessionId` 且目标集合含它一律拒绝（面板是全局侧栏、不传这个参数，但宿主侧仍必须拒绝）。**两段式**：`move` 只把会话目录 rename 进 `<home>/compression-tiers/session-trash/<项目目录>/<会话 id>/`，真删只发生在下次启动的 `purgePending()` 或回收站浮层的「清空回收站」。活会话不是拒绝而是先静默：`workspace/session-stop` 停工作 → `sessions.store.get(id).detach()` 驱逐内存条目（先释放 Windows 写句柄）→ `api-session/removed`；从未打开过的会话补发同一个移除通知。删除范围：工作区成员名单（`detachSession`，真删时补 `unarchiveSession` / `unpinSession`）、投影缓存（`session_projcache` / `sessions` 表）、会话目录（含全部日志世代）与 spill 目录；**不删**附件字节与搜索索引。子会话（`origin: 'subagent'`）默认随父移入、确认框可取消勾选，可见 fork（有 `parentSession`、无 `origin`）**永不连带**；父会话已不在的孤儿单独一段列出。`restore` 只做 rename 回会话根 + 按 `workspaceRegistry.resolveByPath(cwd)` 重新挂回 + `api-session/added`，并提示重启 DSH 才能继续对话。回收站目录的清理失败（占用）只留陈旧条目，不得让整次清理回滚。**宿主服务一律用 `ctx.get()` 读**：Cordis 的 Context 对未注入的服务会抛 `cannot get property "…" without inject`，不是返回 `undefined`；3.3.1 直接读 `ctx.sessionPersistence` 导致回收站页在真实宿主里报「读取失败」。**SQLite 会话存储（3.11.6）**：会话后端是 opt-in 的 SQLite 时，会话在 `<root>/.segments/sessions.sqlite` 里、没有可 rename 的会话目录；`storageKind()`（`src/session-storage.js`）识别后 `survey()` 返回 `sqlite-storage`、`list()` 透传 `storage`，面板把移动 / 恢复置灰并写原因，**清空回收站与刷新仍可用**（回收站里已有的目录是本地文件，仍能真删），不得用空计划或空的目录列表冒充成功。
+
+### 第 29 条
+
+**媒体工具（3.14.0）**：只注册一个 `media` 工具，不新增面板分页；ffmpeg / ffprobe 复用「模型和组件」页已有的托管，在线解析与下载由 `src/ytdlp.js` 托管（钉 `YTDLP_VERSION` 的官方 `yt-dlp_win.zip`，SHA-256 + `--version` 自检 + `moveIntoPlace`），**不引入 Playwright / Python / Whisper 运行时，也不自带 ASR**。在线视频在 `probe` 时只读元数据；`download` 必须是独立动作，后台传输、`status` 轮询，不因为读过 URL 就自动下载；默认最高 720p、30 分钟、2 GB，直播拒绝。抽帧只走 [`src/media.js`](../src/media.js) 的 `planFrameTimes()`：`at`（单帧 / 多时间点）、`start`/`end`+`fps`（任意时间段、可调帧率 0.1–10）、`count`（均匀）、`scene`（阈值，无切点回退均匀并写明）；单次默认 24 帧 / 最大 48、宽度默认 1280，帧按精确时间戳命名并通过 `attachments.saveImage` 作为图片块返回，没有附件服务时只回路径。字幕先于语音（`list` / `fetch` / `extract` / `read`），语音只读 `ctx.get('speechToText')`（官方 voice-input bundle 的 SenseVoice），provider 未就绪时返回 `speech-preparing` / `speech-unavailable` 并提示启用，不静默失败；单次转写默认 10 分钟、最多 60，provider 只给整段文本时 SRT 必须标 `coarse`。安全边界：`classifySource()` 只放行 http(s) 与本地路径，拒绝 `file:` / `data:` / `ftp:`、带凭据 URL、localhost 与私有网段；yt-dlp 不带 `--cookies` / `--cookies-from-browser`，不绕过登录墙、付费墙或 DRM。缓存固定在 `<DSH home>/compression-tiers/media/<cache-key>/`，`cleanup` 只删缓存且保护进行中的下载；不得清用户原文件。所有期望失败（缺 yt-dlp、缺 ffmpeg、无字幕、无音轨、provider 未就绪）返回 `{ ok: false, reason, text }`，不得抛出成工具崩溃。

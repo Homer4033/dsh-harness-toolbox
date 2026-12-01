@@ -2,6 +2,17 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.14.0 — 2026-12-01
+
+- **新增 `media` 智能体工具：视频 / 在线视频 / GIF / 字幕 / 音频**（用户：「插件添加 AIagent 识别视频、在线视频（B站、youtube、视频地址）、GIF、字幕、音频功能；视频识别可单帧、任意选取时间段、可调帧率」）。先做开源社区调研：claudetube（MIT，yt-dlp + faster-whisper + 按需抽帧）、videoctx（Apache-2.0，ffmpeg 关键帧 + 场景切分 + 转写索引）、amagi-watch 与 video-vision-mcp（关键帧 + transcript、`frame_interval`）的共识是「文字时间轴 + 按需画面」，而不是把整段视频交给模型。插件沿用这条路线但不引 Python：
+  - **抽帧**：`at` 单帧 / 多时间点、`start`+`end`+`fps`（0.1–10）、`count` 均匀取帧、`scene` 场景阈值（无切点回退均匀取帧并写明）。单次默认 24 帧、最大 48，宽默认 1280、最大 1920；帧按毫秒时间戳命名，经 `attachments.saveImage` 作为图片块返回，文字清单同步列出时间戳与路径。片尾时间退后半帧并带 `-sseof -1` 兜底。
+  - **在线视频**：新增 [`src/ytdlp.js`](../src/ytdlp.js)——钉 `YTDLP_VERSION` `2026.11.23` 的官方 `yt-dlp_win.zip`（SHA-256 `824860…`、解压后 `--version` 自检、`moveIntoPlace` 原子替换），已存在的 PATH 副本也可用；`probe` 只读元数据，`download` 是独立后台动作，`status` 轮询，默认 720p / 30 分钟 / 2 GB、直播拒绝；yt-dlp 合并音视频时显式带 `--ffmpeg-location`，没有 yt-dlp 的直链退回 ffmpeg。
+  - **字幕 / 音频 / 转写**：`subtitles` 的 list / fetch / extract / read 覆盖在线、内嵌与本地 `.srt` / `.vtt` / `.ass`，fetch 只下字幕不下视频；`audio` 抽 16 kHz 单声道；`transcribe` 分块调用 `ctx.get('speechToText')`（官方 voice-input bundle 的本地 SenseVoice），写 `.txt` / `.srt` / `.json`，单次默认 10 分钟、最多 60，provider 只给整段文本时 SRT 标 `coarse`。未启用 provider 时返回 `speech-unavailable` / `speech-preparing`，不静默失败。
+  - **安全与缓存**：[`src/media.js`](../src/media.js) 的 `classifySource()` 只放行 http(s) 与本地路径，拒绝 `file:` / `data:` / `ftp:`、带凭据 URL、localhost 与私有网段；**不带 cookies、不读浏览器 profile、不绕过登录 / 付费 / DRM**。缓存固定在 `<DSH home>/compression-tiers/media/<cache-key>/`（`meta.json` / `source.*` / `frames/` / `subs/` / `audio/` / `transcript/`），`cleanup` 只清缓存并保护进行中的下载。
+- **测试 481 → 507**：新增 `test/media.test.js` 17 条（时间码、四种取帧、ffprobe 摘要、yt-dlp 元数据、SRT/VTT/ASS、来源校验、缓存清理、probe / frames / subtitles / audio / transcribe、下载参数、status 与工具接线）与 `test/ytdlp.test.js` 9 条（钉住的 URL / 字节 / SHA-256、版本、PATH 优先级、五态、`sha256File`、无托管构建）；`test/wiring.test.js` 仍全绿。
+- **实机验证**：用 ffmpeg 生成的 12 秒测试片验证单帧、`range+fps`、`count`、场景回退、内嵌字幕与 16 kHz 音频；用 B站公开视频验证 yt-dlp 探测、360p 下载、下载中 `downloading` 状态与下载后抽帧。**YouTube 在本机网络下被阻断，未做端到端验证**；语音转写要等 DSH 重启加载官方 voice-input bundle 后再验（本机已安装并启用该官方 bundle，应用结果标记 restart-required）。
+- 契约与文档：`AGENTS.md` 范围 / 媒体唯一来源 / 第 29 条 / 验证表 / 分页索引；[CONSTRAINTS.md](CONSTRAINTS.md) 第 29 条全文、[FACTS.md](FACTS.md) 媒体唯一来源、[VERIFY.md](VERIFY.md) 媒体断言、[INDEX.md](INDEX.md) 登记 [MEDIA.md](MEDIA.md)；README 中英、DETAIL 中英、CHANGELOG；版本 `3.14.0`。
+
 ## 3.13.4 — 2026-12-01
 
 - **字号收成一套五档刻度，只用两位数 px**（用户：「强化字号规范、仅使用双数字号」）：

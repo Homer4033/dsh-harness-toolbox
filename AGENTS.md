@@ -15,7 +15,7 @@
 
 ## 范围
 
-- 负责：本插件的五档上下文压缩（档位参数、左侧栏「压缩分档」面板 `sidebar.panellist` + `main`、把档位同步进预设隔离域的 `compaction-basic` 引擎）；十一个智能体工具（`compression_tiers` / `compression_context` / `compression_compact` / `github_push` / `memory_write` / `memory_search` / `memory_reconcile` / `memory_dream` / `web_test` / `app_test` / `computer_use`）；全局与已注册工作区 `AGENTS.md` 的读取与原子写入（工作区那份只拥有开头一个受管块）；六套托管组件（GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP）与共用的下载根目录迁移；`gh` 设备码登录与网络体检；`github_push` 发布流程与按会话绑定的在线仓库胶囊；面板七个分页（档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份），以及会话级的回收站入口（会话「…」菜单一行 / 侧栏页脚入口 / 两个 `shell.overlay` 浮层）；输入框上方的上下文试管与运行期皮肤；本机用量热力图；本地模型下载（FLUX.2 [klein] 4B 蒸馏 4 步）；项目记忆；Web 测试与 Windows 电脑控制及两者共用的租约 / 急停 / 审计；本机备份；会话回收站（两段式删除、会话级入口与 `src/session-purge.js`），以及把会话导出成 chat.deepseek.com 导出格式 v3 的可导入包（`src/export.js`）。
+- 负责：本插件的五档上下文压缩（档位参数、左侧栏「压缩分档」面板 `sidebar.panellist` + `main`、把档位同步进预设隔离域的 `compaction-basic` 引擎）；十二个智能体工具（`compression_tiers` / `compression_context` / `compression_compact` / `github_push` / `memory_write` / `memory_search` / `memory_reconcile` / `memory_dream` / `web_test` / `app_test` / `computer_use` / `media`）；全局与已注册工作区 `AGENTS.md` 的读取与原子写入（工作区那份只拥有开头一个受管块）；六套托管组件（GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP）与共用的下载根目录迁移；`gh` 设备码登录与网络体检；`github_push` 发布流程与按会话绑定的在线仓库胶囊；面板七个分页（档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份），以及会话级的回收站入口（会话「…」菜单一行 / 侧栏页脚入口 / 两个 `shell.overlay` 浮层）；输入框上方的上下文试管与运行期皮肤；本机用量热力图；本地模型下载（FLUX.2 [klein] 4B 蒸馏 4 步）；项目记忆；Web 测试与 Windows 电脑控制及两者共用的租约 / 急停 / 审计；`media` 媒体工具（视频 / 在线 / GIF / 字幕 / 音频）；本机备份；会话回收站（两段式删除、会话级入口与 `src/session-purge.js`），以及把会话导出成 chat.deepseek.com 导出格式 v3 的可导入包（`src/export.js`）。
 - 不负责：`dsh-compaction-basic` 的压缩算法、会话历史内容（只有「回收站」按用户点击删整条会话，不读不改不摘要）、摘要模型选择、官方 `/compact`；不解析或改写规则内容（只当文本原样保存）；不实现 PR / 检查 / 评审 / 工作树面板本身（官方 `dsh-experimental-forge-bundle` 负责），只保证它找得到已登录的 `gh`；不实现 macOS / Linux 桌面控制、虚拟机、远程桌面隔离、OCR / 视觉定位；不接管用户自己的浏览器 profile（Web 测试只用一次性临时 profile）；不提供改写全局或工作区规则的智能体工具（高优先级契约只能由人在面板保存）；不维护 `homerdsh-workbench` 的其它子系统；不提供跨项目共享记忆、向量库托管或摘要归并。
 - 不得加回（历史删除项）：仓库列表面板（1.5.0 删）、像素伙伴与左段（2.5.0 删）、地平线 canvas 渲染器（2.4.6 删）、输入卡光学层与外观/动效档位（2.8.2 删）、`dual-mascot-rig.js` / `horizon-glow.js` 两个 vendor 文件。理由与逐版本经过见 [docs/HISTORY.md](docs/HISTORY.md)，本文件不再复述。
 
@@ -80,6 +80,7 @@
 26. 电脑控制只在 Windows 可用：worker 是独立 `powershell.exe -STA`、JSON 行协议；`DenyPid` 必须是本进程 pid，DSH 自己的窗口拒绝操作；元素 id 只对最近 snapshot 有效，名称 / 类型 / 中心漂移超 35% 报 stale；**鼠标优先（3.10.0）**：元素点击先移动真实光标到元素中心再点击，输入先点进输入框（`replace` 用 Ctrl+A）再 `SendInput`，UIA 模式只在元素没有可点击点 / 屏外 / 不可用或窗口拒绝前台输入时兜底；每个 mutating 动作先 `control.assert('desktop', sessionId)`。`SENSITIVE_APP_PATTERN` 经 `-DenyApps` 由 `Test-DeniedTarget` 在每次解析目标时执行，密码管理器与 Windows 凭据 / UAC / 锁定屏 / 安全中心**没有放行开关**，密码字段不取值；DSH 自己的窗口除 `DenyPid` 外还要按 `-DenyExe process.execPath` 拒绝（插件可能跑在 utility process，pid 对不上 Electron 主进程）。截图默认 `PrintWindow`，黑帧改 `CopyFromScreen`，仍空必须 `ok: false`；快照跳过屏外 / 零矩形节点，`Rect.Empty` 先判无框；worker 崩溃或超时必须 kill 并重建。
 27. 人类接管：`control` 只允许一个租约；**人工停止只来自热键与面板**（写 stop 文件、清租约、停 hotkey、停光晕、杀 worker / 关浏览器；停后工具必须返回 `stopped` 且不得重试），**agent 自己的 `computer_use stop` 只是释放 + 拆除（3.11.0）**：不写人工停止、不清已经生效的人工停止，返回 `released: true`，所以人不需要再点一次「恢复」；**桌面任务结束必须自己调 `stop`，不得把接管挂到租约到期**，而且最后一次 mutating 动作后 `IDLE_RELEASE_MS`（120 秒）没有新动作时也会自动释放租约并拆掉 worker / 热键 / 光晕（同样是 release，不是人工停止），不留屏幕光晕；**接管只有一个入口（3.11.0）**：面板电脑页只显示状态、错误文本、停止键 / 租约设置与最近操作，**没有停止 / 恢复 / 释放 / 重新检测按钮**，停止靠热键、恢复与释放靠右下浮层；`resume` 只能由人从浮层 POST，agent 无 resume 动作；`release` 只让出租约、不记为人工停止（浮层上只在有租约时可用，停止后只给「恢复」）；审计每个动作一行、最多 500 条；浮层按钮走 `actionButton()`，三个动作都要有说明语义的 `title`。默认停止热键是 **Ctrl+Shift+E**（3.7.1 起，旧配置里的 `Esc` 读时迁移）。热键与光晕是**两个独立于 UIA worker 的进程**：热键先 `RegisterHotKey`，组合键被占用时退 `WH_KEYBOARD_LL` 低级键盘钩子，`status` 回报 `register` / `hook` / 错误；桌面租约期间 `windows-overlay.ps1` 在**整个虚拟屏幕**上画一圈 topmost 透明渐变光晕并标注「按 <热键> 中止」（鼠标穿透、不抢焦点、不进 Alt+Tab），它靠 stop 文件、心跳 `computer/takeover.json` 的租约到期与父进程 pid 自行关闭，不得留下孤儿窗口。`control.status()` 必须消费热键写的 stop 文件；页面内 `.ct-control-edge` 只给 `web_test` 租约，或宿主根本画不出原生光晕（`supported` 为假 / `overlay.error` 非空）时兜底——**不得按 `overlay.running` 判断**，否则 helper 启动期间会闪一圈只框住 DSH 窗口的旧边缘。
 28. 会话回收站只有人能删会话（会话「…」菜单 + 侧栏页脚入口 + 两个浮层，不在面板分页里），**不注册智能体工具**：路由 `/compression-tiers/api/session-purge`（GET `list`；POST `plan` / `move` / `restore` / `empty`），会话 id 匹配 `SESSION_ID_PATTERN`；`survey` 拿不到会话根返回 404 并拒绝，不猜路径；带 `callerSessionId` 且目标集合含它一律拒绝。`move` 只 rename 进回收站，真删只在下次启动的 `purgePending()` 或回收站浮层手动清空；活会话先 `workspace/session-stop` → `store.get(id).detach()` → `api-session/removed`，冷会话补发同一通知；删工作区名单（真删补 `unarchiveSession` / `unpinSession`）、投影缓存、会话目录与 spill，**不删**附件字节与搜索索引；子会话默认连带可取消勾选，可见 fork 永不连带；孤儿单独列出；`restore` 只 rename 回 + 重新挂回 + `api-session/added`，并提示重启 DSH。**宿主服务一律用 `ctx.get()` 读**（未注入的服务在 Cordis 里会抛错，3.3.1 的回收站页就是这样挂的）。
+29. 媒体只有 `media` 一个工具：ffmpeg 复用托管，在线视频走 `src/ytdlp.js`，语音只读官方 `speechToText`；不带 cookies、不绕过登录 / 付费 / DRM，缓存固定于 DSH home 下。见 [第 29 条全文](docs/CONSTRAINTS.md#第-29-条)。
 
 ## 验证入口
 
@@ -96,6 +97,7 @@
 | 组件 / 下载根 / 安装替换 | `test/components.test.js`、`test/component-rows.test.js`、`test/tools-path.test.js`、`test/swap.test.js`、`test/ffmpeg.test.js`、`test/gh.test.js`、`test/models.test.js` |
 | 发布流程 / 会话仓库 | `test/publish.test.js`、`test/push-flow.test.js`、`test/gh.test.js` |
 | 控制面（租约 / Web / 桌面） | `test/control.test.js`、`test/web-test.test.js`、`test/computer.test.js` |
+| 媒体 | `test/media.test.js`、`test/ytdlp.test.js`、`test/wiring.test.js` |
 | 应用内渲染自检（`app_test`） | `test/app-test.test.js`、`test/client.test.js`、`test/wiring.test.js` |
 | 备份 / 可导入包导出 | `test/backup.test.js`、`test/export.test.js`、`test/store.test.js` |
 | 会话回收站 | `test/session-purge.test.js`、`test/client.test.js` |
@@ -108,17 +110,17 @@
 
 ## 指令文件预算与门禁
 
-- **硬预算**：本文件 ≤ **32,768 字节**、≤ **400 行**。32,768 是 OpenAI Codex 的 `project_doc_max_bytes` 默认值，也是 DSH 每条指令链 65,536 字节预算在两条链同时满载时的安全上限；超限即 CI 失败，不接受「先合后拆」。DSH 自己的截断是**按字节砍尾部**且只留开头，所以越靠后的内容越先消失——重要规则只能写在前半部分。
-- **拆什么**：本文件只放全局性、战略性内容——范围、每个唯一来源的一句话、每条约束的必须 / 禁止、验证入口、分页指针。实现细节、逐条理由与例外、逐版本历史、逐条用例断言一律进 `/docs` 分页（[分页索引](#分页索引)）。
+- **硬预算**：本文件 ≤ **32,768 字节**、≤ **400 行**。32,768 是 Codex 的默认上限，也是 DSH 两条指令链同时满载时的安全线；超限即 CI 失败。DSH 自己的截断是**按字节砍尾部**且只留开头，所以越靠后的内容越先消失——重要规则只能写在前半部分。
+- **拆什么**：本文件只放全局性、战略性内容：范围、唯一来源、约束、验证入口与分页指针。实现细节、逐条理由与例外、逐版本历史、逐条用例断言一律进 `/docs` 分页（[分页索引](#分页索引)）。
 - **门禁检查项**（`npm test` 与 CI 都跑）：字节预算与行数；目录与 `##` 标题一一对应且锚点可解析；全文相对链接与锚点可解析（含 `/docs` 分页之间的交叉链接）；四个分页指针必须存在（`docs/FACTS.md` / `docs/CONSTRAINTS.md` / `docs/VERIFY.md` / `docs/INDEX.md`）；根目录不得出现第二份同类契约副本。
 - **实现与维护**：规则在 `scripts/instructions.mjs`，CLI 是 `scripts/check-instructions.mjs`，`test/instructions.test.js` 在 `npm test` 里跑同一份规则，CI 的 secret scan 之前再跑一次 CLI。改门禁必须同时改这三处与 CI，并补 `test/instructions.test.js` 的用例。
 - 新增 / 修改分页时：登记到 [docs/INDEX.md](docs/INDEX.md)，在 [分页索引](#分页索引) 挂锚点，然后跑一次 `npm run check:instructions`。
 
 ## 分页索引
 
-- [docs/FACTS.md](docs/FACTS.md)：事实来源全文（唯一来源、阈值公式、皮肤、记忆、许可、控制、备份、Web / 桌面、回收站）。
-- [docs/CONSTRAINTS.md](docs/CONSTRAINTS.md)：工程约束第 1–28 条全文（每条的完整表述、边界与例外）。
+- [docs/FACTS.md](docs/FACTS.md)：事实来源全文（唯一来源、阈值公式、皮肤、记忆、许可、控制、备份、Web / 桌面、媒体、回收站）。
+- [docs/CONSTRAINTS.md](docs/CONSTRAINTS.md)：工程约束第 1–29 条全文（每条的完整表述、边界与例外）。
 - [docs/VERIFY.md](docs/VERIFY.md)：验证要求全文（逐条断言点、临时目录约束、live 用例口径）。
-- [docs/INDEX.md](docs/INDEX.md)：仓库文档索引（README、UI、WEB-COMPUTER、BACKUP、SESSION-PURGE、HISTORY、截图、locale、test）。
+- [docs/INDEX.md](docs/INDEX.md)：仓库文档索引（README、UI、WEB-COMPUTER、MEDIA、BACKUP、SESSION-PURGE、HISTORY、截图、locale、test）。
 - [docs/CHANGELOG.md](docs/CHANGELOG.md)：逐版本变更记录与本文件不再保留的版本历史。
 - [docs/HISTORY.md](docs/HISTORY.md)：1.0 – 2.10.1 的逐条变更归档。

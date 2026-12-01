@@ -12,10 +12,10 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.13.4-0f172a?style=flat-square" alt="Version 3.13.4" />
+  <img src="https://img.shields.io/badge/Version-3.14.0-0f172a?style=flat-square" alt="Version 3.14.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-507%20passing-16a34a?style=flat-square" alt="507 tests passing" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -56,7 +56,7 @@
   - [空白会话的用量看板](#空白会话的用量看板)
   - [官方模型菜单里的推理滑块](#官方模型菜单里的推理滑块)
   - [Web 测试与电脑控制](#web-测试与电脑控制)
-  - [十一个智能体工具](#十一个智能体工具)
+  - [十二个智能体工具](#十二个智能体工具)
 - [五档参数](#五档参数)
 - [组件管理](#组件管理)
 - [技术细节](#技术细节)
@@ -80,6 +80,7 @@
 - **底光是一条不动的渐变**：2.4.6 起对话区底部只有一条 `linear-gradient`（accent 16% → 冰蓝 9% @26% → 透明 @54%），2.5.0 起底座上那截由同一层的 `::before` 伪元素按实测高度补上，接缝不再有台阶；没有 canvas、没有帧、没有动画。2.4.0–2.4.5 那套 canvas 地平线渲染器已删除。
 - **规则只有一份**：全局规则写 `<DSH home>/AGENTS.md`，工作区规则写各工作区根目录的 `AGENTS.md`（插件只占其中开头一个受管块，文件其余部分是工作区自己的）；插件不复制、不缓存，智能体没有改写它们的工具，只能由人在面板里保存。
 - **六套组件一个根目录**：GitHub CLI、git、ffmpeg / ffprobe、Python 都能检测系统 PATH 副本或下载托管版，断点续传、自检后原子替换、失败回滚；ComfyUI 与官方 ComfyUI MCP 是两棵源码树（GitHub 仓库归档，不做 PATH 检测），同样下载、自检、原子替换；整个根目录可在面板里迁移。
+- **视频、在线视频、GIF、字幕和音频一个工具**：`media` 先探测、再按需取帧——单帧、任意时间段 + 可调帧率、均匀取 N 帧或场景切换都能选，帧以图片附件回到对话并带精确时间戳；B站 / YouTube / 直链走托管的 yt-dlp（断点续传、SHA-256、自检），字幕优先于语音，音频转写复用官方 SenseVoice 本地服务。**不带 cookies、不碰 DRM / 登录墙**，缓存放在 DSH home 下、只由显式动作清理。
 - **快照放在 DSH 外面**：工作区注册表、会话日志与投影缓存是 DSH 唯一的副本，插件把它们复制成带 `manifest.json` 的本机快照（默认在 `Documents` 下、绝不放进 `.dsh`），按份数轮转，不上传、不调模型；恢复时关掉 DSH 把快照复制回去即可。
 - **发布只有一个入口**：`github_push` 依次做网络体检 → 密钥扫描 → 60 秒超时推送 → 失败分类；输入框上方的「仓库」胶囊决定当前会话推到哪里，胶囊在空会话里也在。
 - **轻、守规矩**：面板只用官方主题 token、不引入 Host 的 Client 包；托管副本只插本进程 PATH，不写系统环境变量；移植的那份 UMD 模块走同源脚本路由，按需加载。
@@ -160,6 +161,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.14.0**：新增 `media` 智能体工具——本地 / 在线视频、GIF、字幕与音频。视频识别按帧进行：单帧、任意时间段 + 可调帧率、均匀取 N 帧、场景切换四种方式；帧以图片附件回到对话并带精确时间戳。在线源走钉住的托管 yt-dlp（B站 / YouTube / 直链，后台下载、断点续传），字幕先于语音，音频转写复用官方 SenseVoice 本地服务。不带 cookies、不碰 DRM / 登录墙，缓存只写 DSH home 下、由显式 `cleanup` 清理。测试 481 → 507。
 - **3.13.4**：字号收成一套五档刻度（`--ct-fs-xs` 11 / `sm` 12 / `md` 13 / `lg` 15 / `xl` 26，全是两位数 px），61 条 `font-size` 全部走 token；10px→11、14px→13、18px→15、hero 的 `clamp()`→26。测试用静态扫描把这条规则钉死，多一个字面量或流体值即失败。测试仍 481。
 - **3.13.3**：「放入回收站」改叫「删除会话」（确认按钮「确认删除」），删除入口与侧栏「回收站」用危险色：新增 `ct-btn--danger`，只改文字颜色、不动尺寸，`:disabled` 照旧压过它。测试仍 481。
 - **3.13.2**：修「回收站页面被热力图压住」——空白会话的用量卡片是 body 上的固定浮层（`z-index: 20`），而回收站面板挂在宿主 `shell.overlay`（叠加根更低）。现在插件浮层打开时 `<body>` 带 `data-ct-modal='on'`，用量卡片 `visibility: hidden` 让位，按钮与文字都不再被遮。测试 480 → 481（`test/` 口径；旧口径 486 → 487）；`npm test` 收窄为 `node --test "test/*.test.js"`，不再连 `temp/` 的遗留脚本一起跑。
@@ -374,7 +376,21 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 - **限制**：只做 Windows 桌面；不做 macOS / Linux、虚拟机 / 远程桌面隔离、OCR 或视觉定位；iframe 切换、文件上传下载尚未实现，HTML5 原生拖放可能需要页面自身配合；密码管理器等受保护应用没有「仍然允许」开关。详见 [docs/WEB-COMPUTER.md](docs/WEB-COMPUTER.md)。
 - **验证状态**：`npm test` 覆盖租约、Web 纯函数与按会话分页、电脑控制格式化与黑帧判定；本机已实测 headless 的遮挡拒绝与 `force` 复核、`select_option` / `hover` / `scroll` / `drag` / 前进后退 / 双会话分页、导航后旧 ref 失效、截图不移动光标，以及 UIA 的窗口列表进程名、受保护应用拒绝、快照与 `PrintWindow` 截图。**面板与浮层尚未在装好的 DSH 窗口里复验，视觉按「渲染未验证」记录。**
 
-### 十一个智能体工具
+### 视频、音频与字幕（media）
+
+3.14.0 新增 `media`：把视频变成模型真正能读的两样东西——**带时间戳的文字**与**按需截取的画面**。它不把整段视频塞进上下文，而是先用 ffprobe 探测、需要时下载，再让智能体挑时间点取帧；同一段视频第二次提问直接读缓存。
+
+- **三种取帧方式**：`at` 给一个或多个精确时间（单帧就是只给一个）；`start` / `end` + `fps` 覆盖任意时间段并调帧率（0.1–10）；`count` 均匀取 N 帧；另外可用 `scene` 阈值自动找镜头切换，找不到切点时回退均匀取帧并在结果里写明。单次默认 24 帧、最多 48 帧，宽度默认 1280，避免视觉 token 爆炸。
+- **帧回到对话**：每帧是一张图片附件，文字清单按 `[HH:MM:SS.mmm] 路径` 列出同样的顺序；模型看到的是图片，智能体引用的是时间戳。
+- **在线视频**：B站、YouTube 与直链走 yt-dlp（托管副本钉 `2026.11.23`，SHA-256 校验、`--version` 自检、原子替换；PATH 上的副本也可用）。`download` 在后台传输，`status` 看进度；默认最高 720p、30 分钟、2 GB，直播流拒绝。没有 yt-dlp 但 URL 本身是直链媒体时，ffmpeg 直接抓流。
+- **字幕优先**：`subtitles` 的 `list` / `fetch` / `extract` / `read` 覆盖在线字幕、内嵌字幕与本地 `.srt` / `.vtt` / `.ass`；`fetch` 只下字幕不下视频。只有在没有字幕或字幕不可信时才 `transcribe`。
+- **音频与转写**：`audio` 只抽 16 kHz 单声道音频；`transcribe` 分块调用 DSH 官方 `voice-input` bundle 的本地 SenseVoice，写成 `.txt` / `.srt` / `.json`。单次默认 10 分钟（最多 60），provider 只返回整段文本，所以 SRT 时间轴是块级的（coarse），结果里会明确写出来。
+- **边界**：只接受 http(s) 与本地路径；拒绝 `file:` / `data:` / `ftp:`、带凭据的 URL、localhost 与私有网段；**不读浏览器 cookies、不绕过登录 / 付费 / DRM**。B站 1080p 与会员内容、YouTube 的可达性受平台与网络限制，失败会带原因。缓存位于 `<DSH home>/compression-tiers/media/`，`cleanup` 只清缓存、不删原文件。
+- **安装**：ffmpeg 用「模型和组件」页装；yt-dlp 用 `media action=install target=yt-dlp`；语音识别需在插件设置里启用官方 voice-input bundle（首次约 239 MB）。`media status` 会逐项说明缺什么。
+
+完整参数、缓存布局、故障排查与验证口径见 [docs/MEDIA.md](docs/MEDIA.md)。
+
+### 十二个智能体工具
 
 | 工具 | 作用 |
 | :--- | :--- |
@@ -389,6 +405,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 | `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 命中测试后点击、悬停、拖拽 / 填表、选下拉 / 滚动、前进后退刷新 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标，按会话分页 |
 | `app_test` | 应用内渲染自检：在 DSH 页面里驱动本插件自己的面板（open / snapshot / read / styles / click / fill / wait / align / console），`align` 比较元素盒模型并报出偏差，不移动鼠标、不碰宿主其它 UI |
 | `computer_use` | Windows UIA 电脑控制：列窗口（带进程名）/ snapshot / 按元素点击、悬停、拖拽、赋值、按键 / 滚动 / 窗口最小化、最大化、还原、关闭 / 截图 / 等待；受保护应用直接拒绝，停止键随时中断 |
+| `media` | 视频 / 在线视频（B站、YouTube、直链）/ GIF / 字幕 / 音频：探测、后台下载、单帧或任意时间段 + 可调帧率取帧、场景切换、字幕列出 / 抓取 / 提取 / 读取、音频抽取与本地 SenseVoice 转写；帧以图片附件返回，缓存可清理 |
 
 主动压缩永远让位于真人输入：你开口，排队就作废；正在跑的压缩不中断，但结束后不再注入续跑消息。多仓库场景由智能体在各自会话里调用 `github_push`——插件没有仓库列表，也没有推送按钮。记忆工具只写当前会话工作目录下 `<cwd>/memory/`，没有工作目录时直接拒绝。
 
@@ -435,9 +452,9 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.13.4`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.14.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
-- **Host / Client 两个半区**：`index.js` 注册十一个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
+- **Host / Client 两个半区**：`index.js` 注册十二个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
 - **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.11.6` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
@@ -461,7 +478,8 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 
 - **窗口大小**：五档按 ≥ 256k tokens 的窗口设计；128k 窗口下各档只剩「保留量」不同，≤ 64k 的窗口会被官方 65,536 的输出余量卡住——用 `compression_tiers` 的 `routeLines` 给该路由写更小的 `headroomTokens`。
 - **宿主平面**：只更新预设隔离域里的引擎；如果别的插件也管同一批引擎，两边会互相覆盖，只留一个。
-- **网络**：GitHub 与 npm 相关操作要能访问 `github.com`；代理死掉或 DNS 被污染时用「网络体检」定位。ffmpeg 需要能访问 `www.gyan.dev`，git / Python / ComfyUI / ComfyUI MCP 需要能访问 `github.com`，本地模型先试 `modelscope.cn`、再试 `hf-mirror.com`、最后 `huggingface.co`。
+- **网络**：GitHub 与 npm 相关操作要能访问 `github.com`；代理死掉或 DNS 被污染时用「网络体检」定位。ffmpeg 需要能访问 `www.gyan.dev`，git / Python / ComfyUI / ComfyUI MCP 需要能访问 `github.com`，本地模型先试 `modelscope.cn`、再试 `hf-mirror.com`、最后 `huggingface.co`。`media` 的在线视频还需要 `bilibili.com` / `youtube.com` 等站点可达；B站高清、YouTube 与 speech 模型下载受平台与网络限制，失败会带原因。
+- **媒体工具不碰账号**：`media` 不带 cookies、不读浏览器 profile、不绕过登录 / 付费 / DRM；只处理公开可访问或用户本地提供的媒体，拒绝 localhost 与私有网段。缓存只写 `<DSH home>/compression-tiers/media/`，`cleanup` 不删原文件。
 - **托管副本会盖过系统版本**：装了托管 git / Python 后，本进程内的 `git` / `python` 优先用托管副本；删掉 `<root>/git`、`<root>/python` 并重启即回退。
 - **ComfyUI / MCP 只装代码**：两行下载的是仓库归档，装完是两棵源码树，插件不建 venv、不装依赖（torch 等要自己装）、也不启动服务；「已安装」只代表归档解开且标记文件在，删掉目录即清掉。
 - **推理滑块不是每条会话都有**：它只在当前模型真的暴露 `reasoning.efforts`（≥2 档）时出现；子智能体会话、没有 `modelDirectories` 服务的宿主、或模型没有推理档位时不渲染任何东西。
@@ -523,7 +541,7 @@ dsh-harness-toolbox/
 ├── LICENSE / NOTICE              # GPL-3.0 全文 + 衍生作品署名与修改说明
 ├── THIRD_PARTY_NOTICES.md        # 上游及其吸收的 MIT 项目的完整声明
 ├── icon.svg                      # 面板图标
-├── index.js                      # Host 入口：十一个工具、系统提示、面板路由、备份调度、reconciler、vendor 路由
+├── index.js                      # Host 入口：十二个工具、系统提示、面板路由、备份调度、reconciler、vendor 路由
 ├── client.js                     # 客户端：侧栏面板（七个分页）、输入框 dock、试管、用量热力图、接管浮层、自绘弹层
 ├── vendor/obsidian-prism/        # 移植的 UMD 模块（vial-core.js）
 ├── src/

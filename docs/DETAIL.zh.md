@@ -1,6 +1,6 @@
 # 压缩分档与综合工作台
 
-> DSH 插件 `dsh-harness-toolbox` · 版本 **3.13.4** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH 插件 `dsh-harness-toolbox` · 版本 **3.14.0** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 五档上下文压缩，加上一整套围着它的工作台：输入框上方的上下文试管、空白会话的本机用量看板、六套托管组件与一个本地模型、一套跟着 DSH 深浅自动切换的配色、全局与工作区规则、项目记忆、按会话绑定的仓库发布，以及一份放在 DSH 之外的本机会话快照。
 
@@ -9,7 +9,7 @@
 - [它是什么](#它是什么)
 - [三个界面](#三个界面)
 - [七个分页](#七个分页)
-- [十个工具](#十个工具)
+- [十二个工具](#十二个工具)
 - [本机备份](#本机备份)
 - [会话回收站](#会话回收站)
 - [安装](#安装)
@@ -67,7 +67,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 | 积极 `aggressive` | 50% | 10% |
 | 最大 `max` | 40% | 6% |
 
-## 十个工具
+## 十二个工具
 
 | 工具 | 作用 |
 | :--- | :--- |
@@ -82,8 +82,11 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 | `web_test` | 无头 CDP Web 测试：打开 / snapshot 取 ref / 命中测试后点击、悬停、拖拽 / 填表、选下拉 / 滚动、前进后退刷新 / 读取 / 截图 / 等待 / eval / console / network；默认不移动真实鼠标，按会话分页 |
 | `app_test` | 应用内渲染自检：在 DSH 页面里驱动本插件自己的面板（open / snapshot / read / styles / click / fill / wait / align / console），`align` 报出元素对齐偏差；不移动鼠标、不碰宿主其它 UI |
 | `computer_use` | Windows UIA 电脑控制：列窗口（带进程名）/ snapshot / 按元素点击、悬停、拖拽、赋值、按键 / 滚动 / 窗口最小化、最大化、还原、关闭 / 截图 / 等待；受保护应用直接拒绝，停止键随时中断 |
+| `media` | 视频 / 在线视频（B站、YouTube、直链）/ GIF / 字幕 / 音频：探测、后台下载、单帧或任意时间段 + 可调帧率取帧、场景切换、字幕列出 / 抓取 / 提取 / 读取、音频抽取与本地 SenseVoice 转写；帧以图片附件返回，缓存可清理 |
 
 两条实时操作面共用一个控制租约：面板「电脑」页或右下角浮层可以停止，停止键默认 **`Ctrl+Shift+E`**（热键被占用时自动改用低级键盘钩子），停止后本轮不得重试，恢复只允许在面板点「恢复」；每个动作写审计。桌面接管时整个屏幕四周亮起**原生渐变光晕**并标注中止热键（切到别的软件也看得见），`web_test` 租约仍用页面内那圈边缘。详见 [WEB-COMPUTER.md](WEB-COMPUTER.md)。
+
+`media` 把视频变成模型能读的两样东西：带时间戳的文字与按需截取的画面。抽帧支持单帧、任意时间段 + 可调帧率、均匀取 N 帧与场景切换；帧作为图片附件回到对话。在线源（B站 / YouTube / 直链）走钉住的托管 yt-dlp，字幕优先于语音，音频转写复用官方本地 SenseVoice。不带 cookies、不绕过登录 / 付费 / DRM，缓存只写 DSH home 下。详见 [MEDIA.md](MEDIA.md)。
 
 ## 本机备份
 
@@ -97,7 +100,7 @@ DSH 只能归档会话、不能删除。删除是**会话级动作**：会话「
 
 ## 安装
 
-DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.13.4`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js `^24.22.3 || >=26.13.1`、DSH 运行时 `0.2.2-rc.3`（含）到 `0.3.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
+DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.14.0`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js `^24.22.3 || >=26.13.1`、DSH 运行时 `0.2.2-rc.3`（含）到 `0.3.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
 
 ## 边界与许可
 
