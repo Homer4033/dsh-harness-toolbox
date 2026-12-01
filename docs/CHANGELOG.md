@@ -8,8 +8,9 @@
   - `extractAudio()` 对 wav 追加 `-fflags +bitexact -flags:a +bitexact -map_metadata -1`，让 ffmpeg 的 wav muxer 不再写 `LIST`；mp3 / m4a 不受影响。
   - 新增 `isCanonicalWav()` / `canonicalWav()`：`transcribe` 在把字节交给 `service.resolve({ audio })` 之前先判一次，非规范就按 chunk 重排成规范头（只留 `fmt ` + `data`，奇数尾字节按 RIFF 对齐截掉），这样别的 muxer 或旧缓存也不会再撞这条限制；`fmt ` 不是 PCM16 / 16 kHz / 单声道时报明确错误而不是让服务端拒收。
   - 用 DSH 自带的那份 `validateWave()` 实测：ffmpeg 默认输出被拒（"Audio must be a canonical 16 kHz mono PCM16 WAV recording"），`+bitexact` 输出与 `canonicalWav()` 重写后的输出都被接受（8.287 s）。
-- **测试 507 → 510**：`test/media.test.js` 新增 3 条——规范缓冲原样返回、带 `LIST` chunk 的缓冲被重写成规范头且payload 不变、非 RIFF / 立体声直接报错；转写路径喂进去的是带 `LIST` 的 wav，断言到达服务端时已经规范；`audio` 的 ffmpeg 参数断言包含三面 bitexact 与 `-ar 16000` / `-ac 1`。
+- **测试 507 → 510**：`test/media.test.js` 新增 3 条——规范缓冲原样返回、带 `LIST` chunk 的缓冲被重写成规范头且 payload 不变、非 RIFF / 立体声直接报错；转写路径喂进去的是带 `LIST` 的 wav，断言到达服务端时已经规范；`audio` 的 ffmpeg 参数断言包含三面 bitexact 与 `-ar 16000` / `-ac 1`。
 - **语音链路的两个前置条件（本机实测记录）**：① profile 里那份 voice-input 必须与 DSH 版本对齐，0.1.7-alpha.1 的 peer 要 `^0.1.7` 的核心包，在 0.2.2-rc.5 上四行 speech 插件会被启动时拒载；② SenseVoice 的模型资产按 `runtime/assets.json` 钉住字节数与 SHA-256，本机 `huggingface.co` 直连被阻断（HTTP 000）而 `hf-mirror.com` 可用，按同一路径取回三个文件、逐个核对 SHA-256 后放进 `<DSH home>/speech-to-text/sensevoice/models/`，provider 自检后即为 `ready`。
+- **端到端实测（装好 3.14.1 之后）**：`media status` 报 `sensevoice-local (ready)`，`media action=transcribe` 对 8.287 秒中文合成语音输出「大家好，这是语音识别测试。 今天天气很好，我们一起去公园散步。」，与朗读稿逐字一致；`.txt`（92 B）/ `.srt`（124 B）/ `.json`（313 B）三份产物落盘，SRT 时间戳是 chunk 级并带 `coarse` 说明。
 
 ## 3.14.0 — 2026-12-01
 

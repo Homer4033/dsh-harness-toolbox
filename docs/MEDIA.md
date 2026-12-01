@@ -181,4 +181,5 @@ media action=cleanup all=true
 
 - `test/media.test.js`：时间码 / 抽帧计划 / ffprobe 摘要 / yt-dlp 元数据 / SRT-VTT-ASS 解析 / 缓存统计与清理 / 探测 / 抽帧 / 字幕 / 音频 / 语音 provider 注入 / 下载参数 / 工具接线。
 - `test/ytdlp.test.js`：钉住的 URL 与哈希、版本解析、PATH 与托管优先级、四种状态、`.part`、无托管构建。
-- 实机：用 ffmpeg 生成的 12 秒测试视频验证了单帧、`range + fps`、`count`、场景回退、内嵌字幕提取与 16 kHz 音频抽取；用 B站公开视频验证了 yt-dlp 探测、720p/360p 下载、下载中 `downloading` 状态与下载后的抽帧。**YouTube 在本机网络下被阻断，未做端到端验证**；**语音 provider 的实机转写尚未完成**：本机 profile 里的 voice-input 是 0.1.7-alpha.1，与 DSH 0.2.2-rc.5 的 peer 要求不符，四行 speech 插件在启动时被拒、`speechToText` 不注册，需按上一节的步骤换成匹配版本后再验。
+- 实机：用 ffmpeg 生成的 12 秒测试视频验证了单帧、`range + fps`、`count`、场景回退、内嵌字幕提取与 16 kHz 音频抽取；用 B站公开视频验证了 yt-dlp 探测、720p/360p 下载、下载中 `downloading` 状态与下载后的抽帧。**YouTube 在本机网络下被阻断，未做端到端验证**。
+- 语音端到端（3.14.1）：把 profile 里的旧 voice-input 换成与 DSH 同版本的那份后，四行 speech 插件 `enabled:true` / `fiberPhase:active`，`media status` 报 `sensevoice-local (ready)`；SenseVoice 的三个模型资产在 `huggingface.co` 直连被阻断时改由 `hf-mirror.com` 取回，逐个核对 `runtime/assets.json` 钉住的字节数与 SHA-256 后放进 `<DSH home>/speech-to-text/sensevoice/models/`，provider 自检即 `ready`（无需再下载）。`media action=transcribe` 对 8.287 秒中文合成语音返回「大家好，这是语音识别测试。 今天天气很好，我们一起去公园散步。」，与朗读文本逐字一致，`.txt` / `.srt` / `.json` 三份产物都落盘（SRT 为 chunk 级时间戳，符合 `coarse` 说明）。
