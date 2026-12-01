@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.13.3 — 2026-12-01
+
+- **「放入回收站」改叫「删除会话」，删除入口用危险色**（用户：「『放入回收站』改为『删除会话』，字体改红色，『回收站』字体改红色」）：
+  - 文案：`trashMove` 与确认框标题 `trashDialogTitle` 都改成「删除会话」（en `Delete session`），确认按钮 `trashConfirmMove` 由「确认放入」改成「确认删除」（en `Delete`）。会话菜单一行、可删除会话列表、孤儿列表、确认浮层的标题与确认按钮同时生效；行为不变（仍是两段式：移入回收站，真删在下次启动或「清空回收站」）。
+  - 颜色：新增 `ct-btn--danger`——**只**用 `--dsw-alias-state-error-primary` 改文字颜色，尺寸 / 边框 / 内边距不动，`:disabled` 照旧压过它；`actionButton()` 多了 `danger: true`。会话行、孤儿行与确认浮层的删除按钮都带上它，菜单行加 `.ct-trash-menu-item--danger`（悬停底色 `--dsw-alias-state-error-secondary`），侧栏页脚的「回收站」入口改成图标与文字都是危险色。确认浮层标题加 `.ct-trash-title-danger`。
+- 测试 481 → **481**（新增断言、不新增用例）：`test/client.test.js` 断言中英字典的三个新文案、`ct-btn--danger` 只改 `color`、菜单行与删除按钮的类名、`.ct-bin-entry` 的错误色。
+- 文档：[UI.md](UI.md)（回收站入口 / 确认浮层 / SQLite 注记的措辞）、[CONSTRAINTS.md](CONSTRAINTS.md) 第 18 条全文（危险色修饰符）、[VERIFY.md](VERIFY.md)（删除语义与危险色的断言）。**渲染未验证**：红色与文案只在单测沙箱与样式断言里验证过。
+
 ## 3.13.2 — 2026-12-01
 
 - **回收站页面被用量卡片压住**（用户：「回收站页面和热力图 UI 重叠，应该是回收站页面在上」）：空白会话的本机用量卡片是 body 上的固定浮层（`.ct-heat-layer`，`z-index: 20`），而回收站面板与移入确认挂在宿主的 `shell.overlay` 槽里，那个叠加根在 body 这一层之下——所以对话框即使有 `.ct-trash-backdrop` 也压不过它。现在 `trashPublish()` 在任一插件浮层打开时给 `<body>` 挂 `data-ct-modal='on'`、关闭时清除，样式表加一条 `body[data-ct-modal='on'] .ct-heat-layer { visibility: hidden }`：用量卡片让位（本来就是「模态遮罩该盖住的东西」），用 `visibility` 保留布局测量，不去和宿主抢 `z-index`。

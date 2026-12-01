@@ -498,8 +498,22 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
   // Empty status/note lines must collapse instead of leaving a gap in the panel.
   assert.match(styles[0].textContent, /\.ct-status:empty,\s*\.ct-note:empty \{/)
   assert.match(styles[0].textContent, /display: none;/)
+  // A destructive button only changes colour: same size, same border, and the
+  // bin entry picks the error colour through its own rule (icon inherits it).
+  const dangerCss = String(styles[0].textContent).match(/\.ct-btn--danger \{[^}]*\}/)
+  assert.ok(dangerCss, 'the danger modifier exists')
+  assert.match(dangerCss[0], /color: var\(--dsw-alias-state-error-primary\)/)
+  assert.equal(/font-size|padding|height|border/.test(dangerCss[0]), false, 'it changes the colour only')
   assert.equal(dictionaries.namespace, 'compressionTiers')
   assert.deepEqual(Object.keys(dictionaries.dicts).sort(), ['en', 'zh'])
+  // The delete action is named after what it does, in both languages, and the
+  // old filing label is gone from the dictionaries.
+  assert.equal(dictionaries.dicts.zh.trashMove, '删除会话')
+  assert.equal(dictionaries.dicts.zh.trashDialogTitle, '删除会话')
+  assert.equal(dictionaries.dicts.zh.trashConfirmMove, '确认删除')
+  assert.equal(dictionaries.dicts.en.trashMove, 'Delete session')
+  assert.equal(dictionaries.dicts.en.trashDialogTitle, 'Delete session')
+  assert.equal(dictionaries.dicts.zh.trashEntry, '回收站')
   for (const locale of ['zh', 'en']) {
     const keys = Object.keys(dictionaries.dicts[locale])
     for (const key of [
@@ -1649,6 +1663,11 @@ test('the trash page lists sessions, the bin and orphans, with every action visi
   }
   assert.ok(actions.includes('trash-confirm-s1'), 'the confirmation has a confirm button')
   assert.ok(actions.includes('trash-cancel-s1'), 'the confirmation has a cancel button')
+  // The delete action reads as destructive: the danger modifier only recolours
+  // the label, the button itself keeps the shared standard.
+  for (const action of ['trash-move-s1', 'trash-orphan-o1', 'trash-confirm-s1']) {
+    assert.match(String(buttonOf(nodes, action).props.className), /(^|\s)ct-btn--danger(\s|$)/, `${action} is marked destructive`)
+  }
   assert.ok(nodes.some((node) => node.props['data-trash'] === true))
   assert.ok(nodes.find((node) => node.props['data-trash-session'] === 's1'), 'the session row renders')
   assert.ok(nodes.find((node) => node.props['data-trash-binned'] === 'b1'), 'the binned row renders')
@@ -1729,11 +1748,17 @@ test('the recycle bin is a session action, not a settings page', () => {
   const items = menu.filter((node) => node.type === 'button' && node.props.role === 'menuitem')
   assert.equal(items.length, 1, 'the session menu gets exactly one purge row')
   assert.equal(deepText(items[0]), 'trashMove')
+  // The purge row carries the danger class, so the menu paints it in the error
+  // colour while keeping the shared menu-row metrics.
+  assert.match(String(items[0].props.className), /ct-trash-menu-item--danger/)
 
   const action = collect(plugin.__test.trash.action({ t: (key) => key }))
   const entry = action.find((node) => node.type === 'button' && node.props.className === 'ct-bin-entry')
   assert.ok(entry, 'the sidebar footer gets a bin entry')
   assert.equal(entry.props['aria-label'], 'trashEntryAria')
+  // The bin label is red through the entry's own colour (icon inherits it); the
+  // class list stays exactly the standard one.
+  assert.match(source, /\.ct-bin-entry \{[^}]*color: var\(--dsw-alias-state-error-primary\)/s)
   assert.equal(plugin.__test.trash.state.open, false)
 })
 

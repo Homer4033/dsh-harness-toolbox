@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.13.2'
+    const PLUGIN_VERSION = '3.13.3'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -637,7 +637,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         navBackup: '备份',
         trashEntry: '回收站',
         trashEntryAria: '打开会话回收站',
-        trashDialogTitle: '放入回收站',
+        trashDialogTitle: '删除会话',
         trashClose: '关闭回收站',
         trashTitle: '会话回收站',
         trashSessions: '可删除的会话',
@@ -649,12 +649,12 @@ const CONTROL_API = '/compression-tiers/api/control'
         trashLive: '运行中',
         trashSubagents: '隐藏子会话',
         trashForks: '分叉会话',
-        trashMove: '放入回收站',
+        trashMove: '删除会话',
         trashRestore: '恢复',
         trashPurge: '立刻删除',
         trashEmptyAll: '清空回收站',
         trashRefresh: '刷新',
-        trashConfirmMove: '确认放入',
+        trashConfirmMove: '确认删除',
         trashCancel: '取消',
         trashIncludeSubagents: '连同隐藏子会话一起',
         trashPlanned: '将移出 ',
@@ -984,7 +984,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         navBackup: 'Backups',
         trashEntry: 'Recycle bin',
         trashEntryAria: 'Open the session recycle bin',
-        trashDialogTitle: 'Move to recycle bin',
+        trashDialogTitle: 'Delete session',
         trashClose: 'Close the recycle bin',
         trashTitle: 'Session recycle bin',
         trashSessions: 'Sessions you can delete',
@@ -996,12 +996,12 @@ const CONTROL_API = '/compression-tiers/api/control'
         trashLive: 'live',
         trashSubagents: 'hidden subagents',
         trashForks: 'forks',
-        trashMove: 'Move to bin',
+        trashMove: 'Delete session',
         trashRestore: 'Restore',
         trashPurge: 'Delete now',
         trashEmptyAll: 'Empty the bin',
         trashRefresh: 'Refresh',
-        trashConfirmMove: 'Confirm',
+        trashConfirmMove: 'Delete',
         trashCancel: 'Cancel',
         trashIncludeSubagents: 'Include the hidden subagents',
         trashPlanned: 'Move ',
@@ -1664,6 +1664,12 @@ const CONTROL_API = '/compression-tiers/api/control'
 .ct-btn--primary {
   border-color: var(--dsw-alias-border-selected);
   background: var(--dsw-alias-bg-module-platform);
+}
+/* A destructive action keeps the same size and border as every other button and
+   only takes the error colour; the primary modifier may be combined with it.
+   The :disabled rule below still wins, so an unusable action reads as unusable. */
+.ct-btn--danger {
+  color: var(--dsw-alias-state-error-primary);
 }
 @media (hover: hover) {
   .ct-btn:hover:not(:disabled) {
@@ -3125,6 +3131,15 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
 .ct-trash-menu-item:hover {
   background: var(--dsw-alias-bg-layer-2);
 }
+/* The purge row is the destructive one: same metrics as every other menu row,
+   error colour only (the icon inherits the current colour). */
+.ct-trash-menu-item--danger,
+.ct-trash-menu-item--danger:hover {
+  color: var(--dsw-alias-state-error-primary);
+}
+.ct-trash-menu-item--danger:hover {
+  background: var(--dsw-alias-state-error-secondary);
+}
 .ct-bin-entry {
   display: inline-flex;
   align-items: center;
@@ -3134,14 +3149,16 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   border: 0;
   border-radius: 8px;
   background: none;
-  color: var(--dsw-alias-label-secondary);
+  /* The bin is the destructive doorway in the rail: label and icon in the error
+     colour, still 12px like the rest of the entry. */
+  color: var(--dsw-alias-state-error-primary);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 .ct-bin-entry:hover {
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-state-error-secondary);
+  color: var(--dsw-alias-state-error-primary);
 }
 .ct-bin-icon {
   display: inline-flex;
@@ -3190,6 +3207,11 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
 .ct-trash-head h3 {
   margin: 0;
   font-size: 15px;
+}
+/* Only the delete confirmation takes the error colour; the bin panel's own
+   heading stays neutral because opening the bin is not destructive. */
+.ct-trash-title-danger {
+  color: var(--dsw-alias-state-error-primary);
 }
 .ct-trash-body {
   display: flex;
@@ -3254,7 +3276,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         // action id is already unique within a row.
         key: action,
         type: 'button',
-        className: 'ct-btn' + (config.primary ? ' ct-btn--primary' : ''),
+        className: 'ct-btn' + (config.primary ? ' ct-btn--primary' : '') + (config.danger ? ' ct-btn--danger' : ''),
         'data-action': action,
         disabled: config.disabled === true,
         title: config.title || '',
@@ -6109,6 +6131,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           actionRow([
             actionButton('trash-confirm-' + row.id, t('trashConfirmMove'), {
               primary: true,
+              danger: true,
               disabled: busy,
               onClick: function () {
                 post({ action: 'move', sessionId: row.id, includeSubagents: includeSubagents }, 'trashMoved')
@@ -6141,6 +6164,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
               actionButton('trash-move-' + row.id, t('trashMove'), {
                 disabled: busy || sqlite,
                 title: sqlite ? t('trashSqliteNote') : '',
+                danger: true,
                 onClick: function () { askPlan(row.id) },
               }),
             ]),
@@ -6179,6 +6203,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             actionRow([
               actionButton('trash-orphan-' + row.id, t('trashMove'), {
                 disabled: busy,
+                danger: true,
                 onClick: function () { askPlan(row.id) },
               }),
             ]),
@@ -6309,7 +6334,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('button', {
           type: 'button',
           role: 'menuitem',
-          className: 'ct-trash-menu-item',
+          className: 'ct-trash-menu-item ct-trash-menu-item--danger',
           onClick: function () {
             setMenuOpen(false)
             props.requestPurge(props.sessionId, typeof props.displayTitle === 'string' ? props.displayTitle : '')
@@ -6384,7 +6409,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       },
       h('div', { className: 'ct-trash-head' },
         h('div', null,
-          h('h3', null, t('trashDialogTitle')),
+          h('h3', { className: 'ct-trash-title-danger' }, t('trashDialogTitle')),
           h('p', { className: 'ct-note' }, name))),
       plan === null
         ? h('p', { className: 'ct-note' }, failure || t('loading'))
@@ -6411,6 +6436,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         }),
         actionButton('trash-dialog-move', busy ? t('trashWorking') : t('trashConfirmMove'), {
           primary: true,
+          danger: true,
           disabled: busy || plan === null,
           onClick: confirm,
         }),
