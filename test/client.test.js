@@ -504,6 +504,20 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
   assert.ok(dangerCss, 'the danger modifier exists')
   assert.match(dangerCss[0], /color: var\(--dsw-alias-state-error-primary\)/)
   assert.equal(/font-size|padding|height|border/.test(dangerCss[0]), false, 'it changes the colour only')
+  // One type scale, two-digit steps only: every font-size reads a token, so a
+  // one-off size (or a fluid clamp) can never sneak back into the sheet.
+  const fontSizes = [...String(styles[0].textContent).matchAll(/font-size:\s*([^;]+);/g)].map((match) => match[1].trim())
+  assert.ok(fontSizes.length >= 50, 'the sheet keeps its sizes, just tokenised')
+  for (const value of fontSizes) {
+    assert.match(value, /^var\(--ct-fs-(xs|sm|md|lg|xl)\)$/, `${value} must be one of the five steps`)
+  }
+  const scale = String(styles[0].textContent).match(/:root \{([^}]*--ct-fs-[^}]*)\}/)
+  assert.ok(scale, 'the scale is declared once on the root')
+  const steps = [...scale[1].matchAll(/--ct-fs-[a-z]+:\s*([^;]+);/g)].map((match) => match[1].trim())
+  assert.equal(steps.length, 5, 'five steps exactly, no sixth')
+  for (const step of steps) {
+    assert.match(step, /^\d{2}px$/, `${step} must be a two-digit pixel value`)
+  }
   assert.equal(dictionaries.namespace, 'compressionTiers')
   assert.deepEqual(Object.keys(dictionaries.dicts).sort(), ['en', 'zh'])
   // The delete action is named after what it does, in both languages, and the
@@ -2358,7 +2372,9 @@ test('the dock is a column so the grid sits above the pill, never beside it', ()
   assert.match(css, /\.ct-heat-tip \{[^}]*position: absolute;/)
   assert.match(css, /\.ct-heat-tip\[data-show='true'\]/)
   assert.match(css, /\.ct-heat-foot \{[^}]*padding: 13px 18px 15px;/)
-  assert.match(css, /\.ct-heat-hero \{[^}]*font-size: clamp\(20px, 2vw, 25px\);/)
+  // The hero number is the largest step of the type scale, not a fluid clamp
+  // (3.13.4): a fluid size is exactly what the five-step rule forbids.
+  assert.match(css, /\.ct-heat-hero \{[^}]*font-size: var\(--ct-fs-xl\);/)
   assert.match(css, /\.ct-heat-sub \{[^}]*font-family: ui-monospace/)
   assert.equal(/\.ct-heat-swatch|\.ct-heat-legend|\.ct-heat-meta/.test(css), false, 'the old legend and single meta line are gone')
   // Five steps on the accent token, plus a subtler empty and future square.

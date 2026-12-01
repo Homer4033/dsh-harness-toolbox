@@ -12,7 +12,7 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.13.3-0f172a?style=flat-square" alt="Version 3.13.3" />
+  <img src="https://img.shields.io/badge/Version-3.13.4-0f172a?style=flat-square" alt="Version 3.13.4" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
@@ -123,7 +123,7 @@ Requires **Node.js `^24.22.3 || >=26.13.1`** and a DSH runtime between **`0.2.2-
 
 ### Way one: from npm (recommended)
 
-1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.13.3`);
+1. DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (pin a version with `dsh-harness-toolbox@3.13.4`);
 2. after it installs, open a new session — a **compression tiers** panel shows up in the sidebar;
 3. the first page is the five tier buttons; pick one.
 
@@ -160,6 +160,7 @@ Installed as a local link, the host packages (`@deepseek-ai/dsh-home-paths`, `@d
 - **2.7.5 → 2.7.6**: the board only appears in a session the host itself flags as blank. Blankness used to be inferred from a missing reading, so switching sessions could flash the card (and push the host block down) before the new projection arrived; it now reads `session.blank`, and a session with history always draws just the row above the input.
 - **2.7.6 → 2.7.7**: docs and screenshots only. The README becomes one page with three images (conversation / panel / usage board) and gains this English edition; the plugin detail pages are rewritten as "table of contents + prose" instead of a single image; every screenshot is reshot from the 2.7.6 interface by the offline stage, so the pixel companions removed in 2.5.0 and the retired palettes and pages no longer appear. Code, routes, settings and downloaded files are all untouched.
 - **2.8.2**: the appearance page is gone. The skin now follows DSH's own dark / light switch with one pair (深空黑曜 / 白昼冷晶), and "follow the host", the motion tiers and the optics switch are removed with it; the silver rim on the composer card is removed on request too. An old `appearance` block is dropped on read and never written back — no configuration change needed.
+- **3.13.4**: one five-step type scale (`--ct-fs-xs` 11 / `sm` 12 / `md` 13 / `lg` 15 / `xl` 26, every value a two-digit pixel size) and all 61 `font-size` declarations now read it; 10px→11, 14px→13, 18px→15, and the hero `clamp()`→26. A static scan keeps the rule honest: one literal or fluid size fails the suite. Tests stay 481.
 - **3.13.3**: "Move to bin" becomes **"Delete session"** (confirm button "Delete"), and the delete entries plus the sidebar "Recycle bin" take the error colour: a new `ct-btn--danger` modifier changes the text colour only — size, border and padding stay — and `:disabled` still wins. Tests stay 481.
 - **3.13.2**: fixes "the recycle bin is covered by the usage board" — on a blank session that board is a fixed layer on `<body>` (`z-index: 20`), while the bin panel mounts in the host's `shell.overlay` root, which stacks lower. While one of our dialogs is open `<body>` now carries `data-ct-modal='on'` and the board stands down with `visibility: hidden`, so the dialog is always on top. Tests 480 → 481 under the test/ scope (486 → 487 with the old script); `npm test` is now scoped to `test/*.test.js` so leftover scratch scripts under `temp/` are no longer run as tests.
 - **3.13.1**: component and model rows no longer print a path; each row gains an "open folder" button. The page sends only an id, the host resolves the folder from the managed layout, checks it exists and spawns `explorer.exe` with that directory (400 off Windows, 404 when it is missing); a path coming from the page is never executed, and the backup page's "open directory" now reuses the same helper. Tests 481 → 486 (old scope; 480 under the test/ scope explained in 3.13.2).
@@ -427,7 +428,7 @@ The six managed components live under one configurable root. The first four are 
 <details>
 <summary><strong>Halves, vial physics, thresholds, palette plumbing and safety boundaries</strong></summary>
 
-**Version `3.13.3`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
+**Version `3.13.4`** changes neither the host's compaction algorithm nor the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset scope:
 
 - **Two halves, Host and Client**: `index.js` registers the eleven tools, the system-prompt summary, the HTTP routes and a reconciler that syncs the tier into the compaction engine inside the preset scope; `client.js` renders the sidebar panel and the row above the input using only `ctx.slots`, `ctx.locale`, `ctx.effect` and theme tokens. The panel imports no host client package — dropdowns, menus and buttons are all self-drawn.
 - **The ported module loads as a plain `<script>`**: `vial-core.js` (about 75 KB) is the upstream 1.0.8-beta.1 script served from the same-origin route `GET /compression-tiers/vendor/<name>` (a whitelist of exactly this one file name, `text/javascript; charset=utf-8`, `cache-control: public, max-age=3600`, with `?v=3.11.6` in the URL so a stale cache cannot outlive a release). That keeps the UMD body out of `client.js` and avoids `eval`. After the 2.4.6 horizon renderer and the 2.5.0 companion rig were removed, the whitelist went from three names to one.

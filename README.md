@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.13.3-0f172a?style=flat-square" alt="Version 3.13.3" />
+  <img src="https://img.shields.io/badge/Version-3.13.4-0f172a?style=flat-square" alt="Version 3.13.4" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-414%20passing-16a34a?style=flat-square" alt="414 tests passing" />
@@ -160,6 +160,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 - **2.7.4 → 2.7.5**：看板不再跟着宿主那一块下移——`placeHeatLayer()` 测量前先把位移变量清零，卡片按宿主原始座位算位置，于是只有「欢迎语 + 输入卡」往下走、热力图留在原地。顺带修掉「窗口一 resize 整块弹回原位」的测量顺序 bug；变更记录文件从根目录移到 `docs/CHANGELOG.md`。
 - **2.7.5 → 2.7.6**：看板只在宿主标成空白的会话里出现——以前用「没有上下文读数」推断空白，切换会话时新读数还没到，卡片会闪一下、还连带把宿主那一段推下去；现在读宿主自己的 `session.blank`，有消息的会话永远只画输入框上方那一行。
 - **2.7.6 → 2.7.7**：只有文档与截图。README 改成一页三图（对话 / 面板 / 用量看板），并新增英文版 [docs/README.en.md](docs/README.en.md)；详情页从「一张图」改写成「目录 + 正文」；截图全部由离线渲染舞台按 2.7.6 的界面重拍，2.5.0 已删除的像素伙伴、已下线的旧配色与旧分页都不再出现在图里。代码、接口、设置与已下好的文件全都不动。
+- **3.13.4**：字号收成一套五档刻度（`--ct-fs-xs` 11 / `sm` 12 / `md` 13 / `lg` 15 / `xl` 26，全是两位数 px），61 条 `font-size` 全部走 token；10px→11、14px→13、18px→15、hero 的 `clamp()`→26。测试用静态扫描把这条规则钉死，多一个字面量或流体值即失败。测试仍 481。
 - **3.13.3**：「放入回收站」改叫「删除会话」（确认按钮「确认删除」），删除入口与侧栏「回收站」用危险色：新增 `ct-btn--danger`，只改文字颜色、不动尺寸，`:disabled` 照旧压过它。测试仍 481。
 - **3.13.2**：修「回收站页面被热力图压住」——空白会话的用量卡片是 body 上的固定浮层（`z-index: 20`），而回收站面板挂在宿主 `shell.overlay`（叠加根更低）。现在插件浮层打开时 `<body>` 带 `data-ct-modal='on'`，用量卡片 `visibility: hidden` 让位，按钮与文字都不再被遮。测试 480 → 481（`test/` 口径；旧口径 486 → 487）；`npm test` 收窄为 `node --test "test/*.test.js"`，不再连 `temp/` 的遗留脚本一起跑。
 - **3.13.1**：组件 / 模型行不再显示路径，行尾多一个「打开文件目录」——面板只发 id，宿主按托管布局解析目录、校验存在后 `spawn('explorer.exe', [dir])`（非 Windows 400、目录不存在 404），页面传来的路径一律不执行；`src/backup.js` 的「打开备份目录」改为复用同一实现。测试 481 → 486（旧口径；`test/` 口径 480，见 3.13.2）。
@@ -434,7 +435,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.13.3`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.13.4`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十一个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
 - **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.11.6` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。

@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.13.4 — 2026-12-01
+
+- **字号收成一套五档刻度，只用两位数 px**（用户：「强化字号规范、仅使用双数字号」）：
+  - 新增 `:root` 上的五档 `--ct-fs-xs` 11px / `--ct-fs-sm` 12px / `--ct-fs-md` 13px / `--ct-fs-lg` 15px / `--ct-fs-xl` 26px，整份样式表的 61 条 `font-size` 全部改成 `var(--ct-fs-*)`。
+  - 收拢遗留值：10px ×5 → 11px（可读下限）；14px ×2（`.ct-level strong`、`.ct-code`）→ 13px；18px（`.ct-trash-close`）→ 15px；热力图 hero 的 `clamp(20px, 2vw, 25px)` → 26px（那一行本来就是 `flex-wrap: wrap`，窄卡片换行而不是溢出）。
+  - 刻度挂在 `:root` 而不是 `.ct-skin`：会话菜单行与侧栏回收站入口是宿主侧元素、拿不到 `.ct-skin`；变量带 `--ct-` 前缀、宿主不读，不属于「配色写 `:root`」那条禁令。
+  - 契约与文档：`AGENTS.md` 第 22 条加了一句硬约束；`docs/CONSTRAINTS.md` 第 22 条全文、`docs/UI.md` 新增「字号刻度」一节、`docs/VERIFY.md` 加断言。
+  - 测试仍 **481**：`test/client.test.js` 静态扫描整份样式表——每条 `font-size` 必须是五档之一，`:root` 上恰好五档且每档都是两位数 px；多一个字号、一个 `clamp()` 或一个 `%` 都直接失败；热力图 hero 的断言从 clamp 改成 `--ct-fs-xl`。
+  - **渲染未验证**：字号变化只在样式断言里验证；装好后应看一次热力图 hero（固定 26px）与回收站关闭键（15px）。
+
 ## 3.13.3 — 2026-12-01
 
 - **「放入回收站」改叫「删除会话」，删除入口用危险色**（用户：「『放入回收站』改为『删除会话』，字体改红色，『回收站』字体改红色」）：

@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.13.3'
+    const PLUGIN_VERSION = '3.13.4'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -1098,6 +1098,20 @@ const CONTROL_API = '/compression-tiers/api/control'
     }
 
     const CSS = `
+/* One type scale for every surface this plugin paints: five steps, each a
+   two-digit pixel value, and every font-size rule below reads one of them
+   (3.13.4). The scale lives on the document root because two of our surfaces
+   are host-side rows that never get .ct-skin (the session menu row and the
+   sidebar bin entry); the names are namespaced and no host style reads them.
+   Do not add a sixth step or a fluid size: a one-off size is exactly what made
+   the sheet drift between 10px and 18px. */
+:root {
+  --ct-fs-xs: 11px;
+  --ct-fs-sm: 12px;
+  --ct-fs-md: 13px;
+  --ct-fs-lg: 15px;
+  --ct-fs-xl: 26px;
+}
 .ct-page {
   box-sizing: border-box;
   flex: 1 1 auto;
@@ -1168,7 +1182,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   gap: 8px;
   padding: 2px 8px 10px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   font-weight: 600;
   line-height: 15px;
   letter-spacing: 0.1em;
@@ -1194,7 +1208,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -1265,7 +1279,7 @@ const CONTROL_API = '/compression-tiers/api/control'
 }
 .ct-intro {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   line-height: 20px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -1315,11 +1329,11 @@ const CONTROL_API = '/compression-tiers/api/control'
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 .ct-level strong {
-  font-size: 14px;
+  font-size: var(--ct-fs-md);
   font-weight: 500;
 }
 .ct-level span {
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -1340,13 +1354,13 @@ const CONTROL_API = '/compression-tiers/api/control'
 }
 .ct-summary {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 .ct-compact-summary {
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -1363,7 +1377,7 @@ const CONTROL_API = '/compression-tiers/api/control'
 }
 .ct-note {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -1376,7 +1390,7 @@ const CONTROL_API = '/compression-tiers/api/control'
 .ct-status {
   margin: 0;
   min-height: 18px;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -1430,7 +1444,7 @@ const CONTROL_API = '/compression-tiers/api/control'
 }
 .ct-control-hint {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
   white-space: nowrap;
@@ -1452,7 +1466,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
   color: var(--dsw-alias-label-primary);
 }
@@ -1467,7 +1481,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   align-items: baseline;
   padding: 3px 0;
   border-top: 1px solid var(--dsw-alias-border-l1);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -1496,7 +1510,7 @@ const CONTROL_API = '/compression-tiers/api/control'
 .ct-meta {
   display: grid;
   gap: 2px;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
   word-break: break-all;
@@ -1507,14 +1521,14 @@ const CONTROL_API = '/compression-tiers/api/control'
 }
 .ct-rules-head h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--ct-fs-lg);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
 .ct-field {
   display: grid;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
@@ -1529,7 +1543,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   line-height: 20px;
   resize: vertical;
 }
@@ -1551,7 +1565,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   line-height: 20px;
 }
 .ct-input::placeholder {
@@ -1587,7 +1601,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -1656,7 +1670,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   line-height: 18px;
   white-space: nowrap;
   cursor: pointer;
@@ -1694,7 +1708,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 14px;
+  font-size: var(--ct-fs-md);
   letter-spacing: 0.08em;
 }
 .ct-progress {
@@ -1717,13 +1731,13 @@ const CONTROL_API = '/compression-tiers/api/control'
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 10px;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
 }
 .ct-tool-name {
   color: var(--dsw-alias-label-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
 }
 /* Components and local models share one list. The page owns the only card
    (the only card on the page), so every managed item is a flat .ct-item line separated by a
@@ -1738,7 +1752,7 @@ const CONTROL_API = '/compression-tiers/api/control'
   padding: 12px 0 0;
   border-top: 1px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   font-weight: 600;
 }
 .ct-list-head:first-child {
@@ -1766,17 +1780,17 @@ const CONTROL_API = '/compression-tiers/api/control'
 }
 .ct-item-name {
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   font-weight: 600;
   white-space: nowrap;
 }
 .ct-item-pin {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
 }
 .ct-item-state {
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
 }
 /* The action row keeps its one standard (.ct-actions holds buttons only); in a
    list row it sits on the trailing edge instead of under the text. */
@@ -1903,7 +1917,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   min-width: 0;
 }
 .ct-heat-title {
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   font-weight: 600;
   letter-spacing: 0;
   color: var(--dsw-alias-label-secondary);
@@ -1930,7 +1944,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
@@ -2026,14 +2040,14 @@ body[data-ct-modal='on'] .ct-heat-layer {
   transform: translate(-50%, calc(-100% - 8px)) scale(1);
 }
 .ct-heat-tip strong {
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
 }
 .ct-heat-tip span {
   font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: var(--ct-fs-xs);
   color: var(--dsw-alias-label-tertiary);
 }
 /* Upstream ag-v2-bento-scale-zone + ag-v2-hero-metric + ag-v2-scale-*. */
@@ -2051,7 +2065,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   gap: 0;
   min-width: 0;
   margin: 0;
-  font-size: clamp(20px, 2vw, 25px);
+  font-size: var(--ct-fs-xl);
   font-weight: 500;
   line-height: 1.25;
   letter-spacing: -0.02em;
@@ -2063,13 +2077,13 @@ body[data-ct-modal='on'] .ct-heat-layer {
 }
 .ct-heat-hero-unit {
   margin-left: 6px;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   font-weight: 400;
   letter-spacing: 0;
   color: var(--dsw-alias-label-tertiary);
 }
 .ct-heat-hero-note {
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   font-weight: 400;
   letter-spacing: 0;
   color: var(--dsw-alias-label-tertiary);
@@ -2077,7 +2091,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
 .ct-heat-sub {
   font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   line-height: 1.35;
   color: var(--dsw-alias-label-tertiary);
   word-break: keep-all;
@@ -2086,7 +2100,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
 .ct-heat-pool-note {
   font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: var(--ct-fs-xs);
   color: var(--dsw-alias-label-tertiary);
 }
 .ct-heat-pools {
@@ -2097,7 +2111,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
 }
 .ct-heat-pools-empty {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   color: var(--dsw-alias-label-tertiary);
 }
 .ct-heat-pool {
@@ -2118,7 +2132,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
 }
@@ -2129,7 +2143,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   flex: none;
   font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   color: var(--dsw-alias-label-tertiary);
   white-space: nowrap;
 }
@@ -2160,7 +2174,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   border-top: 1px solid var(--dsw-alias-border-l1);
   font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: var(--ct-fs-xs);
   line-height: 1.35;
   color: var(--dsw-alias-label-tertiary);
   word-break: keep-all;
@@ -2214,7 +2228,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   border-radius: 999px;
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 16px;
   white-space: nowrap;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
@@ -2248,7 +2262,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
 .ct-repo-caption {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
 }
 .ct-repo-value {
   min-width: 0;
@@ -2303,7 +2317,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 46%);
   box-shadow: 0 0 32px color-mix(in srgb, var(--dsw-alias-state-business-primary) 9%, transparent), 0 24px 64px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 16px;
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
@@ -2333,7 +2347,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   gap: 8px;
   padding: 8px 10px 7px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   font-weight: 600;
   line-height: 15px;
   letter-spacing: 0.1em;
@@ -2345,7 +2359,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   margin-top: 2px;
   border-top: 1px solid var(--dsw-alias-border-l3);
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   line-height: 15px;
 }
 
@@ -2416,7 +2430,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   flex: none;
   width: 14px;
   color: var(--dsw-alias-state-business-primary);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   text-align: center;
 }
 .ct-menu-option-name {
@@ -2432,14 +2446,14 @@ body[data-ct-modal='on'] .ct-heat-layer {
   border: 1px solid var(--dsw-alias-border-l3);
   border-radius: 999px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
+  font-size: var(--ct-fs-xs);
   line-height: 14px;
   letter-spacing: 0.04em;
 }
 .ct-menu-note {
   margin: 4px 8px 2px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   line-height: 16px;
 }
 .ct-repo-note {
@@ -2450,7 +2464,7 @@ body[data-ct-modal='on'] .ct-heat-layer {
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
 }
 /* ---- Skin palettes ------------------------------------------------------
@@ -2809,7 +2823,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
 .ct-effort-error {
   margin: 4px 0 0;
   color: var(--dsw-alias-state-error-primary);
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   line-height: 15px;
 }
 .ct-effort-error:empty {
@@ -2843,7 +2857,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2));
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2921,7 +2935,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 46%);
   box-shadow: 0 0 32px color-mix(in srgb, var(--dsw-alias-state-business-primary) 9%, transparent), 0 24px 64px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   line-height: 16px;
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
@@ -2941,7 +2955,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   justify-content: space-between;
   gap: 8px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   font-weight: 600;
   line-height: 15px;
   letter-spacing: 0.1em;
@@ -2958,7 +2972,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 999px;
   color: var(--dsw-alias-label-secondary);
-  font-size: 10px;
+  font-size: var(--ct-fs-xs);
   font-weight: 500;
   line-height: 14px;
   letter-spacing: 0.04em;
@@ -2981,7 +2995,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--ct-fs-lg);
   line-height: 1;
   cursor: pointer;
 }
@@ -3013,7 +3027,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   min-width: 0;
 }
 .ct-vial-percent {
-  font-size: 26px;
+  font-size: var(--ct-fs-xl);
   font-weight: 600;
   line-height: 30px;
   letter-spacing: -0.02em;
@@ -3082,7 +3096,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   align-items: center;
   gap: 6px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   line-height: 15px;
 }
 .ct-vial-dot {
@@ -3124,7 +3138,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   background: none;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ct-fs-md);
   text-align: left;
   cursor: pointer;
 }
@@ -3153,7 +3167,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
      colour, still 12px like the rest of the entry. */
   color: var(--dsw-alias-state-error-primary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ct-fs-sm);
   cursor: pointer;
 }
 .ct-bin-entry:hover {
@@ -3170,7 +3184,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   border-radius: 8px;
   background: var(--dsw-alias-state-business-primary);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--ct-fs-xs);
   line-height: 16px;
   text-align: center;
 }
@@ -3206,7 +3220,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
 }
 .ct-trash-head h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--ct-fs-lg);
 }
 /* Only the delete confirmation takes the error colour; the bin panel's own
    heading stays neutral because opening the bin is not destructive. */
@@ -3232,7 +3246,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   border-radius: 8px;
   background: none;
   color: var(--dsw-alias-label-secondary);
-  font-size: 18px;
+  font-size: var(--ct-fs-lg);
   line-height: 1;
   cursor: pointer;
 }
