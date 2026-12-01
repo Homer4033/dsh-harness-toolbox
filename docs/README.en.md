@@ -38,14 +38,14 @@ Five tiers · a moving context vial · a local usage board for blank sessions ·
 - [Highlights](#highlights)
 - [Screens](#screens)
   - [1. The conversation: vial and the row above the input](#1-the-conversation-vial-and-the-row-above-the-input)
-  - [2. The panel: glass shell, eight pages](#2-the-panel-glass-shell-eight-pages)
+  - [2. The panel: glass shell, seven pages](#2-the-panel-glass-shell-seven-pages)
   - [3. A blank session: the local usage board](#3-a-blank-session-the-local-usage-board)
 - [Install](#install)
   - [Way one: from npm](#way-one-from-npm-recommended)
   - [Way two: from a local checkout](#way-two-from-a-local-checkout-developers)
   - [Upgrading and rolling back](#upgrading-and-rolling-back)
 - [Usage](#usage)
-  - [The eight pages](#the-eight-pages)
+  - [The seven pages](#the-seven-pages)
   - [Memory](#memory)
   - [Local backups](#local-backups)
   - [Trash: two-step session deletion](#trash-two-step-session-deletion)
@@ -99,7 +99,7 @@ The row right above the input card holds only a right-aligned tool cluster: the 
 
 That row also decides where `github_push` publishes: the repository selected in the pill is the target of this session.
 
-### 2. The panel: glass shell, eight pages
+### 2. The panel: glass shell, seven pages
 
 <p align="center">
   <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local model in the same card list" />
@@ -212,7 +212,7 @@ A successful install is whatever the plugin page's `application` result and the 
 
 ## Usage
 
-### The eight pages
+### The seven pages
 
 | Page | What it does | Single source of truth |
 | :--- | :--- | :--- |
@@ -534,7 +534,7 @@ dsh-harness-toolbox/
 ├── THIRD_PARTY_NOTICES.md        # full notices for upstream and the MIT projects it absorbed
 ├── icon.svg                      # the panel icon
 ├── index.js                      # host half: twelve tools, system prompt, panel routes, backup scheduler, reconciler, vendor route
-├── client.js                     # client half: sidebar panel (eight pages), composer dock, vial, usage heatmap, self-drawn popovers
+├── client.js                     # client half: sidebar panel (seven pages), composer dock, vial, usage heatmap, self-drawn popovers
 ├── vendor/obsidian-prism/        # the ported UMD module (vial-core.js)
 ├── src/
 │   ├── levels.js                 # the five tiers and the threshold formula (single source)
