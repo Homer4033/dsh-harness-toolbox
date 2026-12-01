@@ -173,6 +173,7 @@ media action=cleanup all=true
 - **B站 1080p / 会员内容**：没有 cookies 时通常只能拿到较低清晰度，这是平台限制，不是工具错误；错误文案会说明。
 - **YouTube 解析失败**：YouTube 的提取器经常变化，且部分网络环境无法直连。工具会报告 yt-dlp 的具体错误；升级 yt-dlp / 换网络后重试。本机网络对 YouTube 的连通性不做保证。
 - **场景检测找不到切点**：ffmpeg 的场景分数是启发式的，静态画面或渐变转场可能没有切点；结果会回退为均匀取帧并写明 `notes`。需要精确时间点时用 `at` 或 `range`。
+- **语音输入必须是规范 WAV**：官方 `speechToText` 的 `validateWave()` 只认 44 字节规范头（`fmt ` 在 12 且长度 16、`data` 在 36、不许有别的 chunk、RIFF 与 data 长度自洽）。ffmpeg 默认会在 `data` 前写 `LIST`/`ISFT`，所以 `extractAudio()` 对 wav 必须带 `-fflags +bitexact -flags:a +bitexact -map_metadata -1`，`transcribe()` 再用 `canonicalWav()` 兜底重排 chunk；动这两个函数时先跑 `test/media.test.js` 里那三条用例。
 - **语音不可用**：`status` 写 `speech: unavailable` 时，需启用 DSH 官方的 voice-input bundle，而且**它的版本必须与正在运行的 DSH 对齐**。若 profile 里装着一份更旧的 voice-input（例如 peer 写成 `^0.1.7-alpha.1` 的 0.1.7 系列），DSH 启动时会因为 peer 要求不被满足而把四行 `speech-to-text` / `speech-to-text-sensevoice` / `api-speech-to-text` / `ui-voice-input` 直接拒掉（`list_plugins` 里表现成 `enabled:false`、`fiberPhase:null`，而 patch 层其实并没有 disable 它们），`media status` 仍然写 `unavailable`。修法：停掉 DSH，用 `dsh plugin --profile <name> remove @deepseek-ai/dsh-experimental-voice-input-bundle` 去掉 profile 里的旧副本，再启动 DSH，让它使用安装目录里同版本的那份。provider 处于 `unprepared` / `failed` 时 `transcribe` 会触发或报告准备状态，而不是假装成功。
 - **下载慢或超时**：托管 yt-dlp 的下载走 `downloadWithResume`，有 `.part` 续传与 60 秒无新字节重试；视频本身的下载超时是 15 分钟，长视频请提高 `maxMinutes` 或改用字幕。
 - **缓存占用**：`cleanup` 只清缓存；想彻底移除在线副本，删 `<DSH home>/compression-tiers/media/<cache-key>/source.*` 即可。
