@@ -173,7 +173,7 @@ media action=cleanup all=true
 - **B站 1080p / 会员内容**：没有 cookies 时通常只能拿到较低清晰度，这是平台限制，不是工具错误；错误文案会说明。
 - **YouTube 解析失败**：YouTube 的提取器经常变化，且部分网络环境无法直连。工具会报告 yt-dlp 的具体错误；升级 yt-dlp / 换网络后重试。本机网络对 YouTube 的连通性不做保证。
 - **场景检测找不到切点**：ffmpeg 的场景分数是启发式的，静态画面或渐变转场可能没有切点；结果会回退为均匀取帧并写明 `notes`。需要精确时间点时用 `at` 或 `range`。
-- **语音不可用**：`status` 写 `speech: unavailable` 时，需在 DSH 插件设置里启用官方 voice-input bundle；provider 处于 `unprepared` / `failed` 时 `transcribe` 会触发或报告准备状态，而不是假装成功。
+- **语音不可用**：`status` 写 `speech: unavailable` 时，需启用 DSH 官方的 voice-input bundle，而且**它的版本必须与正在运行的 DSH 对齐**。若 profile 里装着一份更旧的 voice-input（例如 peer 写成 `^0.1.7-alpha.1` 的 0.1.7 系列），DSH 启动时会因为 peer 要求不被满足而把四行 `speech-to-text` / `speech-to-text-sensevoice` / `api-speech-to-text` / `ui-voice-input` 直接拒掉（`list_plugins` 里表现成 `enabled:false`、`fiberPhase:null`，而 patch 层其实并没有 disable 它们），`media status` 仍然写 `unavailable`。修法：停掉 DSH，用 `dsh plugin --profile <name> remove @deepseek-ai/dsh-experimental-voice-input-bundle` 去掉 profile 里的旧副本，再启动 DSH，让它使用安装目录里同版本的那份。provider 处于 `unprepared` / `failed` 时 `transcribe` 会触发或报告准备状态，而不是假装成功。
 - **下载慢或超时**：托管 yt-dlp 的下载走 `downloadWithResume`，有 `.part` 续传与 60 秒无新字节重试；视频本身的下载超时是 15 分钟，长视频请提高 `maxMinutes` 或改用字幕。
 - **缓存占用**：`cleanup` 只清缓存；想彻底移除在线副本，删 `<DSH home>/compression-tiers/media/<cache-key>/source.*` 即可。
 
@@ -181,4 +181,4 @@ media action=cleanup all=true
 
 - `test/media.test.js`：时间码 / 抽帧计划 / ffprobe 摘要 / yt-dlp 元数据 / SRT-VTT-ASS 解析 / 缓存统计与清理 / 探测 / 抽帧 / 字幕 / 音频 / 语音 provider 注入 / 下载参数 / 工具接线。
 - `test/ytdlp.test.js`：钉住的 URL 与哈希、版本解析、PATH 与托管优先级、四种状态、`.part`、无托管构建。
-- 实机：用 ffmpeg 生成的 12 秒测试视频验证了单帧、`range + fps`、`count`、场景回退、内嵌字幕提取与 16 kHz 音频抽取；用 B站公开视频验证了 yt-dlp 探测、720p/360p 下载、下载中 `downloading` 状态与下载后的抽帧。**YouTube 在本机网络下被阻断，未做端到端验证**；语音 provider 的实机转写要等 DSH 重启加载 voice-input bundle 后再验。
+- 实机：用 ffmpeg 生成的 12 秒测试视频验证了单帧、`range + fps`、`count`、场景回退、内嵌字幕提取与 16 kHz 音频抽取；用 B站公开视频验证了 yt-dlp 探测、720p/360p 下载、下载中 `downloading` 状态与下载后的抽帧。**YouTube 在本机网络下被阻断，未做端到端验证**；**语音 provider 的实机转写尚未完成**：本机 profile 里的 voice-input 是 0.1.7-alpha.1，与 DSH 0.2.2-rc.5 的 peer 要求不符，四行 speech 插件在启动时被拒、`speechToText` 不注册，需按上一节的步骤换成匹配版本后再验。
