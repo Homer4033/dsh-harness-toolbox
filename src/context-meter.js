@@ -27,14 +27,16 @@ export function formatTokenCount(value) {
 /**
  * Warn when the model window is too small for the five tiers to mean anything.
  * The official headroom (65,536) caps every ratio; below ~256k the tiers share
- * the same trigger, and at 65,536 or less the official budget is invalid.
+ * the same trigger, and at 65,536 or less the official budget is invalid. A
+ * route policy that lowers `headroomTokens` (the local route does) is measured
+ * with that value instead.
  */
-export function compactionWindowNote(windowTokens, outputReserveTokens = 0) {
+export function compactionWindowNote(windowTokens, outputReserveTokens = 0, headroomTokens = CONTEXT_HEADROOM_TOKENS) {
   const window = Number(windowTokens)
   if (!Number.isFinite(window) || window <= 0) return ''
-  const distinct = distinctThresholds(window, outputReserveTokens)
+  const distinct = distinctThresholds(window, outputReserveTokens, headroomTokens)
   if (distinct === 0) {
-    return `This window (${formatTokenCount(window)} tokens) cannot fit the official 65,536-token headroom, so none of the five automatic tiers can fire. Use a larger window, or lower headroomTokens in a route policy.`
+    return `This window (${formatTokenCount(window)} tokens) cannot fit the ${formatTokenCount(headroomTokens)}-token headroom in force, so none of the five automatic tiers can fire. Use a larger window, or lower headroomTokens in a route policy.`
   }
   if (distinct < COMPRESSION_LEVELS.length) {
     return `At ${formatTokenCount(window)} tokens the five tiers only reach ${distinct} distinct automatic thresholds: the smaller the window, the more the 65,536-token reserve hides the tier difference, and the tiers mostly differ in retain size. The five tiers are designed for windows of at least ${formatTokenCount(LONG_WINDOW_TOKENS)} tokens.`
@@ -236,6 +238,10 @@ export function attachContextMeter(ctx, deps) {
   const readService = deps && deps.readService
   const readPolicy = deps && deps.readPolicy
   const enabled = deps && typeof deps.enabled === 'function' ? deps.enabled : () => true
+  // A route policy may lower the headroom (the local route does); the meter has
+  // to price the same budget the engine will, or its "tokens until compaction"
+  // line lies. Returning undefined keeps the official 65,536.
+  const headroomForSession = deps && typeof deps.headroomForSession === 'function' ? deps.headroomForSession : () => undefined
   const state = new Map()
 
   const listener = (session, event) => {
@@ -252,7 +258,7 @@ export function attachContextMeter(ctx, deps) {
       }
       if (event.type !== 'turn/start' && event.type !== 'assistant/message') return
       const policy = typeof readPolicy === 'function' ? readPolicy() : null
-      const meter = readMeter(readService, session, policy)
+      const meter = readMeter(readService, session, policy, headroomForSession(session))
       if (!meter) return
       const bucket = meterBucket(meter)
       const isTurnStart = event.type === 'turn/start'

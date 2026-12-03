@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.4 — 2026-12-04
+
+- **本地模型以前根本没在压缩，聊久了还会自我复读**（用户：「本地模型好像没有压缩会话。」「本地这个模型…聊久会进入复读。」）：两个问题同一个根。官方 `dsh-compaction-basic` 的阈值是 `min(W × 档位比例, W − 输出预留 − 65,536)`，并且要求 `W − 输出预留 − 余量 > 0`；本地窗口（32,768，甚至 65,536）都小于官方余量，于是 `resolveCompactSpec()` 抛 `TargetPressureConfigError`，引擎对这条路由只警告一次就继续本轮——**自动压缩一次都不会发生**。上下文于是一路涨到窗口上限，llama-server 按默认行为静默丢掉最旧的历史（system prompt 都在里面），模型看到没有开头的残片就开始复读。
+  - **本地路由自带压缩余量**：`src/local-registration.js` 新增 `localCompactionPolicy()` / `mergeCompactionRoutes()`，写进引擎的 `modelPolicies` 里总是追加 `{ provider: 'local-llama', model: <别名>, headroomTokens }`；余量由 `src/local-model.js` 的 `localCompactionHeadroom(window)` 按窗口给出（上限 24,576，按 `W − maxTokens − 24,576` 收缩，下限 4,096）。65,536 窗口下标准档阈值 **36,864**、保留 9,830，五个档位都有真实预算。用户在 `compression_tiers` 的 `routeLines` 里给同一 target 写的覆盖优先，插件不覆盖。
+  - **窗口默认 32768 → 65536**：32768 连 18k 的 system prompt + 工具 schema 都只剩 ~14k 历史，阈值再低也会压完立刻再触发；65536 才留得下「提示 + 保留 + 再涨一段」的空间（实测 8 GB 卡可加载）。旧配置里存着的 32768 读时按「未设置」迁到 65536，其它值原样保留。
+  - **采样护栏**：`llama-server` 启动参数加 `--repeat-penalty 1.1`、`--repeat-last-n 256`（llama.cpp 默认不惩罚重复）与 `--no-context-shift`（超窗要变成提供方错误交给 DSH 的 overflow 恢复，**不再**静默丢历史）。实测本机 `llama-server 1.0.0-dev (build 12602)` 三个参数都支持。
+  - **计量同口径**：`effectiveCompaction` / `distinctThresholds` / `compactionWindowNote` 增加 `headroomTokens` 参数，`attachContextMeter` 增加 `headroomForSession`，本地会话的 `[context]` 行与实际阈值一致（计量不含输出预留，是引擎阈值的上界）。
+  - 测试 532 → 538：新增余量随窗口收缩、spawn 参数、`mergeCompactionRoutes` 的用户覆盖优先、计量口径与本地会话注入、`effectiveCompaction` 第四参数；`test/local-model.test.js` 的默认窗口断言改为 65536。
+- 版本 `package.json` / `client.js` 同步到 `3.16.4`；契约第 30 条、`docs/FACTS.md`、`docs/CONSTRAINTS.md`、`docs/VERIFY.md` 与 README 中英同步。
+
 ## 3.16.3 — 2026-12-03
 
 - **回收站不再显示没被删掉的会话**（用户：「回收站不要显示未删除的会话项。」）：回收站浮层原来把 `list()` 返回的整份「可删除的会话」目录也画了进去，于是还在 DSH 侧栏里的会话（包括运行中的、带隐藏子会话的）全都躺在回收站里，看起来像回收站装了一堆没删掉的东西。

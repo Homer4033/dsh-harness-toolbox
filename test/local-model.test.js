@@ -5,15 +5,20 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   LOCAL_CONTEXT,
+  LOCAL_CONTEXT_LEGACY,
   LOCAL_CONTEXT_MAX,
   LOCAL_CONTEXT_MIN,
   LOCAL_ENDPOINT,
+  LOCAL_MAX_TOKENS,
   LOCAL_MODEL_ALIAS,
   LOCAL_MODEL_ID,
   LOCAL_PORT,
   LOCAL_PROVIDER,
+  LOCAL_REPEAT_LAST_N,
+  LOCAL_REPEAT_PENALTY,
   LocalModelRuntime,
   findLlamaServer,
+  localCompactionHeadroom,
   localModelFile,
   normalizeLocalContext,
 } from '../src/local-model.js'
@@ -27,11 +32,33 @@ test('the local provider constants match the llama-server route', () => {
   assert.equal(LOCAL_MODEL_ALIAS, 'deepseek-v4-pro-qwen3.5-9b-heretic')
   assert.equal(LOCAL_PORT, 11435)
   // 8192 could not hold a DSH prompt (~17.9k tokens of system prompt and tool
-  // schemas), so the default is the largest window measured working on 8 GB.
-  assert.equal(LOCAL_CONTEXT, 32768)
+  // schemas) and 32768 is smaller than the official compaction headroom, so no
+  // tier could ever fire there; 65536 is the new default (loads on 8 GB).
+  assert.equal(LOCAL_CONTEXT, 65536)
+  assert.equal(LOCAL_CONTEXT_LEGACY, 32768)
   assert.equal(LOCAL_CONTEXT_MIN, 8192)
   assert.equal(LOCAL_CONTEXT_MAX, 131072)
   assert.equal(LOCAL_ENDPOINT, 'http://127.0.0.1:11435/v1')
+})
+
+test('the local route gets a headroom the official engine can accept', () => {
+  // The official 65,536 headroom would make W - O - headroom negative below
+  // ~70k, and `dsh-compaction-basic` then refuses the target outright, so the
+  // local route derives its own: 24,576 when the window can afford it.
+  assert.equal(localCompactionHeadroom(65536), 24576)
+  assert.equal(localCompactionHeadroom(131072), 24576)
+  assert.equal(localCompactionHeadroom(98304), 24576)
+  // Small windows give the headroom up instead of losing compaction entirely.
+  assert.equal(localCompactionHeadroom(32768), 4096)
+  assert.equal(localCompactionHeadroom(49152), 20480)
+  // Never below the floor, never above the cap, and tolerant of junk input.
+  assert.equal(localCompactionHeadroom(8192), 4096)
+  assert.equal(localCompactionHeadroom(undefined), 24576)
+  assert.equal(localCompactionHeadroom('33500'), 4828)
+  // A 65,536 window ends up with a usable standard-tier budget.
+  const spec = { thresholdRatio: 0.6, retainRatio: 0.16 }
+  const budget = Math.min(65536 * spec.thresholdRatio, 65536 - LOCAL_MAX_TOKENS - localCompactionHeadroom(65536))
+  assert.equal(Math.floor(budget), 36864)
 })
 
 test('the server context is normalized into the supported range', () => {
@@ -145,6 +172,58 @@ test('starting without a binary or model refuses before spawning', async () => {
     })
     await assert.rejects(runtime.start(root), /model file is missing/)
     assert.equal(runtime.status(root).state, 'error')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the spawn carries the long-chat sampling guards', async () => {
+  const root = tempRoot()
+  try {
+    const { EventEmitter } = await import('node:events')
+    const spawns = []
+    const child = new EventEmitter()
+    child.stdout = new EventEmitter()
+    child.stderr = new EventEmitter()
+    child.exitCode = null
+    child.kill = () => {}
+    const runtime = new LocalModelRuntime({
+      platform: 'win32',
+      env: { PATH: 'C:\\fake' },
+      exists: (path) => path === 'C:\\fake\\llama-server.exe',
+      stat: () => ({ size: 5780092768 }),
+      spawnImpl: (binary, args) => {
+        spawns.push({ binary, args })
+        return child
+      },
+      // The first call is the pre-spawn port probe (nothing there yet); the rest
+      // is the readiness poll, which reports the alias.
+      fetchImpl: (() => {
+        let calls = 0
+        return async () => {
+          calls += 1
+          return calls === 1
+            ? { ok: false, json: async () => ({}) }
+            : { ok: true, json: async () => ({ data: [{ id: LOCAL_MODEL_ALIAS }] }) }
+        }
+      })(),
+      pollMs: 1,
+      waitMs: 1000,
+      trace: () => {},
+    })
+    const status = await runtime.start(root)
+    assert.equal(status.state, 'running')
+    assert.equal(spawns.length, 1)
+    const args = spawns[0].args
+    // No repetition penalty is llama-server's default, and this 9B model starts
+    // echoing itself once a chat is long; the spawn pins the guard.
+    assert.equal(args.includes('--repeat-penalty'), true)
+    assert.equal(args[args.indexOf('--repeat-penalty') + 1], String(LOCAL_REPEAT_PENALTY))
+    assert.equal(args[args.indexOf('--repeat-last-n') + 1], String(LOCAL_REPEAT_LAST_N))
+    // A silently shifted context (system prompt dropped) is what makes it babble:
+    // overflow has to surface as an error so DSH can shrink the history instead.
+    assert.equal(args.includes('--no-context-shift'), true)
+    await runtime.stop(root)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

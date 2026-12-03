@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { normalizeRepoName, normalizeSessionRepos, readSettings, settingsPaths, writeJson, writeSettings, writeText } from '../src/store.js'
-import { LOCAL_CONTEXT } from '../src/local-model.js'
+import { LOCAL_CONTEXT, LOCAL_CONTEXT_LEGACY } from '../src/local-model.js'
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), 'compression-tiers-'))
@@ -331,6 +331,13 @@ test('local inference keeps the registration decision and a bounded window', () 
     assert.equal(coerced.contextWindow, 65536)
     writeFileSync(settingsPaths(home).settings, JSON.stringify({ local: 7 }))
     assert.deepEqual(readSettings(home).settings.local, { autoRegister: true, contextWindow: LOCAL_CONTEXT })
+    // 3.16.4: 32768 was our own default and is too small for the official
+    // compaction headroom, so a stored copy of it migrates to the new default;
+    // any other in-range choice is the user's and is preserved verbatim.
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ local: { contextWindow: LOCAL_CONTEXT_LEGACY } }))
+    assert.equal(readSettings(home).settings.local.contextWindow, LOCAL_CONTEXT)
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ local: { contextWindow: 49152 } }))
+    assert.equal(readSettings(home).settings.local.contextWindow, 49152)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

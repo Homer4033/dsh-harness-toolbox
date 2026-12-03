@@ -8,9 +8,11 @@ import {
   LOCAL_PI_AI_PACKAGE,
   LOCAL_SETTINGS_NS,
   ensureLocalRoute,
+  localCompactionPolicy,
   localProviderProfile,
   localRouteRegistered,
   localRouteStatus,
+  mergeCompactionRoutes,
   piAiNamespace,
   probeLocalChat,
   registeredProviders,
@@ -103,6 +105,28 @@ test('the local profile is a keyless OpenAI-compatible route on the panel endpoi
   assert.notEqual(localProviderProfile(), profile)
 })
 
+test('the local route carries the headroom the compaction engine needs', () => {
+  // Without a policy of its own the official 65,536-token headroom makes
+  // `dsh-compaction-basic` refuse this target (window smaller than headroom),
+  // so automatic pressure compaction silently never ran on llama.cpp.
+  const policy = localCompactionPolicy({ autoRegister: true, contextWindow: 65536 })
+  assert.deepEqual(policy, { provider: LOCAL_PROVIDER, model: LOCAL_MODEL_ALIAS, headroomTokens: 24576 })
+  // The policy follows the window: a small one gives up headroom, a large one
+  // keeps the cap.
+  assert.equal(localCompactionPolicy({ contextWindow: 32768 }).headroomTokens, 4096)
+  assert.equal(localCompactionPolicy({ contextWindow: 131072 }).headroomTokens, 24576)
+  assert.equal(localCompactionPolicy(undefined).headroomTokens, 24576)
+  // User overrides come first and the local one is appended last; a user entry
+  // for the local target wins, so `compression_tiers` routeLines still tunes it.
+  const user = { provider: 'deepseek', model: 'flash', headroomTokens: 32768 }
+  assert.deepEqual(mergeCompactionRoutes([user], { contextWindow: 65536 }), [user, policy])
+  assert.deepEqual(mergeCompactionRoutes([], undefined), [localCompactionPolicy(undefined)])
+  const tuned = { provider: LOCAL_PROVIDER, model: LOCAL_MODEL_ALIAS, headroomTokens: 8192 }
+  assert.deepEqual(mergeCompactionRoutes([tuned], { contextWindow: 65536 }), [tuned])
+  // Junk routes are not a crash: the merged list just drops them.
+  assert.deepEqual(mergeCompactionRoutes('nope', { contextWindow: 65536 }), [policy])
+})
+
 test('route reads survive a missing or broken llm service', () => {
   assert.deepEqual(registeredProviders(undefined), [])
   assert.deepEqual(registeredProviders({}), [])
@@ -170,13 +194,13 @@ test('a changed context window rewrites the stored route', async () => {
   const host = hostFor({ llm, settings })
   await ensureLocalRoute(host)
 
-  const wider = await ensureLocalRoute(host, { contextWindow: 65536 })
-  assert.deepEqual(wider, { registered: true, wrote: true, error: '', contextWindow: 65536 })
-  assert.equal(settings.sections.get(LOCAL_SETTINGS_NS).providers[LOCAL_PROVIDER].models[0].contextWindow, 65536)
+  const wider = await ensureLocalRoute(host, { contextWindow: 98304 })
+  assert.deepEqual(wider, { registered: true, wrote: true, error: '', contextWindow: 98304 })
+  assert.equal(settings.sections.get(LOCAL_SETTINGS_NS).providers[LOCAL_PROVIDER].models[0].contextWindow, 98304)
 
   // Same window again: no second write.
   const calls = settings.calls.length
-  const stable = await ensureLocalRoute(host, { contextWindow: 65536 })
+  const stable = await ensureLocalRoute(host, { contextWindow: 98304 })
   assert.equal(stable.wrote, false)
   assert.equal(settings.calls.length, calls)
 

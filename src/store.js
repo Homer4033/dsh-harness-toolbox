@@ -6,7 +6,7 @@ import { normalizeToolsPath } from './tools-path.js'
 import { defaultDreamSettings, normalizeDreamSettings } from './memory-dream.js'
 import { defaultBackupSettings, normalizeBackupSettings } from './backup.js'
 import { DEFAULT_STOP_HOTKEY, normalizeHotkey, normalizeLeaseMinutes } from './control.js'
-import { LOCAL_CONTEXT as LOCAL_DEFAULT_CONTEXT, normalizeLocalContext } from './local-model.js'
+import { LOCAL_CONTEXT as LOCAL_DEFAULT_CONTEXT, LOCAL_CONTEXT_LEGACY, normalizeLocalContext } from './local-model.js'
 
 /**
  * Plugin-owned state. The selected tier and the optional per-route overrides
@@ -169,7 +169,12 @@ export function normalizeSettings(value, options = {}) {
   const local = value && typeof value === 'object' && value.local && typeof value.local === 'object' ? value.local : {}
   next.local = {
     autoRegister: local.autoRegister !== false,
-    contextWindow: normalizeLocalContext(local.contextWindow, LOCAL_DEFAULT_CONTEXT),
+    // 3.16.4: 32768 was our own default and is too small for the official
+    // compaction headroom, so a stored copy of it means "never configured".
+    contextWindow: normalizeLocalContext(
+      Number(local.contextWindow) === LOCAL_CONTEXT_LEGACY ? undefined : local.contextWindow,
+      LOCAL_DEFAULT_CONTEXT,
+    ),
   }
   return next
 }

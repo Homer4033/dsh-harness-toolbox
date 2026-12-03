@@ -5,6 +5,7 @@ import {
   LOCAL_MODEL_ALIAS,
   LOCAL_MODEL_NAME,
   LOCAL_PROVIDER,
+  localCompactionHeadroom,
   normalizeLocalContext,
 } from './local-model.js'
 
@@ -91,6 +92,42 @@ export function localProviderProfile(contextWindow = LOCAL_CONTEXT) {
 
 function messageOf(error) {
   return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * The compaction policy the local route needs so the official engine can fire.
+ *
+ * `dsh-compaction-basic` refuses a target whose window cannot fit its 65,536-token
+ * headroom (`W − O − headroom` must stay positive), and that is exactly what a
+ * local window is: 32,768 or even 65,536 tokens are smaller than the official
+ * headroom, so automatic pressure compaction never runs for `llama-server`
+ * (`TargetPressureConfigError`, one warning per target, then the turn continues
+ * uncompressed). The local route therefore gets its own `modelPolicies` entry
+ * with a headroom derived from its window ({@link localCompactionHeadroom}).
+ *
+ * @param localSettings - `settings.json`'s `local` section (may be undefined).
+ * @returns `{ provider, model, headroomTokens }` for the local route.
+ */
+export function localCompactionPolicy(localSettings) {
+  const window = localSettings && localSettings.contextWindow
+  return {
+    provider: LOCAL_PROVIDER,
+    model: LOCAL_MODEL_ALIAS,
+    headroomTokens: localCompactionHeadroom(window),
+  }
+}
+
+/**
+ * The route policies written into every compaction engine: the user's own
+ * overrides plus the local route's automatic headroom. A user override for the
+ * local target always wins, so `compression_tiers` routeLines can still tune it
+ * (and it is how the value was set by hand before 3.16.4).
+ */
+export function mergeCompactionRoutes(routes, localSettings) {
+  const list = Array.isArray(routes) ? routes : []
+  const local = localCompactionPolicy(localSettings)
+  if (list.some((route) => route && route.provider === local.provider && route.model === local.model)) return list
+  return [...list, local]
 }
 
 /**

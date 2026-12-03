@@ -88,18 +88,21 @@ export const COMPACTION_HEADROOM_TOKENS = 65536
 export const LONG_WINDOW_TOKENS = 262144
 
 /**
- * Official trigger formula: `floor(min(W × thresholdRatio, W − O − 65536))`.
+ * Official trigger formula: `floor(min(W × thresholdRatio, W − O − headroom))`.
  * `O` (the request output reserve) is unknown here, so callers pass 0 for an
- * upper bound. Returns `null` when the window cannot fit the official headroom
- * or the retain budget would reach the trigger.
+ * upper bound. Returns `null` when the window cannot fit the headroom in force
+ * or the retain budget would reach the trigger. A route policy may lower the
+ * headroom (the local route does, see `localCompactionHeadroom`).
  */
-export function effectiveCompaction(level, windowTokens, outputReserveTokens = 0) {
+export function effectiveCompaction(level, windowTokens, outputReserveTokens = 0, headroomTokens = COMPACTION_HEADROOM_TOKENS) {
   const spec = compressionSpec(level)
   const window = Number(windowTokens)
   const reserve = Number(outputReserveTokens)
+  const headroom = Number(headroomTokens)
   if (!Number.isFinite(window) || window <= 0) return null
   if (!Number.isFinite(reserve) || reserve < 0) return null
-  const thresholdTokens = Math.floor(Math.min(window * spec.thresholdRatio, window - reserve - COMPACTION_HEADROOM_TOKENS))
+  const budget = Number.isFinite(headroom) && headroom >= 0 ? headroom : COMPACTION_HEADROOM_TOKENS
+  const thresholdTokens = Math.floor(Math.min(window * spec.thresholdRatio, window - reserve - budget))
   const retainTokens = Math.floor((window - reserve) * spec.retainRatio)
   if (!Number.isFinite(thresholdTokens) || thresholdTokens <= 0) return null
   if (retainTokens >= thresholdTokens) return null
@@ -107,9 +110,9 @@ export function effectiveCompaction(level, windowTokens, outputReserveTokens = 0
 }
 
 /** Number of distinct automatic thresholds the five tiers actually reach. */
-export function distinctThresholds(windowTokens, outputReserveTokens = 0) {
+export function distinctThresholds(windowTokens, outputReserveTokens = 0, headroomTokens = COMPACTION_HEADROOM_TOKENS) {
   const values = COMPRESSION_LEVELS
-    .map((id) => effectiveCompaction(id, windowTokens, outputReserveTokens))
+    .map((id) => effectiveCompaction(id, windowTokens, outputReserveTokens, headroomTokens))
     .filter(Boolean)
     .map((item) => item.thresholdTokens)
   return new Set(values).size

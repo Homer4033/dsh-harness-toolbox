@@ -13,8 +13,8 @@ import { ffmpegDownloadRunning, ffmpegStatus, prependFfmpegPath, startFfmpegDown
 import { COMPONENT_IDS, componentBinDirs, componentDownloadRunning, componentStatus, prependComponentPath, startComponentDownload } from './src/components.js'
 import { COMPONENT_ORDER, componentFolder, componentRows } from './src/component-rows.js'
 import { MODEL_IDS, modelDir, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
-import { LOCAL_MODEL_ID, LocalModelRuntime } from './src/local-model.js'
-import { ensureLocalRoute, localRouteStatus, probeLocalChat, removeLocalRoute } from './src/local-registration.js'
+import { LOCAL_MODEL_ALIAS, LOCAL_MODEL_ID, LOCAL_PROVIDER, LocalModelRuntime, localCompactionHeadroom } from './src/local-model.js'
+import { ensureLocalRoute, localRouteStatus, mergeCompactionRoutes, probeLocalChat, removeLocalRoute } from './src/local-registration.js'
 import { existingFolder, openFolder } from './src/open-folder.js'
 import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCommand } from './src/app-test.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
@@ -169,6 +169,25 @@ function readPolicy() {
 }
 
 /**
+ * The route the session's newest request was sent to, when the host exposes it.
+ * The context meter and `compression_context` use it to price the same headroom
+ * the compaction engine applies to that route.
+ */
+function routeTargetOf(session) {
+  try {
+    if (!session || typeof session.requestHeader !== 'function') return null
+    const header = session.requestHeader()
+    const config = header && header.config
+    if (config && typeof config.provider === 'string' && typeof config.model === 'string') {
+      return { provider: config.provider, model: config.model }
+    }
+  } catch {
+    // The session has no routed request yet.
+  }
+  return null
+}
+
+/**
  * First run adopts whatever policy the mounted engines already use when it
  * matches a tier, so a matching install does not change the effective tier.
  * A policy outside the five tiers falls back to `standard`. Returns `null`
@@ -197,7 +216,11 @@ async function reconcileOnce(ctx) {
   const state = ensuredState(ctx)
   if (!state) return null
   const service = safeGet(ctx, 'agentPresets')
-  return syncPresetCompaction(service, compressionSpec(state.settings.level), state.settings.modelRoutes)
+  return syncPresetCompaction(
+    service,
+    compressionSpec(state.settings.level),
+    mergeCompactionRoutes(state.settings.modelRoutes, state.settings.local),
+  )
 }
 
 /**
@@ -212,7 +235,11 @@ async function applyLevel(ctx, level, routes) {
       ...(routes === undefined ? {} : { modelRoutes: routes }),
     },
   })
-  const result = await syncPresetCompaction(safeGet(ctx, 'agentPresets'), spec, saved.settings.modelRoutes)
+  const result = await syncPresetCompaction(
+    safeGet(ctx, 'agentPresets'),
+    spec,
+    mergeCompactionRoutes(saved.settings.modelRoutes, saved.settings.local),
+  )
   return { saved, spec, result }
 }
 
@@ -457,6 +484,14 @@ export function apply(ctx) {
     }
   }
   const localModel = new LocalModelRuntime({ trace, contextWindow: localContextNow })
+  // The headroom the compaction engine applies to the local route (its policy is
+  // written with the same number). The meter prices this route with it too, so
+  // "tokens until automatic compaction" matches what will actually fire.
+  const sessionHeadroom = (session) => {
+    const target = routeTargetOf(session)
+    if (!target || target.provider !== LOCAL_PROVIDER || target.model !== LOCAL_MODEL_ALIAS) return undefined
+    return localCompactionHeadroom(localContextNow())
+  }
   // DSH's own model plane, read lazily: a deployment may mount no `llm` or no
   // `settings` service, and the panel must load either way. The route itself is
   // added through the settings service the official Models page writes with —
@@ -522,6 +557,7 @@ export function apply(ctx) {
   attachContextMeter(ctx, {
     readService: (serviceName) => safeGet(ctx, serviceName),
     readPolicy,
+    headroomForSession: sessionHeadroom,
     trace,
   })
   // The official change-request bundle shells out to `gh`; a managed copy goes
@@ -576,10 +612,11 @@ export function apply(ctx) {
       const agent = exec.agent
       const session = agent && agent.session
       const spec = readPolicy()
-      const meter = readMeter((serviceName) => safeGet(ctx, serviceName), session, spec)
+      const headroom = sessionHeadroom(session)
+      const meter = readMeter((serviceName) => safeGet(ctx, serviceName), session, spec, headroom)
       if (!meter) {
         const windowTokens = readContextWindow((serviceName) => safeGet(ctx, serviceName), session)
-        const windowNote = windowTokens ? compactionWindowNote(windowTokens) : ''
+        const windowNote = windowTokens ? compactionWindowNote(windowTokens, 0, headroom) : ''
         return {
           ok: false,
           level: readSettings(homeDir()).settings.level,
@@ -590,7 +627,7 @@ export function apply(ctx) {
             : 'compression_context is unavailable: the token meter returned no measurement.',
         }
       }
-      const windowNote = compactionWindowNote(meter.windowTokens)
+      const windowNote = compactionWindowNote(meter.windowTokens, 0, headroom)
       const level = readSettings(homeDir()).settings.level
       return {
         ok: true,
@@ -622,7 +659,7 @@ export function apply(ctx) {
     async execute(args, exec) {
       const session = exec && exec.agent ? exec.agent.session : undefined
       const windowTokens = session ? readContextWindow((serviceName) => safeGet(ctx, serviceName), session) : null
-      const windowNote = windowTokens ? compactionWindowNote(windowTokens) : ''
+      const windowNote = windowTokens ? compactionWindowNote(windowTokens, 0, sessionHeadroom(session)) : ''
       const setting = args.level !== undefined && args.level !== null && String(args.level).trim() !== ''
       const routesGiven = typeof args.routeLines === 'string'
       if (setting || routesGiven) {

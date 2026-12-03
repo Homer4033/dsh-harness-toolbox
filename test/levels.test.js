@@ -75,6 +75,18 @@ test('the tiers collapse on short windows', () => {
   assert.equal(distinctThresholds(65536, 16384), 0)
 })
 
+test('a route policy can lower the headroom for a small window', () => {
+  // The local route hands the engine its own headroom (see
+  // `localCompactionHeadroom`): 65,536 tokens of window then get a real budget
+  // instead of the official headroom swallowing it whole.
+  assert.deepEqual(effectiveCompaction('standard', 65536, 4096, 24576), { thresholdTokens: 36864, retainTokens: 9830 })
+  assert.equal(effectiveCompaction('standard', 65536), null)
+  assert.equal(effectiveCompaction('standard', 65536, 4096, 65536), null)
+  // An explicit 0 keeps the official formula honest: no headroom at all.
+  assert.equal(effectiveCompaction('standard', 65536, 4096, 0).thresholdTokens, 39321)
+  assert.equal(distinctThresholds(65536, 4096, 24576), 3)
+})
+
 test('levelForPolicy maps a mounted policy back to a tier', () => {
   assert.equal(levelForPolicy({ thresholdRatio: 0.6, retainRatio: 0.16 }), 'standard')
   assert.equal(levelForPolicy({ thresholdRatio: 0.4, retainRatio: 0.06 }), 'max')

@@ -18,15 +18,47 @@ export const LOCAL_PORT = 11435
  * Default server context. 8192 (3.16.0) could not even hold a DSH request: a
  * session's system prompt plus tool schemas is ~17.9k tokens, so llama-server
  * answered `exceed_context_size_error` before the model saw the question.
- * 32768 is the largest window measured to load *and* finish a 16k-token prompt
- * on an 8 GB card (12.3 s, Vulkan backend, KV spilled to host memory).
+ * 65536 (3.16.4) also leaves room for official compaction: its 65,536-token
+ * headroom cannot fit a 32,768-token window at all, so no tier could ever fire
+ * there. Measured on this 8 GB card: 65536 loads (Vulkan backend, KV spills to
+ * host memory, slower than 32k), 131072 is the supported maximum.
  */
-export const LOCAL_CONTEXT = 32768
+export const LOCAL_CONTEXT = 65536
+/** The 3.16.1 default; a stored value equal to it is migrated on read. */
+export const LOCAL_CONTEXT_LEGACY = 32768
 /** Bounds for the configurable window: below this a DSH prompt cannot fit. */
 export const LOCAL_CONTEXT_MIN = 8192
 export const LOCAL_CONTEXT_MAX = 131072
 export const LOCAL_MAX_TOKENS = 4096
 export const LOCAL_ENDPOINT = `http://127.0.0.1:${LOCAL_PORT}/v1`
+/**
+ * Sampling hardening for long chats (3.16.4). llama-server defaults to no
+ * repetition penalty, and this 9B model starts echoing itself once a chat gets
+ * long; 1.1 over the last 256 tokens breaks the loop without flattening answers.
+ */
+export const LOCAL_REPEAT_PENALTY = 1.1
+export const LOCAL_REPEAT_LAST_N = 256
+/**
+ * Extra pressure headroom the local route keeps below the window. The official
+ * default is 65,536 tokens, which no local window can afford; the local route
+ * instead reserves this much for the next request (the system prompt plus tool
+ * schemas alone are ~18k) and lets the rest of the window reach the trigger.
+ */
+export const LOCAL_COMPACTION_HEADROOM = 24576
+/** Smallest headroom worth writing: below this the pressure budget collapses. */
+export const LOCAL_COMPACTION_FLOOR = 4096
+
+/**
+ * Per-route `headroomTokens` for the local route, derived from its window:
+ * the budget shrinks on a small window instead of making the official engine
+ * refuse the target (`W − O − headroom` must stay positive), and never grows
+ * past {@link LOCAL_COMPACTION_HEADROOM} on a large one.
+ */
+export function localCompactionHeadroom(contextWindow) {
+  const window = normalizeLocalContext(contextWindow)
+  const budget = Math.max(LOCAL_COMPACTION_FLOOR, window - LOCAL_MAX_TOKENS - LOCAL_COMPACTION_HEADROOM)
+  return Math.min(LOCAL_COMPACTION_HEADROOM, budget)
+}
 
 /**
  * Coerce one stored context size into the supported range.
@@ -222,6 +254,15 @@ export class LocalModelRuntime {
       '-ngl', '99',
       '--alias', LOCAL_MODEL_ALIAS,
       '--jinja',
+      // Long chats in this 9B model start repeating themselves once the window
+      // fills; a small repetition penalty is the cheap fix that does not touch
+      // the prompt. Both flags are llama-server classics.
+      '--repeat-penalty', String(LOCAL_REPEAT_PENALTY),
+      '--repeat-last-n', String(LOCAL_REPEAT_LAST_N),
+      // Never let the server silently drop the oldest turns: a truncated prompt
+      // (system prompt gone) is exactly what makes the model babble. Overflow
+      // must surface as a provider error so DSH's own recovery can shrink it.
+      '--no-context-shift',
     ]
     const context = this.context()
     this.trace('local-model:spawn', { binary, model, port: LOCAL_PORT, context })

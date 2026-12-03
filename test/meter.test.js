@@ -64,6 +64,32 @@ test('a note explains collapsed or unusable windows', () => {
   assert.match(compactionWindowNote(65536, 16384), /cannot fit/)
   assert.equal(compactionWindowNote(1048576, 16384), '')
   assert.equal(compactionWindowNote(0), '')
+  // A route policy that lowers the headroom (the local route) makes a 65,536
+  // window usable again: the note then talks about collapsed tiers, not refusal.
+  assert.match(compactionWindowNote(65536, 4096), /cannot fit/)
+  assert.match(compactionWindowNote(65536, 4096, 24576), /only reach 3 distinct/)
+  assert.match(compactionWindowNote(32768, 4096, 16384), /only reach 1 distinct/)
+  assert.equal(compactionWindowNote(32768, 4096, 4096), '')
+  assert.match(compactionWindowNote(65536, 4096, 65536), /cannot fit/)
+})
+
+test('the meter prices the headroom it is given', () => {
+  const screen = (headroom) => computeContextMeter({
+    windowTokens: 65536,
+    usedTokens: 20000,
+    spec: COMPRESSION.standard,
+    headroomTokens: headroom,
+  })
+  const official = screen(65536)
+  assert.equal(official, null, 'the official headroom leaves no budget')
+  // The meter deliberately omits the request output reserve, so it reports the
+  // upper bound of the engine's trigger (`W − headroom`, capped by the ratio).
+  const local = screen(24576)
+  assert.equal(local.thresholdTokens, 39321)
+  assert.equal(local.untilCompaction, 19321)
+  // Small windows: the cap is the headroom side, not the ratio side.
+  const tiny = screen(4096)
+  assert.equal(tiny.thresholdTokens, 39321)
 })
 
 test('the report names this plugin tools', () => {
@@ -128,4 +154,45 @@ test('the tail line is injected once per 10% band', async () => {
   listener(session, { type: 'assistant/message' })
   await tick()
   assert.equal(agent.injected.length, 1)
+})
+
+test('a session on the local route is metered with that route\'s headroom', async () => {
+  let listener
+  const ctx = {
+    on(event, callback) {
+      listener = callback
+      return () => {}
+    },
+    effect(callback) {
+      return callback()
+    },
+  }
+  const agent = {
+    status: 'running',
+    injected: [],
+    inject(payload) {
+      this.injected.push(payload)
+      return Promise.resolve()
+    },
+  }
+  // A 32,768-token window with the official 65,536 headroom has no budget at
+  // all, which is exactly why local sessions used to get no [context] line.
+  const session = { header: { id: 'session-local' }, requestContext: () => ({ contextWindow: 65536 }) }
+  const headroomForSession = (current) => current === session ? 24576 : undefined
+  attachContextMeter(ctx, {
+    readService: (name) => {
+      if (name === 'tokenMeter') return { measure: () => ({ totalTokens: 20000 }) }
+      if (name === 'agents') return { get: () => ({ agent }) }
+      return undefined
+    },
+    readPolicy: () => COMPRESSION.standard,
+    headroomForSession,
+    trace: () => {},
+  })
+  listener(session, { type: 'turn/start', data: { turn: 1 } })
+  await tick()
+  assert.equal(agent.injected.length, 1)
+  // 39,321 is the meter's upper bound with the local headroom; without the
+  // route's own headroom there would be no line at all.
+  assert.match(agent.injected[0].content[0].text, /19,321 tokens until automatic compaction/)
 })
