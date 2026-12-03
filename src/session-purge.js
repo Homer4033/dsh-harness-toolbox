@@ -274,7 +274,7 @@ export class SessionPurger {
   /**
    * Sessions whose parent is no longer in the session root: hidden subagents
    * (`origin: 'subagent'`) and visible forks (parentSession, no origin). Both
-   * lose every UI entry once the parent leaves the catalog, so the panel offers
+   * lose every UI entry once the parent leaves the catalog, so the bin offers
    * them one by one. "Absent from the catalog" is the only parent test, because
    * a binned parent and a deleted parent look the same there.
    */
@@ -295,33 +295,6 @@ export class SessionPurger {
     }
     orphans.sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id))
     return orphans.map((orphan) => ({ id: orphan.id, kind: orphan.kind, title: orphan.title, createdAt: orphan.createdAt }))
-  }
-
-  /**
-   * The deletable session catalog for the panel: top-level sessions and visible
-   * forks (a hidden subagent is reached through its parent's checkbox), newest
-   * first, with the counts the confirmation shows.
-   */
-  async sessionCatalog() {
-    const headers = await this.sessionHeaders()
-    const rows = []
-    for (const header of headers.values()) {
-      if (header.origin === 'subagent') continue
-      const id = header.id
-      rows.push({
-        id,
-        title: this.cachedTitle(header),
-        cwd: typeof header.cwd === 'string' ? header.cwd : '',
-        createdAt: typeof header.createdAt === 'number' ? header.createdAt : 0,
-        origin: typeof header.origin === 'string' ? header.origin : '',
-        parentSession: typeof header.parentSession === 'string' ? header.parentSession : '',
-        live: this.isLive(id),
-        subagentCount: descendants(headers, id).length,
-        forkCount: forkDescendants(headers, id).length,
-      })
-    }
-    rows.sort((left, right) => right.createdAt - left.createdAt || left.id.localeCompare(right.id))
-    return rows
   }
 
   /** What the bin holds right now, derived from the directory tree alone. */
@@ -371,13 +344,25 @@ export class SessionPurger {
     return titled
   }
 
-  /** The panel's whole payload: bin, orphans, deletable catalog and root. */
+  /**
+   * The panel's whole payload: what the bin actually holds plus the orphan
+   * sweep.
+   *
+   * The bin lists deleted sessions only, so every row here comes from the trash
+   * directory tree (`scanBin`) — a session that still lives in DSH never shows
+   * up in the bin. Deletion is a session action: the "…" menu of the session
+   * row moves it, and it appears in the bin afterwards. Orphans stay because
+   * they have no row left in the sidebar at all, which makes the bin their only
+   * entry point; a session already in the bin is dropped from that sweep so one
+   * id is never listed twice.
+   */
   async list() {
+    const pending = await this.titledBinEntries(await this.scanBin())
+    const binned = new Set(pending.map((entry) => entry.id))
     return {
       storage: this.storageKind(),
-      pending: await this.titledBinEntries(await this.scanBin()),
-      orphans: await this.orphanSessions(),
-      sessions: await this.sessionCatalog(),
+      pending,
+      orphans: (await this.orphanSessions()).filter((entry) => !binned.has(entry.id)),
       trashRoot: this.trashRoot(),
       sessionsRoot: this.sessionsRoot() || '',
       lastPurged: this.lastPurged,

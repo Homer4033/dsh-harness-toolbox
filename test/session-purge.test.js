@@ -290,7 +290,7 @@ test('a live session is stopped and evicted before its files move; a cold one ge
   }
 })
 
-test('list carries bin rows with cached titles, orphans, and the deletable catalog', async () => {
+test('list carries only binned rows, never a live session catalog', async () => {
   const home = makeHome()
   try {
     const root = join(home, 'sessions')
@@ -302,12 +302,14 @@ test('list carries bin rows with cached titles, orphans, and the deletable catal
     mkdirSync(binned, { recursive: true })
     writeFileSync(join(binned, 'session.v4.jsonl'), `${JSON.stringify({ id: 'binned', cwd: 'D:\\demo', createdAt: 1 })}\n`)
     makeSession(root, 'binned', { cwd: 'D:\\demo' })
+    // The binned subagent is still in the persistence catalog until DSH restarts,
+    // so it would otherwise appear twice: in the bin and in the orphan sweep.
     const headers = headersOf([
       { id: 'visible', cwd: 'D:\\demo' },
       { id: 'orphan-sub', parentSession: 'gone', origin: 'subagent' },
       { id: 'orphan-fork', parentSession: 'gone' },
       { id: 'hidden', parentSession: 'visible', origin: 'subagent' },
-      { id: 'binned' },
+      { id: 'binned', parentSession: 'gone', origin: 'subagent' },
     ])
     const world = makePurger(home, { headers, titles: { visible: 'Visible title', binned: 'Binned title' } })
     const payload = await world.purger.list()
@@ -315,14 +317,16 @@ test('list carries bin rows with cached titles, orphans, and the deletable catal
     assert.equal(payload.sessionsRoot, root)
     assert.deepEqual(payload.pending.map((entry) => entry.id), ['binned'])
     assert.equal(payload.pending[0].title, 'Binned title')
-    // Same createdAt, so the id breaks the tie.
+    // Same createdAt, so the id breaks the tie; the binned id is not repeated.
     assert.deepEqual(payload.orphans.map((entry) => entry.id), ['orphan-fork', 'orphan-sub'])
     assert.deepEqual(payload.orphans.map((entry) => entry.kind), ['fork', 'subagent'])
-    assert.equal(payload.sessions.some((row) => row.id === 'hidden'), false)
-    const visible = payload.sessions.find((row) => row.id === 'visible')
-    assert.equal(visible.title, 'Visible title')
-    assert.equal(visible.subagentCount, 1)
-    assert.equal(visible.live, false)
+    // The bin lists deleted sessions only: no live catalog rides along, so a
+    // session that still exists in DSH can never show up as a bin row.
+    assert.equal('sessions' in payload, false, 'the payload carries no live session catalog')
+    const rows = JSON.stringify(payload.pending) + JSON.stringify(payload.orphans)
+    for (const id of ['visible', 'hidden']) {
+      assert.equal(rows.includes(id), false, `${id} still lives in DSH and must not be a bin row`)
+    }
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -410,7 +414,7 @@ test('a library-less context still lists the bin and never throws', async () => 
     const payload = await purger.list()
     assert.deepEqual(payload.pending, [])
     assert.deepEqual(payload.orphans, [])
-    assert.deepEqual(payload.sessions, [])
+    assert.equal('sessions' in payload, false)
     assert.equal(payload.sessionsRoot, join(home, 'sessions'))
     const rootless = new SessionPurger({ ctx: {}, home: '', trace: () => {} })
     assert.equal(rootless.sessionsRoot(), undefined)
@@ -449,7 +453,7 @@ test('a Cordis-strict context still reads persistence through get() instead of t
     const purger = new SessionPurger({ ctx: strict, home, trace: () => {} })
     assert.equal(purger.sessionsRoot(), resolve(join(home, 'sessions')))
     const payload = await purger.list()
-    assert.deepEqual(payload.sessions, [])
+    assert.equal('sessions' in payload, false)
     assert.deepEqual(payload.pending, [])
     assert.deepEqual(payload.orphans, [])
   } finally {

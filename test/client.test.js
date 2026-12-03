@@ -546,7 +546,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'repoSelectLabel', 'repoNone', 'repoTitle', 'repoTruncated',
       'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup',
       'trashEntry', 'trashEntryAria', 'trashDialogTitle', 'trashClose',
-      'trashTitle', 'trashSessions', 'trashBin', 'trashOrphans', 'trashEmpty', 'trashNoSessions', 'trashNoOrphans',
+      'trashTitle', 'trashBin', 'trashOrphans', 'trashEmpty', 'trashNoOrphans',
       'trashLive', 'trashSubagents', 'trashForks', 'trashMove', 'trashRestore', 'trashPurge', 'trashEmptyAll',
       'trashRefresh', 'trashConfirmMove', 'trashCancel', 'trashIncludeSubagents', 'trashPlanned', 'trashDirs',
       'trashMoved', 'trashRestored', 'trashEmptyConfirm', 'trashPurgeConfirm', 'trashEmptied', 'trashWorking',
@@ -1642,17 +1642,6 @@ function trashPayload(overrides = {}) {
     ok: true,
     sessionsRoot: 'C:/Users/x/.dsh/sessions',
     trashRoot: 'C:/Users/x/.dsh/compression-tiers/session-trash',
-    sessions: [{
-      id: 's1',
-      title: 'First session',
-      cwd: 'D:/work',
-      createdAt: 2,
-      live: true,
-      subagentCount: 2,
-      forkCount: 1,
-      origin: '',
-      parentSession: '',
-    }],
     pending: [{ id: 'b1', projectDir: '--D-work--', title: 'Binned session', origin: '', parentSession: '' }],
     orphans: [
       { id: 'o1', kind: 'fork', title: '', createdAt: 1 },
@@ -1670,36 +1659,33 @@ function renderTrashPage(states) {
   return collect(plugin.__test.trash.page({ t: (key) => key }))
 }
 
-test('the trash page lists sessions, the bin and orphans, with every action visible', () => {
+test('the trash page lists the bin and the orphan sweep, with every action visible', () => {
   const payload = trashPayload()
   const plan = {
-    sessionId: 's1',
+    sessionId: 'o1',
     sessionsRoot: 'C:/Users/x/.dsh/sessions',
     includeSubagents: false,
-    targets: [{ id: 's1', live: true }, { id: 's2', live: false }],
+    targets: [{ id: 'o1', live: true }, { id: 's2', live: false }],
     subagentCount: 1,
     forkCount: 0,
   }
   const nodes = renderTrashPage([payload, '', false, plan, false, '', false])
   const actions = nodes.filter((node) => node.type === 'button' && node.props['data-action']).map((node) => node.props['data-action'])
-  for (const action of ['trash-move-s1', 'trash-restore-b1', 'trash-purge-b1', 'trash-orphan-o1', 'trash-orphan-o2', 'trash-empty', 'trash-refresh']) {
+  for (const action of ['trash-restore-b1', 'trash-purge-b1', 'trash-orphan-o1', 'trash-orphan-o2', 'trash-empty', 'trash-refresh']) {
     assert.ok(actions.includes(action), `missing action ${action}`)
   }
-  assert.ok(actions.includes('trash-confirm-s1'), 'the confirmation has a confirm button')
-  assert.ok(actions.includes('trash-cancel-s1'), 'the confirmation has a cancel button')
+  assert.ok(actions.includes('trash-confirm-o1'), 'the confirmation has a confirm button')
+  assert.ok(actions.includes('trash-cancel-o1'), 'the confirmation has a cancel button')
   // The delete action reads as destructive: the danger modifier only recolours
   // the label, the button itself keeps the shared standard.
-  for (const action of ['trash-move-s1', 'trash-orphan-o1', 'trash-confirm-s1']) {
+  for (const action of ['trash-orphan-o1', 'trash-confirm-o1']) {
     assert.match(String(buttonOf(nodes, action).props.className), /(^|\s)ct-btn--danger(\s|$)/, `${action} is marked destructive`)
   }
   assert.ok(nodes.some((node) => node.props['data-trash'] === true))
-  assert.ok(nodes.find((node) => node.props['data-trash-session'] === 's1'), 'the session row renders')
   assert.ok(nodes.find((node) => node.props['data-trash-binned'] === 'b1'), 'the binned row renders')
   assert.ok(nodes.find((node) => node.props['data-trash-orphan'] === 'o1'), 'the orphan row renders')
   const text = deepText({ props: { children: nodes } })
-  assert.match(text, /First session/)
   assert.match(text, /Binned session/)
-  assert.match(text, /trashLive/)
   assert.match(text, /trashSubagents/)
   assert.match(text, /trashForks/)
   assert.match(text, /trashIncludeSubagents/)
@@ -1712,16 +1698,16 @@ test('the trash page lists sessions, the bin and orphans, with every action visi
 
   // Busy disables every row action instead of hiding it.
   const busy = renderTrashPage([payload, '', true, null, false, '', false])
-  assert.equal(buttonOf(busy, 'trash-move-s1').props.disabled, true)
   assert.equal(buttonOf(busy, 'trash-restore-b1').props.disabled, true)
+  assert.equal(buttonOf(busy, 'trash-purge-b1').props.disabled, true)
   assert.equal(buttonOf(busy, 'trash-empty').props.disabled, true)
 
   // An empty bin disables "empty" with the reason in its title.
-  const empty = renderTrashPage([trashPayload({ pending: [], orphans: [], sessions: [] }), '', false, null, false, '', false])
+  const empty = renderTrashPage([trashPayload({ pending: [], orphans: [] }), '', false, null, false, '', false])
   assert.equal(buttonOf(empty, 'trash-empty').props.disabled, true)
   assert.equal(buttonOf(empty, 'trash-empty').props.title, 'trashEmpty')
-  assert.match(deepText({ props: { children: empty } }), /trashNoSessions/)
   assert.match(deepText({ props: { children: empty } }), /trashEmpty/)
+  assert.match(deepText({ props: { children: empty } }), /trashNoOrphans/)
 
   // Before the payload arrives the heading and the buttons are still there.
   const loading = renderTrashPage([null, '', false, null, false, '', false])
@@ -1731,19 +1717,38 @@ test('the trash page lists sessions, the bin and orphans, with every action visi
   assert.match(source, /trashEntry: 'Recycle bin'/)
 })
 
+test('the bin never lists a session that is still alive in DSH', () => {
+  // A live catalog in the payload (an older server, a hand-made request) is not
+  // a bin row: the bin draws what it holds and nothing else, and the strings
+  // that used to label that catalog are gone from both dictionaries.
+  const nodes = renderTrashPage([trashPayload({
+    sessions: [{ id: 's1', title: 'First session', cwd: 'D:/work', live: true, subagentCount: 2, forkCount: 1 }],
+  }), '', false, null, false, '', false])
+  assert.equal(nodes.some((node) => node.props['data-trash-session'] !== undefined), false, 'no live session row')
+  assert.equal(nodes.some((node) => node.props['data-trash-sessions'] !== undefined), false, 'no live session list')
+  const text = deepText({ props: { children: nodes } })
+  assert.equal(text.includes('First session'), false, 'a live session title never reaches the bin')
+  assert.equal(text.includes('D:/work'), false)
+  // The session-root label contains the old word, so match the key itself.
+  assert.equal(/trashSessions(?!Root)/.test(text), false)
+  assert.equal(text.includes('trashNoSessions'), false)
+  assert.equal(text.includes('trashLive'), false)
+  assert.equal(/trashSessions:|trashNoSessions:/.test(source), false, 'the labels are deleted, not re-added')
+})
+
 test('the trash page refuses moves on a SQLite store but still lets the bin empty', () => {
   const nodes = renderTrashPage([trashPayload({ storage: 'sqlite' }), '', false, null, false, '', false])
   const text = deepText({ props: { children: nodes } })
   assert.match(text, /trashSqliteNote/)
   // Every action still renders; only the directory-based ones are disabled and
   // carry the reason in their title.
-  assert.equal(buttonOf(nodes, 'trash-move-s1').props.disabled, true)
-  assert.equal(buttonOf(nodes, 'trash-move-s1').props.title, 'trashSqliteNote')
+  assert.equal(buttonOf(nodes, 'trash-orphan-o1').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'trash-orphan-o1').props.title, 'trashSqliteNote')
   assert.equal(buttonOf(nodes, 'trash-restore-b1').props.disabled, true)
   assert.equal(buttonOf(nodes, 'trash-restore-b1').props.title, 'trashSqliteNote')
   assert.equal(buttonOf(nodes, 'trash-empty').props.disabled, false)
   const jsonl = renderTrashPage([trashPayload({ storage: 'jsonl' }), '', false, null, false, '', false])
-  assert.equal(buttonOf(jsonl, 'trash-move-s1').props.disabled, false)
+  assert.equal(buttonOf(jsonl, 'trash-orphan-o1').props.disabled, false)
   assert.equal(deepText({ props: { children: jsonl } }).includes('trashSqliteNote'), false)
 })
 

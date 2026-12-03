@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.16.2'
+    const PLUGIN_VERSION = '3.16.3'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -622,11 +622,9 @@ const CONTROL_API = '/compression-tiers/api/control'
         trashDialogTitle: '删除会话',
         trashClose: '关闭回收站',
         trashTitle: '会话回收站',
-        trashSessions: '可删除的会话',
         trashBin: '待删除',
         trashOrphans: '孤儿会话（父会话已不在）',
         trashEmpty: '回收站为空',
-        trashNoSessions: '没有可删除的会话',
         trashNoOrphans: '没有孤儿会话',
         trashLive: '运行中',
         trashSubagents: '隐藏子会话',
@@ -997,11 +995,9 @@ const CONTROL_API = '/compression-tiers/api/control'
         trashDialogTitle: 'Delete session',
         trashClose: 'Close the recycle bin',
         trashTitle: 'Session recycle bin',
-        trashSessions: 'Sessions you can delete',
         trashBin: 'Waiting to be deleted',
         trashOrphans: 'Orphans (parent gone)',
         trashEmpty: 'The bin is empty',
-        trashNoSessions: 'No sessions to delete',
         trashNoOrphans: 'No orphan sessions',
         trashLive: 'live',
         trashSubagents: 'hidden subagents',
@@ -6123,33 +6119,15 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           ]))
       }
 
-      const sessions = payload && Array.isArray(payload.sessions) ? payload.sessions : []
       const pending = payload && Array.isArray(payload.pending) ? payload.pending : []
       const orphans = payload && Array.isArray(payload.orphans) ? payload.orphans : []
       const sqlite = Boolean(payload && payload.storage === 'sqlite')
 
-      const sessionNodes = sessions.length
-        ? sessions.map(function (row) {
-          const badges = []
-          if (row.live) badges.push(h('span', { className: 'ct-item-pin', key: 'live' }, t('trashLive')))
-          if (row.subagentCount > 0) badges.push(h('span', { className: 'ct-item-pin', key: 'sub' }, t('trashSubagents') + ' ' + row.subagentCount))
-          if (row.forkCount > 0) badges.push(h('span', { className: 'ct-item-pin', key: 'fork' }, t('trashForks') + ' ' + row.forkCount))
-          return h('div', { className: 'ct-item', key: row.id, 'data-trash-session': row.id },
-            h('div', { className: 'ct-item-main' },
-              h('strong', { className: 'ct-item-name' }, titleOf(row)),
-              badges,
-              h('span', { className: 'ct-item-state' }, row.cwd || '')),
-            actionRow([
-              actionButton('trash-move-' + row.id, t('trashMove'), {
-                disabled: busy || sqlite,
-                title: sqlite ? t('trashSqliteNote') : '',
-                danger: true,
-                onClick: function () { askPlan(row.id) },
-              }),
-            ]),
-            confirmNode(row))
-        })
-        : [h('p', { className: 'ct-note', key: 'trash-sessions-empty' }, t('trashNoSessions'))]
+      // The bin lists deleted sessions only: every row comes from `session-trash`.
+      // A session that still lives in DSH is deleted from its own "…" menu, so
+      // nothing that has not been moved is drawn here. The orphan sweep stays —
+      // those sessions have no row left anywhere else, which makes the bin their
+      // only entry point.
 
       const pendingNodes = pending.length
         ? pending.map(function (row) {
@@ -6181,7 +6159,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
               h('span', { className: 'ct-item-state' }, row.id)),
             actionRow([
               actionButton('trash-orphan-' + row.id, t('trashMove'), {
-                disabled: busy,
+                disabled: busy || sqlite,
+                title: sqlite ? t('trashSqliteNote') : '',
                 danger: true,
                 onClick: function () { askPlan(row.id) },
               }),
@@ -6194,7 +6173,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const sessionsRootText = payload ? t('trashSessionsRoot') + t('sep') + (payload.sessionsRoot || '—') : ''
       const statusText = !payload
         ? t('loading')
-        : t('trashSessions') + ' ' + sessions.length + ' · ' + t('trashBin') + ' ' + pending.length
+        : t('trashBin') + ' ' + pending.length
 
       return h('section', { className: 'ct-panel', key: 'trash', 'data-trash': true },
         h('div', { className: 'ct-rules-head' },
@@ -6203,8 +6182,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         rootText ? h('p', { className: 'ct-note' }, rootText) : null,
         sessionsRootText ? h('p', { className: 'ct-note' }, sessionsRootText) : null,
         sqlite ? h('p', { className: 'ct-note ct-note--error', role: 'status' }, t('trashSqliteNote')) : null,
-        h('h4', { className: 'ct-list-head' }, t('trashSessions')),
-        h('div', { className: 'ct-list', 'data-trash-sessions': true }, sessionNodes),
         h('h4', { className: 'ct-list-head' }, t('trashBin')),
         h('div', { className: 'ct-list', 'data-trash-bin': true }, pendingNodes),
         h('h4', { className: 'ct-list-head' }, t('trashOrphans')),
@@ -6228,7 +6205,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
      * two-step delete. That is a session action, not a plugin setting: it lives
      * in the session "…" menu (move to bin), in a sidebar footer entry (open the
      * bin, with a pending count), and in two overlays (the move confirmation and
-     * the bin panel). The settings panel keeps only plugin configuration.
+     * the bin panel). The bin panel lists what the bin holds — a session that
+     * still exists in DSH is not drawn there; its own "…" menu is the delete
+     * entry. The settings panel keeps only plugin configuration.
      */
     const trashUi = { open: false, request: null, version: 0 }
     const trashListeners = new Set()

@@ -12,10 +12,10 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.16.2-0f172a?style=flat-square" alt="Version 3.16.2" />
+  <img src="https://img.shields.io/badge/Version-3.16.3-0f172a?style=flat-square" alt="Version 3.16.3" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-531%20passing-16a34a?style=flat-square" alt="531 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-532%20passing-16a34a?style=flat-square" alt="532 tests passing" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -283,13 +283,13 @@ save|run|open }` 之外，目录必须是 DSH home 之外的绝对路径，写�
 
 DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，并把它拆成**两步**。删会话是**会话级动作**，入口跟着会话走（与上游 `dsh-plugin-session-purge` 一致），不在插件设置面板里：
 
-- **会话「…」菜单**里多一行「放入回收站」，排在宿主自己的归档之后：先出确认框（列出将移出的目录数、运行中标记，子会话可以取消勾选），确认后才动。
-- **侧栏页脚的「回收站」入口**（带待删数量）：点开是回收站浮层，列出待删除、待恢复与孤儿会话，底部是「清空回收站」与「刷新」。面板导航里没有回收站分页。
+- **会话「…」菜单**里多一行「删除会话」，排在宿主自己的归档之后：先出确认框（列出将移出的目录数、运行中标记，子会话可以取消勾选），确认后才动。
+- **侧栏页脚的「回收站」入口**（带待删数量）：点开是回收站浮层，只列出**已经删进回收站**的会话（恢复 / 立刻删除）与孤儿会话，底部是「清空回收站」与「刷新」。面板导航里没有回收站分页。
 
 1. **放入回收站**：停掉该会话正在跑的工作、驱逐宿主内存里的条目（Windows 上写句柄因此立刻释放）、从工作区成员名单里摘掉它（这一条让侧栏行消失），然后把**整个会话目录** rename 进回收站。这一步**不删任何字节**，随时可以恢复。
 2. **真正删除**：发生在**下次启动 DSH** 时（插件激活时扫描回收站），或在回收站浮层里点「清空回收站」/「立刻删除」。删的是会话目录、投影缓存记录、spill 溢出、工作区成员名单与归档 / 置顶标志。
 
-浮层分三段：**可删除的会话**（标出运行中、隐藏子会话数、分叉会话数；也可以用行内「放入回收站」）、**待删除**（恢复 / 立刻删除）、**孤儿会话**（父会话已不在的隐藏子会话与分叉会话，侧栏已经没有入口，只能在这里逐个处理）。回收站位置是 `<DSH home>/compression-tiers/session-trash/`。
+浮层只有两段：**待删除**（恢复 / 立刻删除）与**孤儿会话**（父会话已不在的隐藏子会话与分叉会话，侧栏已经没有入口，只能在这里逐个处理）。3.16.3 起浮层不再列「可删除的会话」——还在 DSH 里的会话不会显示成回收站条目，删它请用那个会话自己的「…」菜单。回收站位置是 `<DSH home>/compression-tiers/session-trash/`。
 
 **不删**附件字节（内容寻址、多个会话共用）与搜索索引（派生数据自行对账）。**没有智能体工具**：模型不能自己删会话，只有你手点才会发生。恢复后要**重启一次 DSH** 才能继续在那个会话里对话（运行时与页面状态是启动时建立的）。细节、接口与安全闸门见 [docs/SESSION-PURGE.md](docs/SESSION-PURGE.md)。
 
@@ -463,10 +463,10 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.16.2`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.16.3`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十二个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.16.2` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.16.3` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。
@@ -479,7 +479,7 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 - **本机用量只读**：`<DSH home>/storages/session_projcache/sessions/*.json` 由宿主自己写，插件只读、不写、不复制。
 - **托管安装**：下载 → `.staging` → 自检 → `moveIntoPlace()` 原子替换 → 失败回滚；已下载完的归档在下一次重试时复用，不再白下第二遍——但**只有完整下载才落成归档**（body 比 `content-length` 短算可重试的断点续传），归档解压不出二进制或暂存自检失败时会先删掉它，下一次重新下载而不是反复解压同一个坏文件。
 - **发布边界**：会话绑定的仓库只改 `github_push` 的推送目标，不克隆、不切分支、不动会话工作区；绑定归一化为 `owner/name`，非法值丢弃，最多 200 条。
-- **测试**：`npm test` 531 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾三个按钮含「打开文件目录」、行内不再有路径、不再有 `ct-component`）、两个本地模型（FLUX 的 18 个 diffusers 文件与 DeepSeek 的单个 Q4_K_M GGUF、各自总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、对话区不再画底光（`__test.glow` 不存在、样式表里没有 `--ct-glow-height` / 背景渐变 / 底座 `::before` 复制层）、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
+- **测试**：`npm test` 532 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾三个按钮含「打开文件目录」、行内不再有路径、不再有 `ct-component`）、两个本地模型（FLUX 的 18 个 diffusers 文件与 DeepSeek 的单个 Q4_K_M GGUF、各自总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、对话区不再画底光（`__test.glow` 不存在、样式表里没有 `--ct-glow-height` / 背景渐变 / 底座 `::before` 复制层）、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
 
 </details>
 

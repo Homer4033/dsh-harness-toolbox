@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.3 — 2026-12-03
+
+- **回收站不再显示没被删掉的会话**（用户：「回收站不要显示未删除的会话项。」）：回收站浮层原来把 `list()` 返回的整份「可删除的会话」目录也画了进去，于是还在 DSH 侧栏里的会话（包括运行中的、带隐藏子会话的）全都躺在回收站里，看起来像回收站装了一堆没删掉的东西。
+  - 服务端：`SessionPurger.list()` 不再返回 `sessions`，`sessionCatalog()` 删除；`pending` 依旧只来自回收站目录树（`scanBin()`），所以浮层里的每一条都真的被 `move` 移进过 `<home>/compression-tiers/session-trash/`。孤儿段（父会话已不在的隐藏子会话 / 可见分叉）保留，但已进回收站的 id 会被剔除，同一个会话不会在两段里各出现一次。
+  - 面板：删除「可删除的会话」段与 `trashSessions` / `trashNoSessions` 两个键（中英），标题旁的状态行只写回收站条数；空状态变成「回收站为空」/「没有孤儿会话」。复活的会话从它自己的「…」菜单删，入口不变。
+  - 孤儿的 `删除会话` 在 SQLite 会话存储下也置灰并写原因（原来是唯一没接上的目录型动作）。
+  - 测试 531 → 532：`test/session-purge.test.js` 改为断言 payload 没有 `sessions`、活会话 id 不进 `pending` / `orphans`、已进回收站的 id 不进孤儿段；`test/client.test.js` 新增「喂进 `sessions` 的活会话不渲染」的用例，并保留 SQLite 下孤儿按钮置灰的断言。
+  - **渲染未验证**：新形态没有在装好的 DSH 窗口里截图复验（浮层挂在宿主的 `shell.overlay` 里，`app_test` 只能驱动 `.ct-page`）；结论来自组件树断言（无 `data-trash-session` / `data-trash-sessions`、活会话标题与 cwd 不出现）。
+- 版本 `package.json` / `client.js` 同步到 `3.16.3`；契约第 28 条、`docs/CONSTRAINTS.md`、`docs/UI.md`、`docs/VERIFY.md` 与 README 同步说明。
+
 ## 3.16.2 — 2026-12-03
 
 - **本地模型的「思考」交给 DSH 自己的推理档控制**（用户：「本地模型的思考添加开关控制」「跟 DSH 的开关一样」）：不再由插件另做开关，而是把思考能力声明在注册的 route 上，用官方模型菜单里那行推理等级来开关——这和 DSH 自己模型的做法完全一致，也会一并出现在本插件注入的那条滑块里。
