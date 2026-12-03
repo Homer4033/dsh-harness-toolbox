@@ -46,9 +46,22 @@ export const LOCAL_AUTH_HEADER = 'authorization'
 export const LOCAL_AUTH_VALUE = 'Bearer local'
 
 /**
+ * pi-ai thinking format that turns the harness's reasoning selection into the
+ * chat-template switch llama.cpp actually reads. It sends exactly
+ * `chat_template_kwargs = { enable_thinking: <effort selected>, preserve_thinking: true }`,
+ * which the pinned Qwen3.x template honours: measured on the shipped GGUF,
+ * `enable_thinking: false` returns no `reasoning_content` at all (2 tokens for
+ * "2+2" instead of 29), and `true` reasons first.
+ */
+export const LOCAL_THINKING_FORMAT = 'qwen-chat-template'
+/** The levels the local route offers: thinking off, or on (llama.cpp has no gradation). */
+export const LOCAL_THINKING_EFFORTS = { off: null, high: 'high' }
+
+/**
  * The one provider profile this plugin contributes. Kept as a function (not a
  * frozen constant) so a caller can never hand a shared object to the settings
  * writer, which mutates the section it is given.
+ * @param contextWindow - window the server will be started with.
  * @returns a fresh pi-ai provider profile for the local route.
  */
 export function localProviderProfile(contextWindow = LOCAL_CONTEXT) {
@@ -57,6 +70,11 @@ export function localProviderProfile(contextWindow = LOCAL_CONTEXT) {
     api: 'openai-completions',
     baseURL: LOCAL_ENDPOINT,
     headers: { [LOCAL_AUTH_HEADER]: LOCAL_AUTH_VALUE },
+    // Thinking is DSH's own reasoning control, not a plugin switch: the
+    // profile declares a default level and the levels a session may pick, and
+    // the format below maps that pick onto enable_thinking.
+    reasoning: 'high',
+    compat: { thinkingFormat: LOCAL_THINKING_FORMAT },
     models: [
       {
         id: LOCAL_MODEL_ALIAS,
@@ -65,6 +83,7 @@ export function localProviderProfile(contextWindow = LOCAL_CONTEXT) {
         // mismatch makes DSH plan for capacity llama-server does not have.
         contextWindow: normalizeLocalContext(contextWindow, LOCAL_CONTEXT),
         maxTokens: LOCAL_MAX_TOKENS,
+        reasoningEfforts: { ...LOCAL_THINKING_EFFORTS },
       },
     ],
   }
@@ -154,13 +173,13 @@ export async function localRouteStatus(host) {
 }
 
 /**
- * The context window the stored profile advertises, or null when it cannot be
- * read (no descriptor, no settings service, a hand-written profile).
+ * The facts this plugin owns in the stored profile. Anything else in it may be
+ * a user's edit and is never used to decide a rewrite.
  * @param settings - the `settings` service, or undefined.
  * @param settingsNs - the pi-ai entry id.
- * @returns the stored `contextWindow`, or null.
+ * @returns `{ contextWindow, thinking }`, or null when the profile cannot be read.
  */
-function storedContextWindow(settings, settingsNs) {
+function storedRouteFacts(settings, settingsNs) {
   if (!settings || typeof settings.describe !== 'function') return null
   try {
     const row = settings.describe().find((item) => item && item.ns === settingsNs)
@@ -170,7 +189,13 @@ function storedContextWindow(settings, settingsNs) {
     const first = models[0]
     if (!first || typeof first !== 'object') return null
     const window = Number(first.contextWindow)
-    return Number.isFinite(window) && window > 0 ? window : null
+    const efforts = first.reasoningEfforts
+    const thinking = Boolean(profile && profile.compat && profile.compat.thinkingFormat === LOCAL_THINKING_FORMAT)
+      && Boolean(efforts && typeof efforts === 'object' && !Array.isArray(efforts) && Object.keys(efforts).length > 0)
+    return {
+      contextWindow: Number.isFinite(window) && window > 0 ? window : null,
+      thinking,
+    }
   } catch {
     return null
   }
@@ -202,9 +227,11 @@ export async function ensureLocalRoute(host, { contextWindow = LOCAL_CONTEXT } =
   const window = desiredContextWindow(contextWindow)
   const registered = localRouteRegistered(llm)
   if (registered) {
-    const stored = storedContextWindow(settings, settingsNs)
+    const stored = storedRouteFacts(settings, settingsNs)
     // Unreadable is not the same as wrong: leave a profile we cannot inspect.
-    if (stored === null || stored === window) {
+    // A matching window *and* thinking capability means the profile this plugin
+    // owns is current, so a user's edits stay untouched.
+    if (stored === null || (stored.contextWindow === window && stored.thinking)) {
       return { registered: true, wrote: false, error: '', contextWindow: window }
     }
   }

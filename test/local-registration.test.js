@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   LOCAL_AUTH_VALUE,
   LOCAL_CHAT_PROMPT,
+  LOCAL_THINKING_EFFORTS,
+  LOCAL_THINKING_FORMAT,
   LOCAL_PI_AI_PACKAGE,
   LOCAL_SETTINGS_NS,
   ensureLocalRoute,
@@ -86,11 +88,16 @@ test('the local profile is a keyless OpenAI-compatible route on the panel endpoi
   // header is load-bearing rather than decoration.
   assert.deepEqual(profile.headers, { authorization: LOCAL_AUTH_VALUE })
   assert.equal('apiKeyEnv' in profile, false)
+  // Thinking is DSH's own reasoning control: a default level, the selectable
+  // levels, and the format that maps the pick onto the chat template switch.
+  assert.equal(profile.reasoning, 'high')
+  assert.deepEqual(profile.compat, { thinkingFormat: LOCAL_THINKING_FORMAT })
   assert.deepEqual(profile.models, [{
     id: LOCAL_MODEL_ALIAS,
     name: LOCAL_MODEL_NAME,
     contextWindow: LOCAL_CONTEXT,
     maxTokens: LOCAL_MAX_TOKENS,
+    reasoningEfforts: LOCAL_THINKING_EFFORTS,
   }])
   // Fresh object per call: the settings writer mutates the section it is given.
   assert.notEqual(localProviderProfile(), profile)
@@ -182,6 +189,34 @@ test('a changed context window rewrites the stored route', async () => {
   const blind = await ensureLocalRoute(host, { contextWindow: 16384 })
   assert.equal(blind.wrote, false)
   assert.equal(blind.registered, true)
+})
+
+test('a profile from before the thinking switch is rewritten once', async () => {
+  const llm = fakeLlm()
+  const settings = fakeSettings(llm)
+  const host = hostFor({ llm, settings })
+  // What 3.16.1 stored: matching window, no thinking capability at all.
+  settings.sections.set(LOCAL_SETTINGS_NS, {
+    providers: {
+      [LOCAL_PROVIDER]: {
+        displayName: 'llama.cpp (local)',
+        api: 'openai-completions',
+        baseURL: LOCAL_ENDPOINT,
+        models: [{ id: LOCAL_MODEL_ALIAS, name: LOCAL_MODEL_NAME, contextWindow: LOCAL_CONTEXT, maxTokens: LOCAL_MAX_TOKENS }],
+      },
+    },
+  })
+  llm.register(LOCAL_PROVIDER)
+
+  const upgraded = await ensureLocalRoute(host)
+  assert.equal(upgraded.wrote, true)
+  const stored = settings.sections.get(LOCAL_SETTINGS_NS).providers[LOCAL_PROVIDER]
+  assert.equal(stored.reasoning, 'high')
+  assert.deepEqual(stored.compat, { thinkingFormat: LOCAL_THINKING_FORMAT })
+  assert.deepEqual(stored.models[0].reasoningEfforts, LOCAL_THINKING_EFFORTS)
+
+  const again = await ensureLocalRoute(host)
+  assert.equal(again.wrote, false, 'a current profile is not rewritten')
 })
 
 test('registration failures are reported instead of thrown', async () => {

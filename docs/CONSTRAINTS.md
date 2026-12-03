@@ -192,4 +192,6 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 
 **窗口必须与路由同值（3.16.1）**：`llama-server` 的 `-c` 取自 `settings.json` 的 `local.contextWindow`（默认 32768，范围 8192–131072，`normalizeLocalContext()` 一处归一；8192 连一次 DSH 请求都装不下——实测 prompt 17,900 tokens 被 `exceed_context_size_error` 拒绝）。`ensureLocalRoute(host, { contextWindow })` 用 `settings.describe()` 读出已存 profile 的窗口，**不一致就重写 profile**（写前读不到就当不知道，不动用户的 profile）；这样 DSH 的容量规划与服务器真实容量一致。改窗口后必须重启本地服务（`-c` 是进程级参数），面板状态行会显示当前窗口。
 
+**思考开关跟着 DSH 的推理档走（3.16.2）**：本地模型不另设开关，而是把能力声明进 route：`reasoning: 'high'`（默认思考）、`compat.thinkingFormat: 'qwen-chat-template'`、`models[].reasoningEfforts: { off: null, high: 'high' }`。pi-ai 的这个格式发出 `chat_template_kwargs = { enable_thinking: <选了档位>, preserve_thinking: true }`，实测这台机器上的 GGUF：`enable_thinking: false` 时「2+2」只花 2 tokens、无 `reasoning_content`；默认 29 tokens 且先思考。只给 Off / High 两档，llama.cpp 没有梯度，别假装有。`ensureLocalRoute()` 判断是否重写时同时看窗口与思考能力，升级后自动补齐一次。
+
 **自动注册只在请求上下文里做**：设置写入走 config editor 的 HMR 事务，**在 compose 阶段调用会报 `HMR transactions cannot be nested`**（实测：装完插件 hot-reload 时自动注册必失败）。因此自动注册由 `GET /compression-tiers/api/models` 触发，并同时要求：GGUF 完整、`settings.json` 的 `local.autoRegister` 不为 false、距上次尝试超过 60 秒。「移除注册」把它置 false（用户意图，下次启动也不写回），「注册到 DSH」置回 true。面板的「测试对话」必须走官方 `ctx.llm.stream`（provider `local-llama`、model 别名、`AbortController` 超时），不得直接打 `/v1/chat/completions` 冒充「DSH 能对话」。

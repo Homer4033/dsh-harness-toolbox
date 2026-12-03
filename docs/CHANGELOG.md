@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.2 — 2026-12-03
+
+- **本地模型的「思考」交给 DSH 自己的推理档控制**（用户：「本地模型的思考添加开关控制」「跟 DSH 的开关一样」）：不再由插件另做开关，而是把思考能力声明在注册的 route 上，用官方模型菜单里那行推理等级来开关——这和 DSH 自己模型的做法完全一致，也会一并出现在本插件注入的那条滑块里。
+  - route profile 增加 `reasoning: 'high'`（默认思考）、`compat.thinkingFormat: 'qwen-chat-template'` 与 `models[].reasoningEfforts: { off: null, high: 'high' }`。pi-ai 的这个格式发出的正是 llama.cpp 读的那套：`chat_template_kwargs = { enable_thinking: <是否选了档位>, preserve_thinking: true }`。
+  - **实测这台机器上的 GGUF**（`--jinja`，32768 上下文）：不带 kwarg 时「2+2」消耗 29 tokens 且带 `reasoning_content`；`enable_thinking: false` 时只剩 **2 tokens、没有 reasoning_content**，答案仍然正确；`true` 时恢复思考。所以「Off」是真的关掉，不是只把选项隐藏。
+  - 只提供 **Off / High** 两档：llama.cpp 没有档位梯度，多列几档只是假承诺。`ensureLocalRoute()` 的「是否需要重写」从只比窗口扩展为比窗口 + 思考能力，所以从 3.16.1 升上来的已存 profile 会被自动补齐一次，之后不再动用户改过的内容。
+  - 测试 530 → 531：profile 断言补上 `reasoning` / `compat` / `reasoningEfforts`，并新增「3.16.1 存下来的 profile 会被重写一次、之后不再写」的用例。
+- 版本 `package.json` / `client.js` 同步到 `3.16.2`；契约第 30 条、`docs/FACTS.md`、`docs/UI.md`、`docs/VERIFY.md` 与 README 中英同步说明。
+
 ## 3.16.1 — 2026-12-03
 
 - **修本地模型根本装不下一次 DSH 请求**（用户实测：`400 exceed_context_size_error: request (17900 tokens) exceeds the available context size (8192 tokens)`）：3.16.0 把 `llama-server` 钉在 `-c 8192`，而 DSH 一次会话请求的 system prompt + 工具 schema 就有 **17,900 tokens**，所以模型还没看到问题就被服务端拒绝了——不是量化太小，是窗口太小。
