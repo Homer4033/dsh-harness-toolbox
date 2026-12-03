@@ -6,6 +6,7 @@ import { normalizeToolsPath } from './tools-path.js'
 import { defaultDreamSettings, normalizeDreamSettings } from './memory-dream.js'
 import { defaultBackupSettings, normalizeBackupSettings } from './backup.js'
 import { DEFAULT_STOP_HOTKEY, normalizeHotkey, normalizeLeaseMinutes } from './control.js'
+import { LOCAL_CONTEXT as LOCAL_DEFAULT_CONTEXT, normalizeLocalContext } from './local-model.js'
 
 /**
  * Plugin-owned state. The selected tier and the optional per-route overrides
@@ -48,11 +49,14 @@ export function defaultWebTestSettings() {
 /**
  * The local llama.cpp route (3.16.0). `autoRegister` is the user's decision,
  * not a cache: the panel's 移除注册 clears it so the next start does not put
- * the DSH model route back behind their back.
+ * the DSH model route back behind their back. `contextWindow` is the server's
+ * `-c` and the route's capacity: they must be the same number, or DSH plans
+ * for a window llama-server does not have.
  */
 export function defaultLocalSettings() {
   return {
     autoRegister: true,
+    contextWindow: LOCAL_DEFAULT_CONTEXT,
   }
 }
 
@@ -163,7 +167,10 @@ export function normalizeSettings(value, options = {}) {
   // 3.16.0: only the deliberate off stored by 移除注册 is meaningful; anything
   // else (including a hand-written truthy string) means "register".
   const local = value && typeof value === 'object' && value.local && typeof value.local === 'object' ? value.local : {}
-  next.local = { autoRegister: local.autoRegister !== false }
+  next.local = {
+    autoRegister: local.autoRegister !== false,
+    contextWindow: normalizeLocalContext(local.contextWindow, LOCAL_DEFAULT_CONTEXT),
+  }
   return next
 }
 

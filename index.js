@@ -447,7 +447,16 @@ export function apply(ctx) {
   })
   // The optional llama.cpp child behind the local model. It lives only while
   // the panel says it does; unload kills the whole tree.
-  const localModel = new LocalModelRuntime({ trace })
+  // The panel setting is read per start: llama-server owns its context for the
+  // life of the process, but the next start may use a different window.
+  const localContextNow = () => {
+    try {
+      return readSettings(homeDir()).settings.local.contextWindow
+    } catch {
+      return undefined
+    }
+  }
+  const localModel = new LocalModelRuntime({ trace, contextWindow: localContextNow })
   // DSH's own model plane, read lazily: a deployment may mount no `llm` or no
   // `settings` service, and the panel must load either way. The route itself is
   // added through the settings service the official Models page writes with —
@@ -489,7 +498,7 @@ export function apply(ctx) {
     localRegistration.busy = true
     localRegistration.lastAttempt = now
     try {
-      const result = await ensureLocalRoute(localHost)
+      const result = await ensureLocalRoute(localHost, { contextWindow: localContextNow() })
       localRegistration.error = result.error || ''
       if (result.wrote) trace('local-model:registered', result.registered ? 'served' : 'unserved')
     } catch (error) {
@@ -2158,7 +2167,7 @@ export function apply(ctx) {
             await localModel.start(root)
             // Starting the server is the moment the model becomes usable, so
             // the route is ensured here as well as at load.
-            const registration = await ensureLocalRoute(localHost)
+            const registration = await ensureLocalRoute(localHost, { contextWindow: localContextNow() })
             localRegistration.error = registration.error || ''
             sendJson(res, 200, { ok: true, ...(await payload()) })
             return
@@ -2169,7 +2178,7 @@ export function apply(ctx) {
             return
           }
           if (action === 'local-register') {
-            const registration = await ensureLocalRoute(localHost)
+            const registration = await ensureLocalRoute(localHost, { contextWindow: localContextNow() })
             localRegistration.error = registration.error || ''
             writeSettings(homeDir(), { settings: { local: { autoRegister: true } } })
             if (registration.error) throw httpError(502, registration.error)

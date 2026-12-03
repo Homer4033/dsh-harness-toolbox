@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.1 — 2026-12-03
+
+- **修本地模型根本装不下一次 DSH 请求**（用户实测：`400 exceed_context_size_error: request (17900 tokens) exceeds the available context size (8192 tokens)`）：3.16.0 把 `llama-server` 钉在 `-c 8192`，而 DSH 一次会话请求的 system prompt + 工具 schema 就有 **17,900 tokens**，所以模型还没看到问题就被服务端拒绝了——不是量化太小，是窗口太小。
+  - 默认上下文改为 **32768**，可用 `settings.json` 的 `local.contextWindow` 调整（`8192`–`131072`，越界/非数字回落默认，`normalizeLocalContext()` 一处归一）。实测这台 8 GB 卡（Vulkan 后端、KV 溢出到内存）：32768 能加载并 **12.3 秒处理完 16,018 tokens 的提示**并正常回复；65536 也能加载，131072 是上限。
+  - `LocalModelRuntime` 的 `contextWindow` 现在可以是数字或**读取函数**（面板设置每次启动现读），`status()` 报的就是它，`-c` 与状态同源。
+  - 路由跟着窗口走：`ensureLocalRoute(host, { contextWindow })` 用 `settings.describe()` 读出已存 profile 的窗口，**不一致就重写**（用户手改名/换端口的其它字段仍然不覆盖；读不到就不动）；面板的「重新启动服务」会顺手把路由窗口同步过来。
+  - 面板状态行补上「上下文 32768」，面板截图重出。
+  - 测试 526 → 530：新增 `normalizeLocalContext` 的边界、运行时按数字/函数/抛错读取、`-c` 与 status 同源、`ensureLocalRoute` 的窗口不一致重写与「读不到就不动」、`settings.json` 的 `local.contextWindow` 归一（越界回落、字符串数字接受、`false` 才表示不注册），以及面板状态行的上下文。
+- 版本 `package.json` / `client.js` 同步到 `3.16.1`；契约第 30 条、`docs/FACTS.md`、`docs/UI.md`、`docs/VERIFY.md`、README 中英同步「窗口可调 + 路由同步」。
+
 ## 3.16.0 — 2026-12-03
 
 - **本地模型接入 DSH 自己的模型面**（用户：「添加 DSH 支持本地模型」，并选定「插件托管并自动注册（改动最大）」+「llama.cpp（已下载 GGUF 可直接用）」）：

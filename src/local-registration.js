@@ -5,6 +5,7 @@ import {
   LOCAL_MODEL_ALIAS,
   LOCAL_MODEL_NAME,
   LOCAL_PROVIDER,
+  normalizeLocalContext,
 } from './local-model.js'
 
 /**
@@ -50,7 +51,7 @@ export const LOCAL_AUTH_VALUE = 'Bearer local'
  * writer, which mutates the section it is given.
  * @returns a fresh pi-ai provider profile for the local route.
  */
-export function localProviderProfile() {
+export function localProviderProfile(contextWindow = LOCAL_CONTEXT) {
   return {
     displayName: 'llama.cpp (local)',
     api: 'openai-completions',
@@ -60,7 +61,9 @@ export function localProviderProfile() {
       {
         id: LOCAL_MODEL_ALIAS,
         name: LOCAL_MODEL_NAME,
-        contextWindow: LOCAL_CONTEXT,
+        // The route advertises the same window the server is started with; a
+        // mismatch makes DSH plan for capacity llama-server does not have.
+        contextWindow: normalizeLocalContext(contextWindow, LOCAL_CONTEXT),
         maxTokens: LOCAL_MAX_TOKENS,
       },
     ],
@@ -151,39 +154,86 @@ export async function localRouteStatus(host) {
 }
 
 /**
- * Add the local route to DSH when it is missing.
- *
- * Idempotent: a served route is left exactly as it is, so a user's own edits to
- * the profile (a renamed model, a different port) are never overwritten. The
- * write merges one key into the pi-ai entry, so every other provider route and
- * every non-volatile field of that entry survives untouched.
- * @param host - service reader for `llm`, `settings` and `configEditor`.
- * @returns `{ registered, wrote, error }`; errors are reported, never thrown.
+ * The context window the stored profile advertises, or null when it cannot be
+ * read (no descriptor, no settings service, a hand-written profile).
+ * @param settings - the `settings` service, or undefined.
+ * @param settingsNs - the pi-ai entry id.
+ * @returns the stored `contextWindow`, or null.
  */
-export async function ensureLocalRoute(host) {
+function storedContextWindow(settings, settingsNs) {
+  if (!settings || typeof settings.describe !== 'function') return null
+  try {
+    const row = settings.describe().find((item) => item && item.ns === settingsNs)
+    const providers = row && row.value ? row.value.providers : undefined
+    const profile = providers && typeof providers === 'object' ? providers[LOCAL_PROVIDER] : undefined
+    const models = profile && Array.isArray(profile.models) ? profile.models : []
+    const first = models[0]
+    if (!first || typeof first !== 'object') return null
+    const window = Number(first.contextWindow)
+    return Number.isFinite(window) && window > 0 ? window : null
+  } catch {
+    return null
+  }
+}
+
+/** Window the local server would be started with, resolved safely. */
+function desiredContextWindow(contextWindow) {
+  return normalizeLocalContext(contextWindow, LOCAL_CONTEXT)
+}
+
+/**
+ * Add the local route to DSH when it is missing, or when the route's advertised
+ * context window no longer matches the server setting (3.16.1: a stale window
+ * makes DSH plan for capacity llama-server does not have).
+ *
+ * Idempotent in the sense that matters: with a matching window the stored
+ * profile is left exactly as it is, so a user's own edits (a renamed model, a
+ * different port) are never overwritten. The write merges one key into the
+ * pi-ai entry, so every other provider route and every non-volatile field of
+ * that entry survives untouched.
+ * @param host - service reader for `llm`, `settings` and `configEditor`.
+ * @param options - `contextWindow` the server will be started with.
+ * @returns `{ registered, wrote, error, contextWindow }`; errors are reported, never thrown.
+ */
+export async function ensureLocalRoute(host, { contextWindow = LOCAL_CONTEXT } = {}) {
   const llm = host.llm()
-  if (localRouteRegistered(llm)) return { registered: true, wrote: false, error: '' }
   const settings = host.settings()
-  if (!settings || typeof settings.update !== 'function') {
-    return {
-      registered: false,
-      wrote: false,
-      error: 'the settings service is unavailable, so DSH cannot be given the local model route',
+  const settingsNs = piAiNamespace(host.configEditor())
+  const window = desiredContextWindow(contextWindow)
+  const registered = localRouteRegistered(llm)
+  if (registered) {
+    const stored = storedContextWindow(settings, settingsNs)
+    // Unreadable is not the same as wrong: leave a profile we cannot inspect.
+    if (stored === null || stored === window) {
+      return { registered: true, wrote: false, error: '', contextWindow: window }
     }
   }
-  const settingsNs = piAiNamespace(host.configEditor())
-  try {
-    await settings.update(settingsNs, { providers: { [LOCAL_PROVIDER]: localProviderProfile() } })
-  } catch (failure) {
-    return { registered: false, wrote: false, error: `registering ${LOCAL_PROVIDER} failed: ${messageOf(failure)}` }
+  if (!settings || typeof settings.update !== 'function') {
+    return {
+      registered,
+      wrote: false,
+      error: 'the settings service is unavailable, so DSH cannot be given the local model route',
+      contextWindow: window,
+    }
   }
-  const registered = localRouteRegistered(llm)
+  try {
+    await settings.update(settingsNs, { providers: { [LOCAL_PROVIDER]: localProviderProfile(window) } })
+  } catch (failure) {
+    return {
+      registered: localRouteRegistered(llm),
+      wrote: false,
+      error: `registering ${LOCAL_PROVIDER} failed: ${messageOf(failure)}`,
+      contextWindow: window,
+    }
+  }
+  const served = localRouteRegistered(llm)
   return {
-    registered,
+    registered: served,
     wrote: true,
     // A successful write that left no route behind means the adapter rejected
     // the profile; the panel needs that, not a silent "saved".
-    error: registered ? '' : `the ${settingsNs} entry accepted the profile but did not register ${LOCAL_PROVIDER}`,
+    error: served ? '' : `the ${settingsNs} entry accepted the profile but did not register ${LOCAL_PROVIDER}`,
+    contextWindow: window,
   }
 }
 

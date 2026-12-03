@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.16.0'
+    const PLUGIN_VERSION = '3.16.1'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -530,6 +530,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         localModelNoBinary: '未找到 llama-server，请先安装 llama.cpp',
         localModelMissing: '模型文件未下载完整',
         localModelEndpoint: '端点',
+        localModelContext: '上下文',
         localModelProvider: 'DSH 提供方',
         localModelStartFailed: '启动失败：',
         localModelStopFailed: '停止失败：',
@@ -904,6 +905,7 @@ const CONTROL_API = '/compression-tiers/api/control'
         localModelNoBinary: 'llama-server was not found; install llama.cpp first',
         localModelMissing: 'The model file is not downloaded completely',
         localModelEndpoint: 'Endpoint',
+        localModelContext: 'Context',
         localModelProvider: 'DSH provider',
         localModelStartFailed: 'Could not start: ',
         localModelStopFailed: 'Could not stop: ',
@@ -7637,7 +7639,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const localBlock = h('div', { className: 'ct-section', 'data-local-model': true, key: 'local-model' },
         h('h4', { className: 'ct-list-head' }, t('localModelTitle')),
         h('p', { className: 'ct-note' }, localStateText
-          + (local && local.endpoint ? ' · ' + t('localModelEndpoint') + t('sep') + local.endpoint : '')),
+          + (local && local.endpoint ? ' · ' + t('localModelEndpoint') + t('sep') + local.endpoint : '')
+          + (local && local.contextWindow ? ' · ' + t('localModelContext') + t('sep') + String(local.contextWindow) : '')),
         local && local.provider
           ? h('p', { className: 'ct-note' }, t('localModelProvider') + t('sep') + local.provider + ' · ' + local.modelId)
           : null,

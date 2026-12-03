@@ -48,6 +48,9 @@ function fakeSettings(llm, { failUpdate = false, failMutate = false, register = 
   const api = {
     sections,
     calls,
+    // The real service projects the stored section; the window sync reads it
+    // through this same call.
+    describe: () => [...sections.entries()].map(([ns, section]) => ({ ns, value: section })),
     update: async (ns, patch) => {
       calls.push(['update', ns, patch])
       if (failUpdate) throw new Error('the profile patch is read-only')
@@ -139,7 +142,7 @@ test('registering writes one provider profile and is idempotent', async () => {
   const llm = fakeLlm()
   const settings = fakeSettings(llm)
   const first = await ensureLocalRoute(hostFor({ llm, settings }))
-  assert.deepEqual(first, { registered: true, wrote: true, error: '' })
+  assert.deepEqual(first, { registered: true, wrote: true, error: '', contextWindow: LOCAL_CONTEXT })
   assert.equal(settings.calls.length, 1)
   assert.deepEqual(settings.calls[0], [
     'update',
@@ -147,10 +150,38 @@ test('registering writes one provider profile and is idempotent', async () => {
     { providers: { [LOCAL_PROVIDER]: localProviderProfile() } },
   ])
 
-  // A served route is left alone: the user may have edited that profile.
+  // A served route with the same window is left alone: the user may have
+  // edited that profile.
   const again = await ensureLocalRoute(hostFor({ llm, settings }))
-  assert.deepEqual(again, { registered: true, wrote: false, error: '' })
+  assert.deepEqual(again, { registered: true, wrote: false, error: '', contextWindow: LOCAL_CONTEXT })
   assert.equal(settings.calls.length, 1)
+})
+
+test('a changed context window rewrites the stored route', async () => {
+  const llm = fakeLlm()
+  const settings = fakeSettings(llm)
+  const host = hostFor({ llm, settings })
+  await ensureLocalRoute(host)
+
+  const wider = await ensureLocalRoute(host, { contextWindow: 65536 })
+  assert.deepEqual(wider, { registered: true, wrote: true, error: '', contextWindow: 65536 })
+  assert.equal(settings.sections.get(LOCAL_SETTINGS_NS).providers[LOCAL_PROVIDER].models[0].contextWindow, 65536)
+
+  // Same window again: no second write.
+  const calls = settings.calls.length
+  const stable = await ensureLocalRoute(host, { contextWindow: 65536 })
+  assert.equal(stable.wrote, false)
+  assert.equal(settings.calls.length, calls)
+
+  // Out-of-range input falls back to the default rather than writing nonsense.
+  const clamped = await ensureLocalRoute(host, { contextWindow: 4096 })
+  assert.equal(clamped.contextWindow, LOCAL_CONTEXT)
+
+  // An unreadable profile is not rewritten blindly.
+  settings.describe = () => { throw new Error('no descriptor') }
+  const blind = await ensureLocalRoute(host, { contextWindow: 16384 })
+  assert.equal(blind.wrote, false)
+  assert.equal(blind.registered, true)
 })
 
 test('registration failures are reported instead of thrown', async () => {

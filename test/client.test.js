@@ -1934,6 +1934,7 @@ test('the local runtime block keeps start, stop and registration visible with th
     endpoint: 'http://127.0.0.1:11435/v1',
     binary: 'C:/llama-server.exe',
     modelReady: true,
+    contextWindow: 32768,
     state: 'stopped',
     running: false,
     ready: false,
@@ -1998,6 +1999,7 @@ test('the local runtime block keeps start and stop visible with their reasons', 
     endpoint: 'http://127.0.0.1:11435/v1',
     binary: 'C:/llama-server.exe',
     modelReady: true,
+    contextWindow: 32768,
     state: 'stopped',
     running: false,
     ready: false,
@@ -2009,6 +2011,7 @@ test('the local runtime block keeps start and stop visible with their reasons', 
   })
   assert.ok(nodes.some((node) => node.props['data-local-model'] === true), 'the runtime block renders')
   assert.match(deepText(nodes.find((node) => node.props['data-local-model'] === true)), /local-llama/)
+  assert.match(deepText(nodes.find((node) => node.props['data-local-model'] === true)), /localModelContextsep32768/)
   assert.equal(buttonOf(nodes, 'localStart').props.disabled, false)
   assert.equal(buttonOf(nodes, 'localStop').props.disabled, true)
   assert.ok(buttonOf(nodes, 'localProbe'))

@@ -14,9 +14,33 @@ export const LOCAL_PROVIDER = 'local-llama'
 export const LOCAL_MODEL_ALIAS = 'deepseek-v4-pro-qwen3.5-9b-heretic'
 export const LOCAL_MODEL_NAME = 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic (local)'
 export const LOCAL_PORT = 11435
-export const LOCAL_CONTEXT = 8192
+/**
+ * Default server context. 8192 (3.16.0) could not even hold a DSH request: a
+ * session's system prompt plus tool schemas is ~17.9k tokens, so llama-server
+ * answered `exceed_context_size_error` before the model saw the question.
+ * 32768 is the largest window measured to load *and* finish a 16k-token prompt
+ * on an 8 GB card (12.3 s, Vulkan backend, KV spilled to host memory).
+ */
+export const LOCAL_CONTEXT = 32768
+/** Bounds for the configurable window: below this a DSH prompt cannot fit. */
+export const LOCAL_CONTEXT_MIN = 8192
+export const LOCAL_CONTEXT_MAX = 131072
 export const LOCAL_MAX_TOKENS = 4096
 export const LOCAL_ENDPOINT = `http://127.0.0.1:${LOCAL_PORT}/v1`
+
+/**
+ * Coerce one stored context size into the supported range.
+ * @param value - raw setting (any JSON type).
+ * @param fallback - value used when the input is not a usable integer.
+ * @returns an integer between {@link LOCAL_CONTEXT_MIN} and {@link LOCAL_CONTEXT_MAX}.
+ */
+export function normalizeLocalContext(value, fallback = LOCAL_CONTEXT) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return fallback
+  const rounded = Math.round(number)
+  if (rounded < LOCAL_CONTEXT_MIN || rounded > LOCAL_CONTEXT_MAX) return fallback
+  return rounded
+}
 
 /** The pinned GGUF file, derived from the same manifest the downloader uses. */
 export function localModelFile(root) {
@@ -74,6 +98,7 @@ export class LocalModelRuntime {
     waitMs = 120000,
     pollMs = 500,
     killWaitMs = 5000,
+    contextWindow = LOCAL_CONTEXT,
   } = {}) {
     this.trace = trace
     this.env = env
@@ -86,6 +111,10 @@ export class LocalModelRuntime {
     this.waitMs = waitMs
     this.pollMs = pollMs
     this.killWaitMs = killWaitMs
+    // A number for a fixed window, or a reader when the panel setting may
+    // change between two starts. Read per start, never per request: the server
+    // process owns its context for its whole life.
+    this.contextWindow = contextWindow
     this.child = null
     this.state = 'stopped'
     this.error = ''
@@ -96,6 +125,19 @@ export class LocalModelRuntime {
 
   get binary() {
     return findLlamaServer(this.env, this.platform, this.exists)
+  }
+
+  /** The context size a start would use right now. */
+  context() {
+    let raw = this.contextWindow
+    if (typeof raw === 'function') {
+      try {
+        raw = raw()
+      } catch {
+        raw = LOCAL_CONTEXT
+      }
+    }
+    return normalizeLocalContext(raw, LOCAL_CONTEXT)
   }
 
   status(root) {
@@ -111,7 +153,7 @@ export class LocalModelRuntime {
       modelName: LOCAL_MODEL_NAME,
       endpoint: LOCAL_ENDPOINT,
       port: LOCAL_PORT,
-      contextWindow: LOCAL_CONTEXT,
+      contextWindow: this.context(),
       maxTokens: LOCAL_MAX_TOKENS,
       model: model,
       modelReady,
@@ -176,12 +218,13 @@ export class LocalModelRuntime {
       '-m', model,
       '--host', '127.0.0.1',
       '--port', String(LOCAL_PORT),
-      '-c', String(LOCAL_CONTEXT),
+      '-c', String(this.context()),
       '-ngl', '99',
       '--alias', LOCAL_MODEL_ALIAS,
       '--jinja',
     ]
-    this.trace('local-model:spawn', { binary, model, port: LOCAL_PORT, context: LOCAL_CONTEXT })
+    const context = this.context()
+    this.trace('local-model:spawn', { binary, model, port: LOCAL_PORT, context })
     let child
     try {
       child = this.spawnImpl(binary, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })

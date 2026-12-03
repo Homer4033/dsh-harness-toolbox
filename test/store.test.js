@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { normalizeRepoName, normalizeSessionRepos, readSettings, settingsPaths, writeJson, writeSettings, writeText } from '../src/store.js'
+import { LOCAL_CONTEXT } from '../src/local-model.js'
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), 'compression-tiers-'))
@@ -307,6 +308,29 @@ test('the old Esc stop hotkey migrates to the combo and a custom key is kept', (
     assert.equal(readSettings(home).settings.computer.stopHotkey, 'Ctrl+Alt+Q')
     writeFileSync(settingsPaths(home).settings, JSON.stringify({}))
     assert.equal(readSettings(home).settings.computer.stopHotkey, 'Ctrl+Shift+E')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('local inference keeps the registration decision and a bounded window', () => {
+  const home = tempHome()
+  try {
+    const fresh = readSettings(home)
+    assert.deepEqual(fresh.settings.local, { autoRegister: true, contextWindow: LOCAL_CONTEXT })
+    mkdirSync(join(home, 'compression-tiers'), { recursive: true })
+    // A hand-edited file cannot arm a window the server cannot load: out of
+    // range falls back to the default, and only a literal false unregisters.
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ local: { autoRegister: false, contextWindow: 4096 } }))
+    const narrow = readSettings(home).settings.local
+    assert.equal(narrow.autoRegister, false)
+    assert.equal(narrow.contextWindow, LOCAL_CONTEXT)
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ local: { autoRegister: 'no', contextWindow: '65536' } }))
+    const coerced = readSettings(home).settings.local
+    assert.equal(coerced.autoRegister, true)
+    assert.equal(coerced.contextWindow, 65536)
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ local: 7 }))
+    assert.deepEqual(readSettings(home).settings.local, { autoRegister: true, contextWindow: LOCAL_CONTEXT })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
