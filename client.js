@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.16.7'
+    const PLUGIN_VERSION = '3.16.8'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -5043,13 +5043,14 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const scope = control.scope === 'desktop' ? t('controlDesktop') : t('controlWeb')
       const label = stopped ? t('controlStopped') : t('controlActive').replace('{scope}', scope)
       // The in-page rim can only frame the DSH renderer. A desktop lease is
-      // outlined by the native screen-wide glow instead; the rim is the
-      // fallback only for a host where that window cannot exist. Gating on the
+      // outlined by the native screen-wide glow instead, and since 3.16.8 the
+      // browser lane paints that same glow, so the rim is now the fallback for a
+      // host where the window cannot exist at all. Gating on the
       // glow being *available* (not on "running") keeps the DSH-only frame from
       // flashing for a poll or two while the helper starts.
       const computer = payload && payload.computer ? payload.computer : null
       const nativeGlow = Boolean(computer && computer.supported === true && computer.overlay && !computer.overlay.error)
-      const drawEdge = live && (control.scope !== 'desktop' || !nativeGlow)
+      const drawEdge = live && !nativeGlow
       const layer = h('div', {
         key: 'control-layer',
         className: 'ct-control-layer ct-skin',

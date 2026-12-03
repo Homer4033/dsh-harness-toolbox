@@ -444,6 +444,8 @@ export function apply(ctx) {
     return attachments.saveImage.call(attachments, item)
   }
   const readLiveSettings = () => readSettings(homeDir()).settings
+  // `computer` is declared below, but these thunks only run while a web action
+  // is in flight, long after both instances exist.
   const webTester = new WebTester({
     home: homeDir(),
     readSettings: readLiveSettings,
@@ -451,6 +453,10 @@ export function apply(ctx) {
     saveImage,
     trace,
     pluginRoot: PLUGIN_ROOT,
+    glow: {
+      ensure: () => computer.ensureWebGlow(),
+      stop: () => computer.stopWebGlow(),
+    },
   })
   const computer = new ComputerController({
     home: homeDir(),

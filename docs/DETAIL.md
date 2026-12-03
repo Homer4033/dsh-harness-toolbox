@@ -1,6 +1,6 @@
 # Compression tiers & workbench
 
-> DSH plugin `dsh-harness-toolbox` · version **3.16.7** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH plugin `dsh-harness-toolbox` · version **3.16.8** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and two local models, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
 
@@ -85,7 +85,7 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `computer_use` | Windows UIA desktop control: list windows with process names / snapshot / element click, hover, drag, set value, key / scroll / window minimize, maximize, restore, close / screenshot / wait; protected applications are refused and the stop key interrupts |
 | `media` | video / online video (Bilibili, YouTube, direct URLs) / GIF / subtitles / audio: probe, background download, single frame or arbitrary range at an adjustable fps, scene changes, subtitle list / fetch / extract / read, audio extraction and local SenseVoice transcription; frames return as image attachments and the cache is removable |
 
-Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to **`Ctrl+Shift+E`** (a low-level keyboard hook takes over when the combination is already taken), a stopped turn must not retry, and only the panel can resume; every action is audited. A desktop takeover lights a native gradient glow around the whole screen with the stop hotkey on it (visible while working in another app); a `web_test` lease still uses the in-page rim. See [WEB-COMPUTER.md](WEB-COMPUTER.md).
+Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to **`Ctrl+Shift+E`** (a low-level keyboard hook takes over when the combination is already taken), a stopped turn must not retry, and only the panel can resume; every action is audited. A desktop takeover lights a native gradient glow around the whole screen with the stop hotkey on it (visible while working in another app); a `web_test` lease paints the same native glow (badged for browser tests); the in-page rim is the fallback when that window is unavailable. See [WEB-COMPUTER.md](WEB-COMPUTER.md).
 
 `media` turns a video into the two things a model can read: timestamped text and frames taken on demand. Frames support one exact time, an arbitrary range with an adjustable fps, an even count, or scene changes, and come back as image attachments. Online sources (Bilibili / YouTube / direct URLs) use a pinned managed yt-dlp, subtitles come before speech, and transcription reuses the official local SenseVoice service. No cookies, no login / paywall / DRM bypass; the cache stays below the DSH home. See [MEDIA.md](MEDIA.md).
 
@@ -101,7 +101,7 @@ DSH can archive a session but never delete it. Deletion is a **session action**:
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.16.7`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.16.8`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 

@@ -188,6 +188,38 @@ test('without a browser the tool refuses instead of throwing out of the agent lo
   rmSync(home, { recursive: true, force: true })
 })
 
+test('the browser lane paints the same screen glow and drops it with the browser', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ct-web-test-'))
+  const glow = { ensures: 0, stops: 0, async ensure() { this.ensures += 1 }, stop() { this.stops += 1 } }
+  const tester = new WebTester({
+    home,
+    exists: () => false,
+    readSettings: () => ({ webTest: { headless: true, timeoutMs: 5000 } }),
+    control: fakeControl(),
+    saveImage: async () => null,
+    glow,
+  })
+  // A refused action must not light the screen up: `execute` needs a real page
+  // before it asks for the glow.
+  const refused = await tester.run({ action: 'open', url: 'https://example.test/' }, exec())
+  assert.equal(refused.ok, false)
+  assert.equal(glow.ensures, 0, 'a browser-less action shows no glow')
+  // One browser action paints the edge; the per-action lease ends by itself, so
+  // the glow must outlive it and be torn down by the browser teardown instead.
+  tester.ensureBrowser = async () => {}
+  tester.pageFor = async () => ({ stub: true })
+  tester.enterPage = () => {}
+  tester.open = async () => ({ ok: true, action: 'open', text: 'stub' })
+  const ok = await tester.run({ action: 'open', url: 'https://example.test/' }, exec())
+  assert.equal(ok.ok, true)
+  assert.equal(glow.ensures, 1, 'a browser action paints the edge')
+  await tester.run({ action: 'close' }, exec())
+  assert.equal(glow.stops, 1, 'closing the browser drops the glow')
+  await tester.dispose()
+  assert.equal(glow.stops, 2, 'dispose tears it down as well')
+  rmSync(home, { recursive: true, force: true })
+})
+
 test('stop and close do not need a browser and release the lease', async () => {
   const home = mkdtempSync(join(tmpdir(), 'ct-web-test-'))
   const control = fakeControl()

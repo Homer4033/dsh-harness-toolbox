@@ -37,6 +37,12 @@ const DEFAULT_LEASE_MINUTES = 10
  * a human stop, so the next action simply takes a new lease.
  */
 const IDLE_RELEASE_MS = 120_000
+/**
+ * How long the browser lane's screen glow outlives its last action. A web lease
+ * is released after every single action, so this window is what keeps the glow
+ * from starting and stopping between two clicks of one page test.
+ */
+const WEB_GLOW_LINGER_MS = 45_000
 const WORKER_TIMEOUT_MS = 30_000
 const TAKE_HELPER_READY_MS = 4_000
 
@@ -180,6 +186,8 @@ export class ComputerController {
     this.lastWorker = null
     this.idleTimer = null
     this.actionStamp = 0
+    this.glowTimer = null
+    this.glowStamp = 0
     this.idleMs = Number.isFinite(options.idleMs) && options.idleMs > 0 ? options.idleMs : IDLE_RELEASE_MS
   }
 
@@ -294,6 +302,61 @@ export class ComputerController {
     this.writeLeaseFile(until)
     await this.startHotkey()
     await this.startOverlay()
+  }
+
+  /**
+   * The same screen glow for the browser lane (3.16.8). A web action releases
+   * its lease the moment it finishes — the whole point of that lane is that a
+   * quick test does not keep "AI is in control" up for minutes — so the overlay
+   * cannot follow the lease clock the way the desktop lane does. It lingers for
+   * a short window after the last web action instead, and is torn down by its
+   * own timer, by `closeBrowser`, or by a human stop (the overlay watches the
+   * same stop file and heartbeat).
+   */
+  async ensureWebGlow() {
+    if (this.platform !== 'win32' || this.closed) return
+    const until = Date.now() + WEB_GLOW_LINGER_MS
+    this.writeLeaseFile(until)
+    await this.startHotkey()
+    await this.startOverlay(this.webGlowLabel())
+    this.scheduleWebGlowStop()
+  }
+
+  webGlowLabel() {
+    return `AI 浏览器测试中 · 按 ${this.stopHotkeyName()} 中止`
+  }
+
+  scheduleWebGlowStop() {
+    this.cancelWebGlowStop()
+    const stamp = ++this.glowStamp
+    this.glowTimer = setTimeout(() => {
+      this.glowTimer = null
+      if (stamp !== this.glowStamp || this.closed) return
+      this.stopWebGlow()
+    }, WEB_GLOW_LINGER_MS + 2_000)
+    if (this.glowTimer && typeof this.glowTimer.unref === 'function') this.glowTimer.unref()
+  }
+
+  cancelWebGlowStop() {
+    if (this.glowTimer) {
+      clearTimeout(this.glowTimer)
+      this.glowTimer = null
+    }
+  }
+
+  /** Tear the browser lane's glow down without disturbing a desktop takeover. */
+  stopWebGlow() {
+    this.cancelWebGlowStop()
+    let status = null
+    try {
+      status = this.controlOf().status()
+    } catch {
+      status = null
+    }
+    if (status && status.active && status.scope === 'desktop') return
+    this.stopOverlay()
+    this.stopHotkey()
+    this.clearLeaseFile()
   }
 
   async run(args = {}, exec) {
@@ -686,7 +749,7 @@ export class ComputerController {
    * heartbeat describes runs out; a missing WPF degrades to nothing and never
    * blocks control.
    */
-  async startOverlay() {
+  async startOverlay(label = '') {
     if (this.platform !== 'win32') return
     if (this.overlay && this.overlay.exitCode === null && !this.overlay.killed) return
     this.stopOverlay()
@@ -697,7 +760,7 @@ export class ComputerController {
         '-StopFile', this.stopFile,
         '-LeaseFile', this.leaseFile,
         '-Hotkey', this.stopHotkeyName(),
-        '-Label', `AI 接管中 · 按 ${this.stopHotkeyName()} 中止`,
+        '-Label', label || `AI 接管中 · 按 ${this.stopHotkeyName()} 中止`,
         '-ParentPid', String(process.pid),
       ])
     } catch (error) {
@@ -1155,6 +1218,7 @@ export class ComputerController {
   async dispose() {
     this.closed = true
     this.cancelIdleRelease()
+    this.cancelWebGlowStop()
     this.stopHotkey()
     this.stopOverlay()
     this.killWorker()

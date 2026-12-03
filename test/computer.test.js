@@ -722,6 +722,24 @@ test('the native helpers cover every screen and keep a hook fallback', () => {
   // filled (only the corners overlap) and no band ends in the middle of an edge.
   assert.match(overlay, /Add-EdgeStrip \$left \$top \$thickness \$height 'left'/)
   assert.match(overlay, /Add-EdgeStrip \(\$left \+ \$width - \$thickness\) \$top \$thickness \$height 'right'/)
+  // The browser lane paints the same glow (3.16.8) with its own badge text, and
+  // its teardown must never take a live desktop takeover down with it.
+  const glowController = new ComputerController({
+    platform: 'win32',
+    readSettings: () => ({ computer: {} }),
+    trace: () => {},
+    home: 'C:\\Users\\x\\.dsh',
+  })
+  assert.match(glowController.webGlowLabel(), /浏览器测试/)
+  let torn = 0
+  glowController.stopOverlay = () => { torn += 1 }
+  glowController.stopHotkey = () => { torn += 1 }
+  glowController.control = { status: () => ({ active: true, scope: 'desktop' }) }
+  glowController.stopWebGlow()
+  assert.equal(torn, 0, 'a desktop lease owns the screen; the web glow timer backs off')
+  glowController.control = { status: () => ({ active: false }) }
+  glowController.stopWebGlow()
+  assert.ok(torn > 0, 'with no desktop lease the browser glow is torn down')
   const hotkey = readFileSync(new URL('../src/native/windows-hotkey.ps1', import.meta.url), 'utf8')
   assert.match(hotkey, /RegisterHotKey/)
   assert.match(hotkey, /SetWindowsHookEx/)

@@ -597,6 +597,12 @@ export class WebTester {
   constructor(options = {}) {
     this.readSettings = typeof options.readSettings === 'function' ? options.readSettings : () => ({})
     this.control = options.control || null
+    // Screen-wide glow for this lane (3.16.8): the desktop lane already paints
+    // the coloured edge while it drives the machine, and browser tests deserve
+    // the same "AI is working" signal. The caller supplies ensure/stop thunks
+    // (the computer controller owns the overlay helper); the default no-ops keep
+    // this module usable without one.
+    this.glow = options.glow || null
     this.saveImage = typeof options.saveImage === 'function' ? options.saveImage : null
     this.home = options.home || ''
     this.platform = options.platform || process.platform
@@ -635,6 +641,10 @@ export class WebTester {
       status() { return { active: false, stopped: false } },
       appendAudit() {},
     }
+  }
+
+  glowOf() {
+    return this.glow || { async ensure() {}, stop() {} }
   }
 
   settle(fn) {
@@ -683,6 +693,14 @@ export class WebTester {
     this.resetIdle()
     const page = await this.pageFor(sessionId)
     this.enterPage(page)
+    // Paint the screen edge for the whole action. The page is ready first, so a
+    // refused action (no Chromium, bad URL) never lights the screen up; a
+    // failure to show the glow must never fail the test itself.
+    try {
+      await this.glowOf().ensure()
+    } catch (error) {
+      this.trace('web-test:glow-failed', error instanceof Error ? error.message : String(error))
+    }
     const timeoutMs = this.timeoutOf(args)
     let result
     switch (action) {
@@ -1779,6 +1797,13 @@ export class WebTester {
     if (this.idleTimer) {
       clearTimeout(this.idleTimer)
       this.idleTimer = null
+    }
+    // The browser is gone, so nothing is driving the screen any more: drop the
+    // edge glow too (the desktop lane keeps its own takeover alive).
+    try {
+      this.glowOf().stop()
+    } catch (error) {
+      this.trace('web-test:glow-stop-failed', error instanceof Error ? error.message : String(error))
     }
     const cdp = this.cdp
     this.cdp = null

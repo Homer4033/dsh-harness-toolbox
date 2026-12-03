@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.8 — 2026-12-04
+
+- **WEB 测试也点亮同一圈彩色边缘光**（用户：「WEB测试也是要用这个彩色边缘光。」）：以前只有桌面接管画屏幕级光晕，`web_test` 只画页面内那圈 `.ct-control-edge`，而页面边缘只能框住 DSH 的渲染区——切到别的窗口就看不见。
+  - `src/computer.js` 新增 `ensureWebGlow()` / `stopWebGlow()` / `webGlowLabel()`：写心跳、拉起同一个热键与光晕 helper，徽标写「AI 浏览器测试中 · 按 <热键> 中止」。web 租约在每个动作结束后就释放（这是那条车道「快速测试不占着租约」的设计），所以光晕不跟租约时钟，而是按 **45 秒 linger** 计时器收尾：动一次就续一次，`closeBrowser` / `web_test stop` / `dispose` 立即拆除；桌面租约在场时 `stopWebGlow()` 绝不代拆。
+  - `src/web-test.js` 在页面就绪后 `glow.ensure()`（浏览器缺失、坏 URL 这类被拒的动作不会先亮一下屏幕），`closeBrowser()` 里 `glow.stop()`；`index.js` 把这两件事接到同一个 `ComputerController`。
+  - **页面内 `.ct-control-edge` 变成纯兜底**：两种租约只要原生光晕可用（`computer.supported === true` 且 `overlay.error` 为空）都不再画它，只有宿主画不出那个窗口时退回。亮度与厚度沿用 3.16.7 的边条配方。
+  - 测试 538 → 539：`test/web-test.test.js` 新增「浏览器动作点亮光晕、关浏览器收起（被拒的动作不点）」；`test/computer.test.js` 断言 web 徽标文案与「桌面租约在场时不代拆」；`test/client.test.js` 断言 web + desktop 两种租约在原生光晕可用时都不画页面边缘。
+  - **渲染/实机未复验**：光晕本体沿用 3.16.7 的离屏渲染结论；web_test 触发时屏幕上的观感要在真实浏览器测试里看一眼。
+- 版本 `package.json` / `client.js` 同步到 `3.16.8`；契约第 27 条、`docs/FACTS.md`、`docs/UI.md`、`docs/WEB-COMPUTER.md`、`docs/VERIFY.md` 与 DETAIL 中英同步。
+
 ## 3.16.7 — 2026-12-04
 
 - **接管光晕重做：边缘不再硬、过渡均匀、四角填满**（用户：「电脑控制、边缘亮起边缘太硬、要过渡均匀，不要外圆角要填满外边缘。」）：原来每块屏是三层 `Border` 实心环（52 / 24 / 3px，`CornerRadius` 30 / 22 / 14），颜色从外沿到内沿是一条**等亮度的实心带**、到内边突然结束，所以看起来「硬」；圆角又把四个屏幕角切掉，看着像一圈内嵌的圆角框。

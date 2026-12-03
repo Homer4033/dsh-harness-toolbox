@@ -3484,6 +3484,18 @@ test('the floating takeover pill shows a full-frame edge, the stop hotkey and th
   assert.equal(nodes.some((node) => hasClass(node, 'ct-control-edge')), false, 'a stopped lease draws no edge')
   assert.equal(nodes.some((node) => hasClass(node, 'ct-control-hint')), false, 'no stop hint after the stop')
 
+  // A web lease paints the same native glow since 3.16.8, so the in-page rim is
+  // the fallback for both lanes now — only a host without the window draws it.
+  const webGlow = {
+    control: { active: true, scope: 'web', stopped: false, stopHotkey: 'Ctrl+Shift+E' },
+    computer: { supported: true, overlay: { running: true, error: '' } },
+  }
+  plugin = module.factory((specifier) => (specifier === 'react-dom'
+    ? { createPortal: (node) => node }
+    : fakeReact([webGlow, false])))
+  nodes = collect(plugin.__test.control.overlay({ t: (key) => key }))
+  assert.equal(nodes.some((node) => hasClass(node, 'ct-control-edge')), false, 'the native glow also outlines a web lease')
+
   // A desktop lease is outlined by the native screen-wide glow. The rim is a
   // fallback for a host that cannot draw that window at all — not for the few
   // seconds the helper is still starting, which used to flash a DSH-only frame.
