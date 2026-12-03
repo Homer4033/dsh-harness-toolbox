@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.16.5-0f172a?style=flat-square" alt="Version 3.16.5" />
+  <img src="https://img.shields.io/badge/Version-3.16.6-0f172a?style=flat-square" alt="Version 3.16.6" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-538%20passing-16a34a?style=flat-square" alt="538 tests passing" />
@@ -289,7 +289,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 1. **放入回收站**：停掉该会话正在跑的工作、驱逐宿主内存里的条目（Windows 上写句柄因此立刻释放）、从工作区成员名单里摘掉它（这一条让侧栏行消失），然后把**整个会话目录** rename 进回收站。这一步**不删任何字节**，随时可以恢复。
 2. **真正删除**：发生在**下次启动 DSH** 时（插件激活时扫描回收站），或在回收站浮层里点「清空回收站」/「立刻删除」。删的是会话目录、投影缓存记录、spill 溢出、工作区成员名单与归档 / 置顶标志。
 
-浮层只有两段：**待删除**（恢复 / 立刻删除）与**孤儿会话**（父会话已不在的隐藏子会话与分叉会话，侧栏已经没有入口，只能在这里逐个处理）。3.16.5 起浮层不再列「可删除的会话」——还在 DSH 里的会话不会显示成回收站条目，删它请用那个会话自己的「…」菜单。回收站位置是 `<DSH home>/compression-tiers/session-trash/`。
+浮层只有两段：**待删除**（恢复 / 立刻删除）与**孤儿会话**（父会话已不在的隐藏子会话与分叉会话，侧栏已经没有入口，只能在这里逐个处理）。3.16.3 起浮层不再列「可删除的会话」——还在 DSH 里的会话不会显示成回收站条目，删它请用那个会话自己的「…」菜单。回收站位置是 `<DSH home>/compression-tiers/session-trash/`。
 
 **不删**附件字节（内容寻址、多个会话共用）与搜索索引（派生数据自行对账）。**没有智能体工具**：模型不能自己删会话，只有你手点才会发生。恢复后要**重启一次 DSH** 才能继续在那个会话里对话（运行时与页面状态是启动时建立的）。细节、接口与安全闸门见 [docs/SESSION-PURGE.md](docs/SESSION-PURGE.md)。
 
@@ -332,7 +332,7 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 下载完 GGUF 之后，列表下方还有一段「本地推理」（同一张卡片，不是新分页）：状态行（服务状态 · 端点）、提供方行（`local-llama` · 模型别名）、注册行（**已注册到 DSH** / 未注册 · 设置条目 · 路由实际回答的模型 id）、错误行与最近 6 行服务日志，以及六个常显按钮：**启动本地服务 / 停止本地服务 / 重新检测 / 测试对话 / 注册到 DSH / 移除注册**，不可用时置灰并在悬停提示里写原因。
 
 - **服务归插件托管**：启动后插件在 `127.0.0.1:11435` 上拉起 `llama-server`（`-c <窗口>`、`-ngl 99`、`--alias deepseek-v4-pro-qwen3.5-9b-heretic`、`--jinja`、`--repeat-penalty 1.1`、`--repeat-last-n 256`、`--no-context-shift`），等到 `/v1/models` 报出这个别名才算就绪；停止、卸载插件或关掉面板都会结束它，不留孤儿进程。二进制不随包分发，从 PATH 找 `llama-server`（例如 `winget install llama.cpp`），找不到就在面板里写明，不替你下 ~200MB 的运行时。
-- **上下文默认 64k，可调**：3.16.0 的 8192 连一次请求都装不下（DSH 的 system prompt + 工具 schema 就有 17,900 tokens，llama-server 直接回 `exceed_context_size_error`）；3.16.1 的默认 32768 又太小——官方压缩器要留 65,536 的输出余量，窗口比它还小就干脆拒绝这条路由，自动压缩一次都不会发生。3.16.5 起默认 `-c 65536`，旧配置里的 32768 读到时按「未设置」迁到 65536，其它值原样保留。要改就编辑 `settings.json` 的 `local.contextWindow`（8192–131072），然后**重新启动本地服务**（`-c` 是进程级参数），面板状态行会显示当前窗口，注册的路由窗口会跟着同步。这台 8 GB 卡的实测：32k 能加载、16k tokens 的提示 12.3 秒处理完；64k 也能加载（KV 溢出到内存、更慢）。
+- **上下文默认 64k，可调**：3.16.0 的 8192 连一次请求都装不下（DSH 的 system prompt + 工具 schema 就有 17,900 tokens，llama-server 直接回 `exceed_context_size_error`）；3.16.1 的默认 32768 又太小——官方压缩器要留 65,536 的输出余量，窗口比它还小就干脆拒绝这条路由，自动压缩一次都不会发生。3.16.4 起默认 `-c 65536`，旧配置里的 32768 读到时按「未设置」迁到 65536，其它值原样保留。要改就编辑 `settings.json` 的 `local.contextWindow`（8192–131072），然后**重新启动本地服务**（`-c` 是进程级参数），面板状态行会显示当前窗口，注册的路由窗口会跟着同步。这台 8 GB 卡的实测：32k 能加载、16k tokens 的提示 12.3 秒处理完；64k 也能加载（KV 溢出到内存、更慢）。
 - **本地模型也会压缩，不再聊久复读**：官方 `dsh-compaction-basic` 的阈值是 `min(窗口 × 档位比例, 窗口 − 输出预留 − 65,536)`，而本地窗口小于这个 65,536 余量时它会直接拒绝该路由（`TargetPressureConfigError`，只警告一次），所以以前用本地模型时上下文只会一路涨到窗口上限、靠 llama-server 截断历史，模型于是开始复读。现在插件给引擎写一条本地专用的 `modelPolicies` 余量（随窗口 4,096–24,576；65,536 窗口下标准档在 **36,864 tokens** 触发、保留约 9,830），`[context]` 行按同一口径报告，你也可以用 `compression_tiers` 的 `routeLines` 覆盖它。启动参数另加 `--repeat-penalty 1.1` / `--repeat-last-n 256`，外加 DRY 采样（`--dry-multiplier 0.8` / `--dry-base 1.75` / `--dry-allowed-length 2` / `--dry-penalty-last-n 256`）压住成句复读，并用 `--no-context-shift` 禁止服务端静默丢历史——超窗应该报错给 DSH 处理，而不是让模型看到没有 system prompt 的残片。改完这些要**重启本地服务**才生效。
 - **自动注册**：DSH 的 provider 路由就是官方 `llm-pi-ai` 条目的配置，所以注册走官方设置服务、只写 `providers['local-llama']` 一个键——不装第二个 `llm-pi-ai` 实例（每个实例都声明完整 catalog 目录，第二个必撞 `DUPLICATE_DIRECTORY`），也不改宿主别的行。具备三个条件（GGUF 完整、`settings.json` 的 `local.autoRegister` 不为 `false`、距上次尝试超过 60 秒）时，打开这一页就会自动注册，模型随即出现在 DSH 的模型选择器里；「移除注册」把它置为 false，下次启动也不会偷偷写回。
 - **思考开关就是 DSH 的推理档**：模型菜单里那行推理等级（也是插件滑块的位置）对本地模型只给 **Off / High** 两档——Off 会把 `enable_thinking: false` 发进 llama.cpp 的 chat template，实测「2+2」从 29 tokens 降到 2 tokens 且不再产出 `reasoning_content`；High 恢复思考（默认）。没有另做面板开关，也不需要重启服务。
@@ -408,7 +408,7 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 | :--- | :--- |
 | `compression_tiers` | 读或切档位；可带按路由的 `headroomTokens` 覆盖（`provider model headroom [retain]` 行） |
 | `compression_context` | 读实时占用、本档阈值与剩余空间；对话尾部的 `[context]` 行给的是同样的数字 |
-| `compression_compact` | 排队一次主动压缩，本轮结束后执行并自动续跑；期间你发的消息会取消排队任务或阻止续跑 |
+| `compression_compact` | 排队一次主动压缩，本轮结束后执行；**不会**自己开始下一轮（压缩完等你说话）；期间你发的消息会取消排队任务 |
 | `github_push` | 发布当前工作区：体检 → 密钥扫描 → 60 秒超时推送 → 失败分类；密钥命中会阻止推送，人工确认后 `force: true` 放行 |
 | `memory_write` | 写一条项目记忆：去重、近似重复、规则矛盾三道闸；外部来源进隔离区 |
 | `memory_search` | 按词与字符二元组检索记忆，可按 kind / scope 过滤，默认排除隔离区 |
@@ -464,10 +464,10 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.16.5`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.16.6`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十二个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.16.5` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.16.6` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。

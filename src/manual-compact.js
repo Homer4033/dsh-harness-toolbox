@@ -1,15 +1,18 @@
-import { randomUUID } from 'node:crypto'
-
 /**
  * Agent-driven compaction.
  *
  * The model asks for a compaction through `compression_compact`; the tool only
  * queues it. The engine resolved from the Agent's preset group then runs
  * `compactNow()`, which needs an idle agent (it runs through
- * `agent.runMaintenance()`), so the queue runs at `turn/end`, then sends a
- * follow-up so the conversation continues by itself instead of stopping on the
- * summary. This is the proactive path: it compacts even below the automatic
- * pressure threshold.
+ * `agent.runMaintenance()`), so the queue runs at `turn/end`. This is the
+ * proactive path: it compacts even below the automatic pressure threshold.
+ *
+ * Since 3.16.6 a finished proactive compaction **does not** start another round
+ * (3.16.5 and earlier injected an `agent.followup("continue the task")`, which
+ * began a new turn on its own). The model asked for the compaction; after the
+ * summary the session waits for the human again. In-turn (automatic) compaction
+ * is untouched: the official engine compacts between steps and the same turn
+ * keeps going, which is how a one-turn task still finishes.
  */
 
 export const COMPACT_TOOL_NAME = 'compression_compact'
@@ -105,7 +108,7 @@ export function attachCompactQueue(ctx, deps) {
     if (!id) return { text: 'compression_compact is unavailable: this call has no session context.' }
     const existing = jobs.get(id)
     if (existing && Date.now() - existing.at < QUEUE_TTL_MS) {
-      return { text: `A compaction was already requested (${existing.state === 'running' ? 'running' : 'queued'}); end this turn and wait for the automatic continuation.` }
+      return { text: `A compaction was already requested (${existing.state === 'running' ? 'running' : 'queued'}); it runs after this turn ends.` }
     }
     if (existing) jobs.delete(id)
     const target = agentTarget(agent)
@@ -118,13 +121,13 @@ export function attachCompactQueue(ctx, deps) {
     const now = Date.now()
     const previous = lastRequest.get(id) || 0
     if (now - previous < DEDUPE_MS) {
-      return { text: 'A compaction was requested moments ago; end this turn and wait for the automatic continuation.' }
+      return { text: 'A compaction was requested moments ago; it runs after this turn ends.' }
     }
     lastRequest.set(id, now)
     jobs.set(id, { state: 'queued', agent: target, compaction, at: now, userSpoke: false, compacting: false, sawCompaction: false, summary: '' })
     trace('compact:queued', { sessionId: id })
     return {
-      text: 'Compaction queued: it runs after this turn ends (even below the automatic threshold) and the conversation resumes automatically. End this turn now; do not call any more tools.',
+      text: 'Compaction queued: it runs after this turn ends (even below the automatic threshold). It will not start another round by itself, so end this turn now and do not call any more tools; the conversation continues when the human writes again.',
     }
   }
 
@@ -180,28 +183,25 @@ export function attachCompactQueue(ctx, deps) {
   }
 
   async function runJob(session, id, job) {
-    let text
     try {
       const outcome = await compactWhenIdle(job)
       if (outcome.skipped === 'user') {
-        trace('compact:resume-skipped', { sessionId: id })
+        trace('compact:user-took-over', { sessionId: id })
         jobs.delete(id)
         return
       }
       if (outcome.skipped === 'host') {
-        // The host already compacted at the threshold: do not compact twice,
-        // but still bring the conversation back to work.
-        text = 'The host just compacted automatically. Continue the unfinished task; do not restate the plan and do not end with "next I will…".'
+        // The host already compacted at the threshold: do not compact twice.
+        // Nothing is injected — the turn that the host compaction belongs to is
+        // already over, and a proactive request must not start another one.
         trace('compact:host-compacted', { sessionId: id })
         finish({ ok: true, skipped: 'host', summary: job.summary })
       } else if (outcome.result === null) {
-        text = 'The requested compaction found no history to compact (the history is already short). Continue the current task.'
         trace('compact:nothing', { sessionId: id })
         finish({ ok: false, note: 'history already short' })
       } else {
         const count = Array.isArray(outcome.result.shadowedSeqs) ? outcome.result.shadowedSeqs.length : 0
         const tokens = Number.isFinite(outcome.result.shadowedTokenCount) ? outcome.result.shadowedTokenCount : 0
-        text = `Context compacted: ${count} history entries became one summary, freeing about ${tokens} tokens. Continue the unfinished task; do not restate the plan and do not end with "next I will…".`
         trace('compact:done', { sessionId: id, tokens })
         finish({ ok: true, result: outcome.result, replaced: count, tokens, summary: job.summary })
       }
@@ -209,36 +209,17 @@ export function attachCompactQueue(ctx, deps) {
       const message = error && error.message ? error.message : String(error)
       if (job.compacting === true) {
         // `compaction/start` arrived without its `compaction/end`: the engine
-        // may still be holding the session. Do not resume as if all is well;
-        // say so instead of silently leaving the conversation blocked.
-        text = `Compaction did not finish (${message}) and the service may still be busy: compaction/start arrived without compaction/end. Ask the user to run /compact, or restart the app before continuing, so the next compaction does not hang.`
+        // may still be holding the session. Record it so the panel shows why the
+        // next compaction could hang; do not start a round just to report it.
         trace('compact:stuck', { sessionId: id, message })
         finish({ ok: false, skipped: 'compacting', error: message })
       } else if (isBusy(error) || /timed out waiting for idle/i.test(message)) {
-        // Never drop the request without telling the model why it stopped.
-        text = `Compaction did not run (${message}): the service is still busy or timed out waiting for idle. Continue the task; if the context is still tight, ask the user to run /compact or restart the app.`
         trace('compact:busy-skip', { sessionId: id, message })
         finish({ ok: false, skipped: 'busy', error: message })
       } else {
-        text = `Compaction did not complete (${message}). Continue the task; if the context is still tight, ask the user to run /compact or switch tier.`
         trace('compact:failed', { sessionId: id, message })
         finish({ ok: false, error: message })
       }
-    }
-    if (!job.userSpoke) {
-      try {
-        job.agent.followup({
-          id: randomUUID(),
-          role: 'user',
-          content: [{ type: 'text', text }],
-          source: { kind: 'compression-tiers-context' },
-        })
-        trace('compact:resumed', { sessionId: id })
-      } catch (error) {
-        trace('compact:resume-failed', error && error.message ? error.message : String(error))
-      }
-    } else {
-      trace('compact:resume-skipped', { sessionId: id })
     }
     jobs.delete(id)
   }

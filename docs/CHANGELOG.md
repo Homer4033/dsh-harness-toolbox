@@ -2,14 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
-## 3.16.5 — 2026-12-04
+## 3.16.6 — 2026-12-04
 
+- **主动压缩不再自己开下一轮**（用户：「模型主动压缩上下文时不要让他进行下一轮对话，单轮对话压缩可以接着完成任务」）：`compression_compact` 排队、`turn/end` 后压缩的流程不变，但 **3.16.6 起压缩完成不再注入 `agent.followup` 续跑消息**——模型要求压缩、压缩跑完，会话就停在摘要上等人开口，而不是插件替它开下一轮。**官方回合内（automatic / 溢出恢复）压缩完全不受影响**：引擎在步骤之间压完，同一轮继续把任务做完，所以单轮任务照样能完成。工具返回文案、系统提示、`[context]` 尾行与 README 的表格同步改成「压缩后等你说话」。`test/manual-compact.test.js` 改为断言 `agent.followup` 一次都不调用（成功 / 宿主已压缩 / 真人抢话三条路径），排队与去重、`aborted` 丢弃、真人优先取消都保留。
 - **本地模型聊久仍会复读**（用户：「还是会重复、显卡太小？」）：3.16.4 把压缩修好了（面板里 4 个引擎都带上了本地 `modelPolicies`，窗口 65,536，服务也确认用上了新参数），但重复惩罚只惩罚**单 token**，抓不住「成句复读」这种 n-gram 循环。
   - 启动参数再加 **DRY 采样**：`--dry-multiplier 0.8`、`--dry-base 1.75`、`--dry-allowed-length 2`、`--dry-penalty-last-n 256`（本机 llama-server `1.0.0-dev (build 12602)` 支持）。DRY 惩罚重复的多 token 序列，正好对应「一整句、一整段重复」的复读形状；0.8 这档保守到不影响正常行文。
   - 常量仍是 `LOCAL_*`（`LOCAL_DRY_MULTIPLIER` / `LOCAL_DRY_BASE` / `LOCAL_DRY_ALLOWED_LENGTH` / `LOCAL_DRY_PENALTY_LAST_N`），面板与文档同源，不写死第二份。
   - 测试仍 538 条（spawn 断言加重：四个 DRY 参数与值逐个核对）。
 - **关于「显卡太小」**：8 GB 能跑这个 9B Q4_K_M（权重约 5.78 GB），瓶颈是 65,536 窗口的 KV 要溢出到内存（慢），不是显存不足到跑不动；复读是采样与长上下文退化，不是 OOM。真想让速度更稳可以调小 `local.contextWindow`（3.16.4 起小窗口也会自动缩小压缩余量、压缩仍然能触发）。
-- 版本 `package.json` / `client.js` 同步到 `3.16.5`；契约第 30 条、`docs/FACTS.md`、`docs/VERIFY.md` 与 README 中英同步。
+- 版本 `package.json` / `client.js` 同步到 `3.16.6`；契约第 30 条、`docs/FACTS.md`、`docs/VERIFY.md` 与 README 中英同步。
 
 ## 3.16.4 — 2026-12-04
 

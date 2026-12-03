@@ -72,18 +72,22 @@ async function waitFor(check, label) {
   assert.fail(`timed out waiting for ${label}`)
 }
 
-test('a queued compaction runs after the turn and resumes the conversation', async () => {
+test('a queued compaction runs after the turn and does not start another round', async () => {
   const h = harness()
-  const { request } = attachCompactQueue(h.ctx, {})
+  const finished = []
+  const { request } = attachCompactQueue(h.ctx, { onFinished: (payload) => finished.push(payload) })
   const queued = request(h.session, h.agent)
   assert.match(queued.text, /Compaction queued/)
+  assert.match(queued.text, /will not start another round/)
   assert.equal(h.calls.compact, 0, 'nothing runs before the turn ends')
 
   h.turnEnds()
-  await waitFor(() => h.calls.followup.length === 1, 'the resume follow-up')
+  await waitFor(() => finished.length === 1, 'the finished record')
   assert.equal(h.calls.compact, 1)
-  assert.match(h.calls.followup[0].content[0].text, /Context compacted: 3 history entries/)
-  assert.equal(h.calls.followup[0].source.kind, 'compression-tiers-context')
+  assert.equal(h.calls.followup.length, 0, 'a proactive compaction must not begin a new turn')
+  assert.equal(finished[0].ok, true)
+  assert.equal(finished[0].replaced, 3)
+  assert.equal(finished[0].tokens, 1234)
 })
 
 test('a second request is refused while one is queued', () => {
@@ -132,21 +136,23 @@ test('a user message during the compaction keeps it but skips the resume', async
   assert.equal(h.calls.followup.length, 0, 'their own message becomes the next turn')
 })
 
-test('a host compaction is reported but not repeated, and the turn resumes', async () => {
+test('a host compaction is reported but not repeated, and no round is started', async () => {
   const h = harness()
+  const finished = []
   // The host engine takes the agent first: it compacts at the pressure
   // threshold while our job is waiting for an idle agent.
   h.agent.status = 'running'
-  const { request } = attachCompactQueue(h.ctx, {})
+  const { request } = attachCompactQueue(h.ctx, { onFinished: (payload) => finished.push(payload) })
   request(h.session, h.agent)
   h.turnEnds()
   await new Promise((resolve) => setTimeout(resolve, 20))
   h.fire({ type: 'compaction/start', data: {} })
   h.fire({ type: 'compaction/end', data: {} })
   h.agent.status = 'idle'
-  await waitFor(() => h.calls.followup.length === 1, 'the resume follow-up')
+  await waitFor(() => finished.length === 1, 'the finished record')
   assert.equal(h.calls.compact, 0, 'the host already compacted; ours must not run')
-  assert.match(h.calls.followup[0].content[0].text, /host just compacted automatically/)
+  assert.equal(finished[0].skipped, 'host')
+  assert.equal(h.calls.followup.length, 0, 'the host compaction belongs to a finished turn')
 })
 
 test('the tool name and engine resolution stay stable', async () => {

@@ -108,7 +108,7 @@ export function formatMeterLine(meter) {
   const percent = (meter.percent * 100).toFixed(1)
   const head = meter.critical ? '[context alert]' : '[context]'
   const tail = meter.critical
-    ? 'Compaction is near: call compression_compact now (it runs after this turn and resumes automatically), or save the key conclusions first.'
+    ? 'Compaction is near: call compression_compact now (it runs after this turn and then waits for you), or save the key conclusions first.'
     : 'Compaction rewrites history, so save anything important as you go.'
   return `${head} ${used} / ${window} used (${percent}%), ${formatTokenCount(meter.untilCompaction)} tokens until automatic compaction. ${tail}`
 }
