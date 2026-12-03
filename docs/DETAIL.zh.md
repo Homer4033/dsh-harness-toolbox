@@ -1,6 +1,6 @@
 # 压缩分档与综合工作台
 
-> DSH 插件 `dsh-harness-toolbox` · 版本 **3.15.0** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH 插件 `dsh-harness-toolbox` · 版本 **3.16.0** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 五档上下文压缩，加上一整套围着它的工作台：输入框上方的上下文试管、空白会话的本机用量看板、六套托管组件与两个本地模型、一套跟着 DSH 深浅自动切换的配色、全局与工作区规则、项目记忆、按会话绑定的仓库发布，以及一份放在 DSH 之外的本机会话快照。
 
@@ -22,6 +22,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 - **档位落到引擎里**：选一档，`compression_tiers` 把它同步进所有已挂载的预设压缩引擎并留档，不重启；每档都保留官方自动压力压缩。
 - **占用看得见**：输入框上方的小试管按官方阈值公式显示占用、阈值与余量，点开还能读到系统 / 工具 / 对话的三段构成。
 - **没有读数时不摆假数字**：新会话在第一条消息之前拿不到 `contextPressure`，试管整支不出现，聊天区中间放一块只读本机会话缓存的本机用量看板。
+- **本地模型真能选**：「模型和组件」页托管 `llama-server`（`127.0.0.1:11435`、8192 上下文、`-ngl 99`、`--jinja`），并往官方 `llm-pi-ai` 条目里注册一个 `local-llama` provider，模型随即出现在 DSH 自己的模型选择器里；「测试对话」走官方 `ctx.llm.stream`，确认选了能聊。移除注册之后不再偷偷写回。
 - **规则只有一份**：全局规则是 `<DSH home>/AGENTS.md`，工作区规则只占各工作区 `AGENTS.md` 开头一个受管块；插件不复制、不缓存，智能体没有改写它们的工具。
 
 ## 三个界面
@@ -100,7 +101,7 @@ DSH 只能归档会话、不能删除。删除是**会话级动作**：会话「
 
 ## 安装
 
-DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.15.0`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js `^24.22.3 || >=26.13.1`、DSH 运行时 `0.2.2-rc.3`（含）到 `0.3.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
+DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.16.0`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js `^24.22.3 || >=26.13.1`、DSH 运行时 `0.2.2-rc.3`（含）到 `0.3.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
 
 ## 边界与许可
 

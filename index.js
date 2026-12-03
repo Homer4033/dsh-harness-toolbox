@@ -13,6 +13,8 @@ import { ffmpegDownloadRunning, ffmpegStatus, prependFfmpegPath, startFfmpegDown
 import { COMPONENT_IDS, componentBinDirs, componentDownloadRunning, componentStatus, prependComponentPath, startComponentDownload } from './src/components.js'
 import { COMPONENT_ORDER, componentFolder, componentRows } from './src/component-rows.js'
 import { MODEL_IDS, modelDir, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
+import { LOCAL_MODEL_ID, LocalModelRuntime } from './src/local-model.js'
+import { ensureLocalRoute, localRouteStatus, probeLocalChat, removeLocalRoute } from './src/local-registration.js'
 import { existingFolder, openFolder } from './src/open-folder.js'
 import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCommand } from './src/app-test.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
@@ -443,10 +445,64 @@ export function apply(ctx) {
     speech: () => safeGet(ctx, 'speechToText'),
     trace,
   })
+  // The optional llama.cpp child behind the local model. It lives only while
+  // the panel says it does; unload kills the whole tree.
+  const localModel = new LocalModelRuntime({ trace })
+  // DSH's own model plane, read lazily: a deployment may mount no `llm` or no
+  // `settings` service, and the panel must load either way. The route itself is
+  // added through the settings service the official Models page writes with —
+  // a second pi-ai entry cannot coexist with the mounted one.
+  const localHost = {
+    llm: () => safeGet(ctx, 'llm'),
+    settings: () => safeGet(ctx, 'settings'),
+    configEditor: () => safeGet(ctx, 'configEditor'),
+  }
+  // Last registration failure, kept for the panel. Registration itself reports
+  // through the route payload, so this only remembers the automatic attempt.
+  const localRegistration = { busy: false, error: '', lastAttempt: 0 }
+  const localAutoRegisterAllowed = () => {
+    try {
+      return readSettings(homeDir()).settings.local.autoRegister !== false
+    } catch {
+      // An unreadable settings file must not turn into a config write.
+      return false
+    }
+  }
+  /**
+   * The automatic registration, attempted from the models route rather than
+   * from `apply`. The settings write runs inside the config editor's HMR
+   * transaction, and a transaction opened during composition cannot be nested —
+   * a request handler runs outside it, which is also why the panel's 注册按钮
+   * always works. The cooldown keeps a failing write from retrying on every
+   * poll of the page.
+   */
+  const autoRegisterLocal = async (force = false) => {
+    if (localRegistration.busy) return
+    const now = Date.now()
+    if (!force && now - localRegistration.lastAttempt < 60_000) return
+    if (!localAutoRegisterAllowed()) return
+    try {
+      if (!localModel.status(toolsRoot()).modelReady) return
+    } catch {
+      return
+    }
+    localRegistration.busy = true
+    localRegistration.lastAttempt = now
+    try {
+      const result = await ensureLocalRoute(localHost)
+      localRegistration.error = result.error || ''
+      if (result.wrote) trace('local-model:registered', result.registered ? 'served' : 'unserved')
+    } catch (error) {
+      localRegistration.error = error instanceof Error ? error.message : String(error)
+    } finally {
+      localRegistration.busy = false
+    }
+  }
   ctx.effect(() => () => {
     control.dispose()
     void webTester.dispose()
     void computer.dispose()
+    void localModel.dispose()
     try {
       stopYtdlpDownload(toolsRoot())
     } catch {
@@ -2075,14 +2131,74 @@ export function apply(ctx) {
       if (guard(child, req, res)) return
       try {
         const root = toolsRoot()
+        // Registration facts come from the live `llm` registry, not from what
+        // the settings file says: a stored profile the adapter refused is not a
+        // route, and the panel has to show that difference.
+        const payload = async () => ({
+          ...modelsStatus(root),
+          local: {
+            ...localModel.status(root),
+            ...(await localRouteStatus(localHost)),
+            registrationError: localRegistration.error,
+          },
+        })
         if (req.method === 'GET') {
-          sendJson(res, 200, { ok: true, ...modelsStatus(root) })
+          // Reading the page is the first independent event after the
+          // composition settled, so it is where an automatic registration can
+          // happen at all.
+          await autoRegisterLocal()
+          sendJson(res, 200, { ok: true, ...(await payload()) })
           return
         }
         if (req.method === 'POST') {
           const body = await readBody(req)
           const action = typeof body.action === 'string' ? body.action : ''
           const id = typeof body.id === 'string' ? body.id : ''
+          if (action === 'local-start') {
+            await localModel.start(root)
+            // Starting the server is the moment the model becomes usable, so
+            // the route is ensured here as well as at load.
+            const registration = await ensureLocalRoute(localHost)
+            localRegistration.error = registration.error || ''
+            sendJson(res, 200, { ok: true, ...(await payload()) })
+            return
+          }
+          if (action === 'local-stop') {
+            await localModel.stop(root)
+            sendJson(res, 200, { ok: true, ...(await payload()) })
+            return
+          }
+          if (action === 'local-register') {
+            const registration = await ensureLocalRoute(localHost)
+            localRegistration.error = registration.error || ''
+            writeSettings(homeDir(), { settings: { local: { autoRegister: true } } })
+            if (registration.error) throw httpError(502, registration.error)
+            sendJson(res, 200, { ok: true, ...(await payload()) })
+            return
+          }
+          if (action === 'local-unregister') {
+            const removal = await removeLocalRoute(localHost)
+            localRegistration.error = removal.error || ''
+            // A deliberate removal outlives the next start; the button below
+            // is how it comes back.
+            if (!removal.error) writeSettings(homeDir(), { settings: { local: { autoRegister: false } } })
+            if (removal.error) throw httpError(502, removal.error)
+            sendJson(res, 200, { ok: true, ...(await payload()) })
+            return
+          }
+          if (action === 'local-probe') {
+            sendJson(res, 200, { ok: true, ...(await payload()) })
+            return
+          }
+          if (action === 'local-chat') {
+            // One real call through `ctx.llm`: the only check that covers the
+            // registered route end to end.
+            const chat = await probeLocalChat(localHost, {
+              prompt: typeof body.prompt === 'string' ? body.prompt : undefined,
+            })
+            sendJson(res, 200, { ok: true, chat, ...(await payload()) })
+            return
+          }
           if (action === 'open') {
             if (!MODEL_IDS.includes(id)) throw httpError(400, `unknown model: ${id}`)
             const folder = existingFolder(modelDir(root, id))
@@ -2100,15 +2216,18 @@ export function apply(ctx) {
             return
           }
           if (action === 'probe') {
-            sendJson(res, 200, { ok: true, ...modelsStatus(root) })
+            sendJson(res, 200, { ok: true, ...(await payload()) })
             return
           }
           if (modelDownloadRunning(root)) {
             sendJson(res, 409, { error: 'a model is already downloading' })
             return
           }
-          startModelDownload(root, id).catch(() => {})
-          sendJson(res, 202, { ok: true, ...modelsStatus(root) })
+          startModelDownload(root, id).then(() => {
+            // The GGUF is only worth a route once it is complete.
+            if (id === LOCAL_MODEL_ID) void autoRegisterLocal(true)
+          }).catch(() => {})
+          sendJson(res, 202, { ok: true, ...(await payload()) })
           return
         }
         sendJson(res, 405, { error: 'GET or POST' })

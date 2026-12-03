@@ -1,0 +1,283 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { MODELS, modelDir } from './models.js'
+
+/**
+ * The one local model this page can host. The provider row in
+ * `cordis.patch.yml` points at the same port and alias, so the two constants
+ * must move together: DSH calls llama-server through that route, and the panel
+ * starts exactly that server.
+ */
+export const LOCAL_MODEL_ID = 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf'
+export const LOCAL_PROVIDER = 'local-llama'
+export const LOCAL_MODEL_ALIAS = 'deepseek-v4-pro-qwen3.5-9b-heretic'
+export const LOCAL_MODEL_NAME = 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic (local)'
+export const LOCAL_PORT = 11435
+export const LOCAL_CONTEXT = 8192
+export const LOCAL_MAX_TOKENS = 4096
+export const LOCAL_ENDPOINT = `http://127.0.0.1:${LOCAL_PORT}/v1`
+
+/** The pinned GGUF file, derived from the same manifest the downloader uses. */
+export function localModelFile(root) {
+  const spec = MODELS[LOCAL_MODEL_ID]
+  if (!spec || spec.files.length === 0) throw new Error(`unknown local model: ${LOCAL_MODEL_ID}`)
+  return join(modelDir(root, LOCAL_MODEL_ID), spec.files[0].path)
+}
+
+/**
+ * llama.cpp ships `llama-server.exe` on Windows and `llama-server` elsewhere.
+ * The plugin does not bundle a build: WinGet / a manual archive / a package
+ * manager all place it on PATH, and the panel reports the reason when it is
+ * absent instead of downloading another copy of a ~200MB runtime.
+ */
+export function findLlamaServer(env = process.env, platform = process.platform, exists = existsSync) {
+  const names = platform === 'win32' ? ['llama-server.exe', 'llama-server'] : ['llama-server']
+  const separator = platform === 'win32' ? ';' : ':'
+  for (const dir of String(env.PATH || '').split(separator)) {
+    if (!dir) continue
+    for (const name of names) {
+      const file = join(dir, name)
+      if (exists(file)) return file
+    }
+  }
+  return null
+}
+
+function fileSize(stat, path) {
+  try {
+    return stat(path).size
+  } catch {
+    return null
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * Owns one llama-server child. The process is intentionally short-lived and
+ * attached to the panel: stopping the plugin or the stop button kills the tree,
+ * so a crash in DSH does not leave a hidden 6GB server behind.
+ */
+export class LocalModelRuntime {
+  constructor({
+    trace = () => {},
+    env = process.env,
+    platform = process.platform,
+    spawnImpl = spawn,
+    spawnSyncImpl = spawnSync,
+    fetchImpl = fetch,
+    exists = existsSync,
+    stat = statSync,
+    waitMs = 120000,
+    pollMs = 500,
+    killWaitMs = 5000,
+  } = {}) {
+    this.trace = trace
+    this.env = env
+    this.platform = platform
+    this.spawnImpl = spawnImpl
+    this.spawnSyncImpl = spawnSyncImpl
+    this.fetchImpl = fetchImpl
+    this.exists = exists
+    this.stat = stat
+    this.waitMs = waitMs
+    this.pollMs = pollMs
+    this.killWaitMs = killWaitMs
+    this.child = null
+    this.state = 'stopped'
+    this.error = ''
+    this.logs = []
+    this.starting = null
+    this.stopping = false
+  }
+
+  get binary() {
+    return findLlamaServer(this.env, this.platform, this.exists)
+  }
+
+  status(root) {
+    const model = localModelFile(root)
+    const spec = MODELS[LOCAL_MODEL_ID]
+    const size = spec.files[0].size
+    const present = fileSize(this.stat, model)
+    const modelReady = present === size
+    const binary = this.binary
+    return {
+      provider: LOCAL_PROVIDER,
+      modelId: LOCAL_MODEL_ALIAS,
+      modelName: LOCAL_MODEL_NAME,
+      endpoint: LOCAL_ENDPOINT,
+      port: LOCAL_PORT,
+      contextWindow: LOCAL_CONTEXT,
+      maxTokens: LOCAL_MAX_TOKENS,
+      model: model,
+      modelReady,
+      modelBytes: present,
+      modelTotal: size,
+      binary,
+      state: this.state,
+      running: this.state === 'running' || this.state === 'starting',
+      ready: this.state === 'running',
+      error: this.error,
+      log: this.logs.slice(-12).join('\n'),
+    }
+  }
+
+  append(chunk) {
+    const text = String(chunk).replace(/\r/g, '')
+    for (const line of text.split('\n')) {
+      if (!line) continue
+      this.logs.push(line)
+    }
+    if (this.logs.length > 80) this.logs.splice(0, this.logs.length - 80)
+  }
+
+  async start(root) {
+    if (this.state === 'running') return this.status(root)
+    if (this.starting) return this.starting
+    this.starting = this.startUnlocked(root).finally(() => {
+      this.starting = null
+    })
+    return this.starting
+  }
+
+  async startUnlocked(root) {
+    const binary = this.binary
+    if (!binary) {
+      this.state = 'error'
+      this.error = 'llama-server was not found on PATH'
+      throw new Error(this.error)
+    }
+    const model = localModelFile(root)
+    const spec = MODELS[LOCAL_MODEL_ID]
+    const size = fileSize(this.stat, model)
+    if (size !== spec.files[0].size) {
+      this.state = 'error'
+      this.error = `model file is missing or incomplete: ${model}`
+      throw new Error(this.error)
+    }
+    // A second server on this port would answer /v1/models with another alias;
+    // fail before spawning instead of waiting two minutes for a load that can
+    // never own the port.
+    try {
+      const probe = await this.fetchImpl(`${LOCAL_ENDPOINT}/models`, { signal: AbortSignal.timeout(1200) })
+      if (probe.ok) throw new Error(`port ${LOCAL_PORT} is already serving an OpenAI-compatible endpoint`)
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith(`port ${LOCAL_PORT}`)) throw error
+    }
+    this.state = 'starting'
+    this.error = ''
+    this.logs = []
+    this.stopping = false
+    const args = [
+      '-m', model,
+      '--host', '127.0.0.1',
+      '--port', String(LOCAL_PORT),
+      '-c', String(LOCAL_CONTEXT),
+      '-ngl', '99',
+      '--alias', LOCAL_MODEL_ALIAS,
+      '--jinja',
+    ]
+    this.trace('local-model:spawn', { binary, model, port: LOCAL_PORT, context: LOCAL_CONTEXT })
+    let child
+    try {
+      child = this.spawnImpl(binary, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (error) {
+      this.state = 'error'
+      this.error = error instanceof Error ? error.message : String(error)
+      throw error
+    }
+    this.child = child
+    child.stdout?.on('data', (chunk) => this.append(chunk))
+    child.stderr?.on('data', (chunk) => this.append(chunk))
+    const exited = new Promise((resolve) => {
+      child.once('exit', (code, signal) => {
+        if (this.child === child) this.child = null
+        if (this.stopping) {
+          this.state = 'stopped'
+        } else {
+          this.state = 'error'
+          this.error = `llama-server exited (${code == null ? signal : code})`
+        }
+        resolve()
+      })
+      child.once('error', (error) => {
+        if (this.child === child) this.child = null
+        this.state = 'error'
+        this.error = error instanceof Error ? error.message : String(error)
+        resolve()
+      })
+    })
+    const startedAt = Date.now()
+    while (Date.now() - startedAt < this.waitMs) {
+      if (this.child !== child || child.exitCode !== null) {
+        throw new Error(this.error || 'llama-server exited before it was ready')
+      }
+      try {
+        const response = await this.fetchImpl(`${LOCAL_ENDPOINT}/models`, { signal: AbortSignal.timeout(1500) })
+        if (response.ok) {
+          const body = await response.json()
+          const ids = Array.isArray(body.data) ? body.data.map((item) => item && item.id) : []
+          if (ids.includes(LOCAL_MODEL_ALIAS)) {
+            this.state = 'running'
+            this.error = ''
+            this.trace('local-model:ready', { port: LOCAL_PORT })
+            return this.status(root)
+          }
+        }
+      } catch {
+        // The server is still loading; the loop owns the timeout.
+      }
+      await sleep(this.pollMs)
+    }
+    this.error = `llama-server did not become ready within ${Math.round(this.waitMs / 1000)}s${this.logs.length ? ': ' + this.logs.slice(-3).join(' | ') : ''}`
+    await this.stop()
+    this.state = 'error'
+    throw new Error(this.error)
+  }
+
+  async stop(root) {
+    const child = this.child
+    if (!child) {
+      this.state = 'stopped'
+      this.error = ''
+      this.child = null
+      return root ? this.status(root) : undefined
+    }
+    this.stopping = true
+    this.state = 'stopped'
+    this.error = ''
+    try {
+      if (this.platform === 'win32') {
+        this.spawnSyncImpl('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+      } else {
+        child.kill('SIGTERM')
+      }
+    } catch {
+      try { child.kill('SIGKILL') } catch { /* already gone */ }
+    }
+    const startedAt = Date.now()
+    while (this.child === child && Date.now() - startedAt < this.killWaitMs) {
+      await sleep(100)
+    }
+    if (this.child === child) {
+      try { child.kill('SIGKILL') } catch { /* already gone */ }
+      this.child = null
+    }
+    this.stopping = false
+    this.state = 'stopped'
+    this.error = ''
+    return root ? this.status(root) : undefined
+  }
+
+  async dispose() {
+    try {
+      await this.stop()
+    } catch {
+      // Unload must not wait on a wedged child.
+    }
+  }
+}

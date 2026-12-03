@@ -2,6 +2,18 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.0 — 2026-12-03
+
+- **本地模型接入 DSH 自己的模型面**（用户：「添加 DSH 支持本地模型」，并选定「插件托管并自动注册（改动最大）」+「llama.cpp（已下载 GGUF 可直接用）」）：
+  - **托管推理**：新增 [`src/local-model.js`](../src/local-model.js) 的 `LocalModelRuntime`——在 `127.0.0.1:11435` 上拉起 `llama-server`（`-c 8192`、`-ngl 99`、`--alias deepseek-v4-pro-qwen3.5-9b-heretic`、`--jinja`），spawn 前先探测该端口是否已被别的 OpenAI 兼容服务占用，起来后轮询 `/v1/models`、等到别名出现才报 ready；停止走 `taskkill /T /F`（非 Windows 先 SIGTERM）并等子进程退出，插件卸载时 `dispose()` 一并结束，不留孤儿进程。二进制不随包分发：只从 PATH 找 `llama-server`（WinGet 安装即可），找不到就在面板写明原因，不另下 ~200MB 运行时。
+  - **自动注册**：新增 [`src/local-registration.js`](../src/local-registration.js)——DSH 的 provider 路由就是 `llm-pi-ai` 条目的配置，所以注册只经 `ctx.get('settings')`（与官方「模型」页同一个服务）往已挂载条目的 `providers['local-llama']` 写一份 profile：`api: openai-completions`、`baseURL http://127.0.0.1:11435/v1`、`authorization: Bearer local`（pi-ai 的客户端不接受既无 key 又无 Authorization 的路由，llama-server 忽略该值）、模型 `deepseek-v4-pro-qwen3.5-9b-heretic`（8192 / 4096）。幂等：已服务就不再写，用户手改过的 profile 不被覆盖；写前查实时 `llm.listProviders()`、写后回查，失败就报错而不是报成功。移除只 `mutate` 一个路径，其它 provider 原样保留；我们的路由是最后一个时顺手清掉空 `providers` 键，让设置写入器把整行删掉。
+  - **为什么不是第二条 `llm-pi-ai` 行**：先按「在 `cordis.patch.yml` 里插第二个 `@deepseek-ai/dsh-llm-pi-ai` 实例」实现，实测行不通——每个实例都声明完整 catalog 目录，第二次 `registerConfigurableProviders()` 必抛 `DUPLICATE_DIRECTORY`，apply 直接失败、路由也注册不上；`app.asar` 里读 `dsh-llm-pi-ai` 与 `dsh-llm` 的源码确认了这条路径。于是改为写已存在条目的配置（那条实现已从 `cordis.patch.yml` 撤回）。
+  - **自动注册只能从请求上下文发起**：设置写入走 config editor 的 HMR 事务，在 compose 阶段调用会报 `HMR transactions cannot be nested`（实测：装完插件 hot-reload 时自动注册必失败，日志里连续 5 次）。因此自动注册挂在 `GET /compression-tiers/api/models` 上，条件是 GGUF 完整 + `settings.json` 的 `local.autoRegister` 不为 false + 距上次尝试 60 秒；「移除注册」把它置 false（下次启动也不写回），「注册到 DSH」置回 true。
+  - **面板**：「模型和组件」页本地模型列表下面增加「本地推理」段（同一张卡片，不是新分页）：状态行（服务状态 · 端点）、提供方行、注册行（已注册 / 未注册 · 设置条目 id · 路由实际回答的模型 id）、错误行与最近 6 行日志，以及六个常显按钮——启动本地服务 / 停止本地服务 / 重新检测 / **测试对话** / **注册到 DSH** / **移除注册**，不可用时置灰并在 `title` 写原因。「测试对话」走官方 `ctx.llm.stream`（真的走 DSH 的模型面，不是直接打 `/v1/chat/completions`），回复与错误都落在段内 `.ct-note`，不进会话。
+  - **测试 510 → 526**：新增 `test/local-model.test.js` 5 条（常量同源、PATH 查找、status、缺二进制 / 缺 GGUF 拒绝、空闲 stop）与 `test/local-registration.test.js` 9 条（profile 形状、命名空间发现、坏服务回落、幂等注册、失败与「写了但没注册」、只删自己那条并保留其它 provider、测试对话的成功 / 空回复 / aborted / 抛错 / 未注册 / 无服务）；`test/client.test.js` 新增 1 条覆盖六个按钮的禁用原因、注册行文字、`registrationError` 与测试对话的回复 / 错误。
+  - **实机验证**：装 3.16.0（本地 `link:` 安装）后，面板启动服务 → `/v1/models` 有别名 → 注册行变「已注册到 DSH」→「测试对话」9.7 秒拿回一段完整文本（走的是 `ctx.llm`，不是直连）；点「移除注册」后 profile patch 里 `llm-pi-ai` 那行整行消失、`local.autoRegister` 变 `false`，再点「注册到 DSH」恢复。**宿主模型选择器未能在本机窗口里截图确认**：选择器在宿主界面里，`app_test` 只覆盖插件面板、`computer_use` 又拒绝 DSH 自己的窗口，所以「选择器里出现 (local) 那一项」的直接证据要人工看一眼。
+- 版本 `package.json` / `client.js` 同步到 `3.16.0`，`PLUGIN_VERSION` 跟随；契约新增第 30 条（本地推理与 DSH 路由注册），`docs/FACTS.md`、`docs/UI.md`、`docs/VERIFY.md`、README 中英、DETAIL 中英与 locale 描述同步。
+
 ## 3.15.0 — 2026-12-03
 
 - **「模型和组件」页新增 8 GB 可装的 DeepSeek GGUF**（用户：「『组件和模型』添加 DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORDE-heretic」「8g显卡可安装的量化版本」）：

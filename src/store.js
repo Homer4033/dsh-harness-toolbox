@@ -45,6 +45,17 @@ export function defaultWebTestSettings() {
   }
 }
 
+/**
+ * The local llama.cpp route (3.16.0). `autoRegister` is the user's decision,
+ * not a cache: the panel's 移除注册 clears it so the next start does not put
+ * the DSH model route back behind their back.
+ */
+export function defaultLocalSettings() {
+  return {
+    autoRegister: true,
+  }
+}
+
 function normalizeWebTimeout(value, fallback = 30_000) {
   const number = Number(value)
   if (!Number.isInteger(number) || number < 5_000 || number > 120_000) return fallback
@@ -70,6 +81,8 @@ export function defaultSettings() {
     webTest: defaultWebTestSettings(),
     // Local snapshots of the workspace registry and the session logs (3.1.0).
     backup: defaultBackupSettings(),
+    // The local llama.cpp route handed to DSH (3.16.0).
+    local: defaultLocalSettings(),
   }
 }
 
@@ -147,6 +160,10 @@ export function normalizeSettings(value, options = {}) {
   // at the very directory they are meant to survive.
   const backup = value && typeof value === 'object' && value.backup && typeof value.backup === 'object' ? value.backup : {}
   next.backup = normalizeBackupSettings(backup, { home: options.home })
+  // 3.16.0: only the deliberate off stored by 移除注册 is meaningful; anything
+  // else (including a hand-written truthy string) means "register".
+  const local = value && typeof value === 'object' && value.local && typeof value.local === 'object' ? value.local : {}
+  next.local = { autoRegister: local.autoRegister !== false }
   return next
 }
 

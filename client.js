@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.15.0'
+    const PLUGIN_VERSION = '3.16.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -520,6 +520,33 @@ const CONTROL_API = '/compression-tiers/api/control'
         modelsFetching: '正在下载',
         modelsLoadFailed: '读取模型状态失败：',
         modelsActionFailed: '模型下载失败：',
+        localModelTitle: '本地推理',
+        localModelStart: '启动本地服务',
+        localModelStop: '停止本地服务',
+        localModelStarting: '正在启动…',
+        localModelRunning: '运行中',
+        localModelStopped: '已停止',
+        localModelFailed: '服务异常',
+        localModelNoBinary: '未找到 llama-server，请先安装 llama.cpp',
+        localModelMissing: '模型文件未下载完整',
+        localModelEndpoint: '端点',
+        localModelProvider: 'DSH 提供方',
+        localModelStartFailed: '启动失败：',
+        localModelStopFailed: '停止失败：',
+        localModelLog: '服务日志',
+        localModelRegister: '注册到 DSH',
+        localModelUnregister: '移除注册',
+        localModelRegistered: '已注册到 DSH',
+        localModelUnregistered: '未注册到 DSH',
+        localModelNoSettings: '当前 DSH 没有设置服务，无法写入模型路由',
+        localModelRegisteredDone: '已注册，模型选择器里会多出这一项',
+        localModelUnregisteredDone: '已移除注册',
+        localModelRegisterFailed: '注册失败：',
+        localModelUnregisterFailed: '移除注册失败：',
+        localModelChat: '测试对话',
+        localModelChatDone: '对话测试完成：',
+        localModelChatFailed: '对话测试失败：',
+        localModelChatEmpty: '对话测试没有返回文本',
         toolsPathLabel: '下载目录',
         toolsPathCurrent: '当前目录',
         toolsPathSave: '迁移',
@@ -867,6 +894,33 @@ const CONTROL_API = '/compression-tiers/api/control'
         modelsFetching: 'Fetching',
         modelsLoadFailed: 'Could not read the model state: ',
         modelsActionFailed: 'Model download failed: ',
+        localModelTitle: 'Local runtime',
+        localModelStart: 'Start local server',
+        localModelStop: 'Stop local server',
+        localModelStarting: 'Starting…',
+        localModelRunning: 'Running',
+        localModelStopped: 'Stopped',
+        localModelFailed: 'Runtime error',
+        localModelNoBinary: 'llama-server was not found; install llama.cpp first',
+        localModelMissing: 'The model file is not downloaded completely',
+        localModelEndpoint: 'Endpoint',
+        localModelProvider: 'DSH provider',
+        localModelStartFailed: 'Could not start: ',
+        localModelStopFailed: 'Could not stop: ',
+        localModelLog: 'Server log',
+        localModelRegister: 'Register with DSH',
+        localModelUnregister: 'Remove registration',
+        localModelRegistered: 'Registered with DSH',
+        localModelUnregistered: 'Not registered with DSH',
+        localModelNoSettings: 'This DSH has no settings service, so no model route can be written',
+        localModelRegisteredDone: 'Registered; the model now appears in the picker',
+        localModelUnregisteredDone: 'Registration removed',
+        localModelRegisterFailed: 'Could not register: ',
+        localModelUnregisterFailed: 'Could not remove the registration: ',
+        localModelChat: 'Test chat',
+        localModelChatDone: 'Chat test finished: ',
+        localModelChatFailed: 'Chat test failed: ',
+        localModelChatEmpty: 'The chat test returned no text',
         toolsPathLabel: 'Download directory',
         toolsPathCurrent: 'Current directory',
         toolsPathSave: 'Move here',
@@ -6550,7 +6604,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       // row is needed.
       const anyRunning = (components && Array.isArray(components.components)
         ? components.components.some(function (row) { return row && row.running === true })
-        : false) || Boolean(models && models.running === true)
+        : false) || Boolean(models && (models.running === true
+          || (models.local && models.local.state === 'starting')))
       React.useEffect(function () {
         if (!anyRunning) return undefined
         const timer = window.setInterval(function () {
@@ -7085,6 +7140,55 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           })
       }
 
+      /** Start or stop the managed llama-server behind the local provider, or
+       * add/remove its route in DSH's own model plane. */
+      function localAction(action) {
+        if (modelsBusy) return
+        setModelsBusy(true)
+        setModelsMessage('')
+        fetch(MODELS_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: action }),
+        })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            const chat = body && body.chat ? body.chat : null
+            setModels(body)
+            if (action === 'local-chat') {
+              setModelsMessage(chat
+                ? (chat.ok
+                    ? t('localModelChatDone') + String(chat.ms || 0) + 'ms'
+                    : t('localModelChatFailed') + (chat.error || t('localModelChatEmpty')))
+                : t('localModelChatEmpty'))
+              return
+            }
+            setModelsMessage(action === 'local-start'
+              ? t('localModelRunning')
+              : action === 'local-register'
+                ? t('localModelRegisteredDone')
+                : action === 'local-unregister'
+                  ? t('localModelUnregisteredDone')
+                  : t('localModelStopped'))
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setModelsMessage((action === 'local-start'
+              ? t('localModelStartFailed')
+              : action === 'local-register'
+                ? t('localModelRegisterFailed')
+                : action === 'local-unregister'
+                  ? t('localModelUnregisterFailed')
+                  : t('localModelStopFailed')) + messageOf(error))
+            loadModels({ quiet: true })
+          })
+          .then(function () {
+            if (mounted.current) setModelsBusy(false)
+          })
+      }
+
       /** Open one model's folder; nothing exists until the download starts. */
       function openModelFolder(id) {
         setModelsBusy(true)
@@ -7491,6 +7595,98 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           progress ? h('div', { className: 'ct-progress' }, h('span', { style: { width: (row.percent || 0) + '%' } })) : null)
       })
 
+      // ---- local llama.cpp runtime ------------------------------------------
+      // The provider route is written into DSH's own pi-ai entry through the
+      // settings service; this block starts the process that route points at.
+      // Status always renders (loading or missing binary included) so the
+      // buttons never appear and disappear.
+      const local = models && models.local ? models.local : null
+      const localRunning = Boolean(local && (local.state === 'running' || local.state === 'starting'))
+      const localRegistered = Boolean(local && local.registered)
+      const localStateText = !local
+        ? t('loading')
+        : local.state === 'running'
+          ? t('localModelRunning')
+          : local.state === 'starting'
+            ? t('localModelStarting')
+            : local.state === 'error' ? t('localModelFailed') : t('localModelStopped')
+      const localReason = !local
+        ? ''
+        : !local.binary
+          ? t('localModelNoBinary')
+          : !local.modelReady
+            ? t('localModelMissing')
+            : local.error || ''
+      const localLog = local && local.state === 'error' && local.log ? local.log.split('\n').slice(-6).join('\n') : ''
+      const localStartTitle = !local
+        ? t('loading')
+        : !local.binary
+          ? t('localModelNoBinary')
+          : !local.modelReady ? t('localModelMissing') : localRunning ? localStateText : ''
+      const localStopTitle = !local ? t('loading') : localRunning ? '' : t('localModelStopped')
+      const localRoutes = local && Array.isArray(local.models) && local.models.length > 0
+        ? ' · ' + local.models.join(', ')
+        : ''
+      const localRegisterTitle = !local
+        ? t('loading')
+        : local.registered
+          ? t('localModelRegistered')
+          : local.supported === false ? t('localModelNoSettings') : ''
+      const localUnregisterTitle = !local ? t('loading') : local.registered ? '' : t('localModelUnregistered')
+      const localChat = models && models.chat ? models.chat : null
+      const localBlock = h('div', { className: 'ct-section', 'data-local-model': true, key: 'local-model' },
+        h('h4', { className: 'ct-list-head' }, t('localModelTitle')),
+        h('p', { className: 'ct-note' }, localStateText
+          + (local && local.endpoint ? ' · ' + t('localModelEndpoint') + t('sep') + local.endpoint : '')),
+        local && local.provider
+          ? h('p', { className: 'ct-note' }, t('localModelProvider') + t('sep') + local.provider + ' · ' + local.modelId)
+          : null,
+        h('p', { className: 'ct-note', 'data-local-registration': true },
+          (localRegistered ? t('localModelRegistered') : t('localModelUnregistered'))
+          + (local && local.settingsNs ? ' · ' + local.settingsNs : '')
+          + localRoutes),
+        localReason ? h('p', { className: 'ct-note ct-note--error', role: 'alert' }, localReason) : null,
+        local && local.registrationError
+          ? h('p', { className: 'ct-note ct-note--error', role: 'alert' }, local.registrationError)
+          : null,
+        localChat && localChat.text ? h('p', { className: 'ct-note', 'data-local-chat': true }, localChat.text.slice(0, 400)) : null,
+        localChat && !localChat.ok
+          ? h('p', { className: 'ct-note ct-note--error', role: 'alert', 'data-local-chat-error': true }, localChat.error || t('localModelChatEmpty'))
+          : null,
+        localLog ? h('p', { className: 'ct-note' }, localLog) : null,
+        actionRow([
+          actionButton('localStart', local && local.state === 'starting' ? t('localModelStarting') : t('localModelStart'), {
+            disabled: modelsBusy || !local || localRunning || !local.binary || !local.modelReady,
+            title: localStartTitle,
+            onClick: function () { localAction('local-start') },
+            primary: Boolean(local && !localRunning),
+          }),
+          actionButton('localStop', t('localModelStop'), {
+            disabled: modelsBusy || !local || !localRunning,
+            title: localStopTitle,
+            onClick: function () { localAction('local-stop') },
+          }),
+          actionButton('localProbe', t('probe'), {
+            disabled: modelsBusy,
+            onClick: function () { loadModels() },
+          }),
+          actionButton('localChat', t('localModelChat'), {
+            disabled: modelsBusy || !local || !localRegistered,
+            title: !local ? t('loading') : localRegistered ? '' : t('localModelUnregistered'),
+            onClick: function () { localAction('local-chat') },
+          }),
+          actionButton('localRegister', t('localModelRegister'), {
+            disabled: modelsBusy || !local || localRegistered || local.supported === false,
+            title: localRegisterTitle,
+            onClick: function () { localAction('local-register') },
+          }),
+          actionButton('localUnregister', t('localModelUnregister'), {
+            disabled: modelsBusy || !local || !localRegistered,
+            title: localUnregisterTitle,
+            onClick: function () { localAction('local-unregister') },
+          }),
+        ]))
+
       const componentsPanel = h('section', { className: 'ct-panel', key: 'components' },
         h('div', { className: 'ct-rules-head' },
           h('h3', null, t('componentsTitle'))),
@@ -7499,6 +7695,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('h4', { className: 'ct-list-head' }, t('modelsLabel')),
         h('div', { className: 'ct-list', 'data-models': true, key: 'model-list' }, modelNodes),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, modelsMessage),
+        localBlock,
         h('div', { className: 'ct-section' }, pathBlock),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, componentsMessage))
 

@@ -33,6 +33,7 @@
 - [第 27 条](#第-27-条)
 - [第 28 条](#第-28-条)
 - [第 29 条](#第-29-条)
+- [第 30 条](#第-30-条)
 
 ### 第 1 条
 
@@ -182,3 +183,11 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 ### 第 29 条
 
 **媒体工具（3.14.0）**：只注册一个 `media` 工具，不新增面板分页；ffmpeg / ffprobe 复用「模型和组件」页已有的托管，在线解析与下载由 `src/ytdlp.js` 托管（钉 `YTDLP_VERSION` 的官方 `yt-dlp_win.zip`，SHA-256 + `--version` 自检 + `moveIntoPlace`），**不引入 Playwright / Python / Whisper 运行时，也不自带 ASR**。在线视频在 `probe` 时只读元数据；`download` 必须是独立动作，后台传输、`status` 轮询，不因为读过 URL 就自动下载；默认最高 720p、30 分钟、2 GB，直播拒绝。抽帧只走 [`src/media.js`](../src/media.js) 的 `planFrameTimes()`：`at`（单帧 / 多时间点）、`start`/`end`+`fps`（任意时间段、可调帧率 0.1–10）、`count`（均匀）、`scene`（阈值，无切点回退均匀并写明）；单次默认 24 帧 / 最大 48、宽度默认 1280，帧按精确时间戳命名并通过 `attachments.saveImage` 作为图片块返回，没有附件服务时只回路径。字幕先于语音（`list` / `fetch` / `extract` / `read`），语音只读 `ctx.get('speechToText')`（官方 voice-input bundle 的 SenseVoice），provider 未就绪时返回 `speech-preparing` / `speech-unavailable` 并提示启用，不静默失败；单次转写默认 10 分钟、最多 60，provider 只给整段文本时 SRT 必须标 `coarse`。安全边界：`classifySource()` 只放行 http(s) 与本地路径，拒绝 `file:` / `data:` / `ftp:`、带凭据 URL、localhost 与私有网段；yt-dlp 不带 `--cookies` / `--cookies-from-browser`，不绕过登录墙、付费墙或 DRM。缓存固定在 `<DSH home>/compression-tiers/media/<cache-key>/`，`cleanup` 只删缓存且保护进行中的下载；不得清用户原文件。所有期望失败（缺 yt-dlp、缺 ffmpeg、无字幕、无音轨、provider 未就绪）返回 `{ ok: false, reason, text }`，不得抛出成工具崩溃。
+
+### 第 30 条
+
+**本地推理与 DSH 模型路由（3.16.0）**：`llama-server` 只由面板启停，进程随插件卸载 / 面板「停止本地服务」结束，不得留孤儿进程；启动参数（`-m`、`--host 127.0.0.1`、`--port 11435`、`-c 8192`、`-ngl 99`、`--alias`、`--jinja`）唯一来源是 [`src/local-model.js`](../src/local-model.js) 的 `LOCAL_*`，面板显示与状态同源，不得在客户端再写一份端口或上下文。端口已被占用时在 spawn 之前就拒绝，不要等两分钟超时；停止走 `taskkill /T /F`（非 Windows 先 SIGTERM 再 SIGKILL）并等到子进程真的退出。
+
+**路由只写一处**：DSH 的 provider 路由就是 `llm-pi-ai` 条目的配置，因此注册只能经 `ctx.get('settings')` 写**已挂载** `llm-pi-ai` 条目的 `providers['local-llama']`（与官方「模型」页同一个服务、同一份 profile patch）。**不得**插入第二个 `dsh-llm-pi-ai` 实例：每个实例都声明完整的 catalog 目录，第二次 `registerConfigurableProviders()` 必抛 `DUPLICATE_DIRECTORY`，apply 失败、路由也注册不上；也不得写 `$DSH_HOME/cordis.patch.yml`，不得碰该条目的其它键或其它 provider。写入前查实时 `llm.listProviders()`，没有才写（幂等，用户手改过的 profile 不覆盖）；写入后回查，仍没有就把「条目接受了但 DSH 没在服务」当错误报出来，不得报成功。移除只 `mutate` 一个路径，其它 provider 原样保留；我们的路由是最后一个时顺手清掉空 `providers` 键，让设置写入器删掉那行。
+
+**自动注册只在请求上下文里做**：设置写入走 config editor 的 HMR 事务，**在 compose 阶段调用会报 `HMR transactions cannot be nested`**（实测：装完插件 hot-reload 时自动注册必失败）。因此自动注册由 `GET /compression-tiers/api/models` 触发，并同时要求：GGUF 完整、`settings.json` 的 `local.autoRegister` 不为 false、距上次尝试超过 60 秒。「移除注册」把它置 false（用户意图，下次启动也不写回），「注册到 DSH」置回 true。面板的「测试对话」必须走官方 `ctx.llm.stream`（provider `local-llama`、model 别名、`AbortController` 超时），不得直接打 `/v1/chat/completions` 冒充「DSH 能对话」。

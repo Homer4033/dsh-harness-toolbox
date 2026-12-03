@@ -1,6 +1,6 @@
 # Compression tiers & workbench
 
-> DSH plugin `dsh-harness-toolbox` · version **3.15.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH plugin `dsh-harness-toolbox` · version **3.16.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and two local models, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
 
@@ -22,6 +22,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
 - **The tier lands in the engines**: pick one and `compression_tiers` syncs it into every mounted preset compaction engine, with no restart; the host's own pressure compaction stays on in every tier.
 - **Occupancy you can see**: the vial above the input shows used, threshold and remaining room using the official formula; opening it also lists the system / tools / conversation split.
 - **No fake numbers when there is no reading**: before the first message a new session has no `contextPressure`, so the vial is not drawn at all — the chat area carries a read-only local usage board instead.
+- **A local model you can actually pick**: the models page hosts `llama-server` (`127.0.0.1:11435`, 8192 context, `-ngl 99`, `--jinja`) and registers a `local-llama` provider inside the official `llm-pi-ai` entry, so the model shows up in DSH's own picker; "Test chat" streams through the official `ctx.llm.stream` to prove a pick actually talks, and "Remove registration" keeps it removed.
 - **Rules in exactly one place**: the global rules are `<DSH home>/AGENTS.md`; workspace rules own only a managed block at the top of each workspace's `AGENTS.md`. Nothing is copied or cached, and no agent tool can rewrite them.
 
 ## Three screens
@@ -100,7 +101,7 @@ DSH can archive a session but never delete it. Deletion is a **session action**:
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.15.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.16.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 

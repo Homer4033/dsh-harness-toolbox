@@ -12,10 +12,10 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.15.0-0f172a?style=flat-square" alt="Version 3.15.0" />
+  <img src="https://img.shields.io/badge/Version-3.16.0-0f172a?style=flat-square" alt="Version 3.16.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-510%20passing-16a34a?style=flat-square" alt="510 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-526%20passing-16a34a?style=flat-square" alt="526 tests passing" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -75,6 +75,7 @@
 - **看见的上下文与摸得到的推理档**：输入框上方的小试管实时显示占用——液面就是 `已用 / 窗口`，刻度线是对应的压缩阈值；点开能读到已用、窗口、压缩阈值、保留原文、距阈值，以及系统 / 工具 / 对话三段构成。官方模型菜单里则多一条推理滑块，直接改当前会话的推理等级。
 - **空白会话中间是一块本机用量看板**：第一条消息之前拿不到上下文读数，于是浮起一张卡——照上游 Studio 的 bento 双栏排：左栏「活跃轨迹」（标题行 + 26 周 × 7 天满宽网格 + 发丝线 + 大号总量），右栏「模型用量」（每个模型一条 5px 轨道、百分比与会话数），卡底放仓库胶囊；宿主的问候语与输入卡这一整块同时被推到底部，看板**留在原处**。数据来自宿主自己写的会话缓存（只读、不复制），发第一条消息后整块让位给试管。
 - **本地模型单独一个文件夹**：「模型和组件」页能一键下载两个模型——**FLUX.2 [klein] 4B** 的蒸馏 4 步版本（`black-forest-labs/FLUX.2-klein-4B`，18 个 diffusers 文件、约 15.98 GB）和 **DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic** 的 GGUF Q4_K_M（`mradermacher/....-GGUF`，单个文件、约 5.78 GB，8 GB 显存可加载），都装在下载根下单独的 `models/` 目录里，和六套组件分开放；断点续传，只有完整文件才落盘。
+- **本地模型真的进 DSH 的模型选择器**：面板托管 `llama-server`（`127.0.0.1:11435`、8192 上下文、`-ngl 99`、`--jinja`），并往官方 `llm-pi-ai` 条目里注册一个 `local-llama` provider——不是第二条 pi-ai 实例，也不改宿主别的行；「测试对话」走官方 `ctx.llm.stream`，确认选择器里能选、选了能聊。GGUF 完整时才注册，「移除注册」之后也不再偷偷写回。
 - **一套配色，深色深空黑曜、浅色白昼冷晶，跟着 DSH 走**：外观页在 2.8.2 取消，没有「跟随宿主」，也不用再挑皮肤——插件按 DSH 的深色 / 浅色自动选：深色用深空黑曜（近黑石板 + 靛蓝 accent），浅色用白昼冷晶（取自上游 Obsidian Prism 的白：#F4F7FB 画布、#FFF 卡片、#2563EB accent）。侧栏、消息气泡、输入框、菜单、卡片与代码块一起换，不只是插件自己的面板。
 - **主题美术也一起搬，而且常开**：光换 token 宿主表面还是平的，所以还会画一层美术——16px 圆角的烟熏用户气泡、引用块左侧 accent 竖条、84% 宽的发丝分隔线、6px 细滚动条、输入卡顶部光泽；配色只决定这层用哪套 token 画。
 - **对话区底光已取消**：3.15.0 起美术层不再往对话区画任何背景渐变，宿主自己的平面原样保留；canvas 地平线渲染器与后来的静态底光都不再加回。
@@ -326,6 +327,16 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 
 下载端点默认**先走 ModelScope，再走镜像 `hf-mirror.com`，最后回落 `huggingface.co`**：`huggingface.co` 在国内多数网络不可达（第一版只认它，用户看到的就是 `fetch failed (gave up after 4 attempts)`）；`hf-mirror.com` 连得上，但大文件被转到 `cas-bridge.xethub.hf.co`，实测只有约 150 KB/s（15.98 GB 要一天）；ModelScope 上有一份官方 BFL 镜像仓库，18 个文件与上游**同路径同字节**，同一台机器实测大文件约 33–38 MiB/s。DeepSeek 这个社区仓库没有 ModelScope 镜像，会落到 `hf-mirror.com`。每个文件都按这个顺序尝试，`.part` 在各端点之间共享。要换别的镜像就设环境变量 `DSH_HF_ENDPOINT`。所有端点都失败时，面板那一行的错误会写清**每个 host 与原因**，不再只有一句 `fetch failed`。
 
+### 本地推理：让 DSH 模型选择器里出现本地模型
+
+下载完 GGUF 之后，列表下方还有一段「本地推理」（同一张卡片，不是新分页）：状态行（服务状态 · 端点）、提供方行（`local-llama` · 模型别名）、注册行（**已注册到 DSH** / 未注册 · 设置条目 · 路由实际回答的模型 id）、错误行与最近 6 行服务日志，以及六个常显按钮：**启动本地服务 / 停止本地服务 / 重新检测 / 测试对话 / 注册到 DSH / 移除注册**，不可用时置灰并在悬停提示里写原因。
+
+- **服务归插件托管**：启动后插件在 `127.0.0.1:11435` 上拉起 `llama-server`（`-c 8192`、`-ngl 99`、`--alias deepseek-v4-pro-qwen3.5-9b-heretic`、`--jinja`），等到 `/v1/models` 报出这个别名才算就绪；停止、卸载插件或关掉面板都会结束它，不留孤儿进程。二进制不随包分发，从 PATH 找 `llama-server`（例如 `winget install llama.cpp`），找不到就在面板里写明，不替你下 ~200MB 的运行时。
+- **自动注册**：DSH 的 provider 路由就是官方 `llm-pi-ai` 条目的配置，所以注册走官方设置服务、只写 `providers['local-llama']` 一个键——不装第二个 `llm-pi-ai` 实例（每个实例都声明完整 catalog 目录，第二个必撞 `DUPLICATE_DIRECTORY`），也不改宿主别的行。具备三个条件（GGUF 完整、`settings.json` 的 `local.autoRegister` 不为 `false`、距上次尝试超过 60 秒）时，打开这一页就会自动注册，模型随即出现在 DSH 的模型选择器里；「移除注册」把它置为 false，下次启动也不会偷偷写回。
+- **测试对话**走官方 `ctx.llm.stream`，也就是真的从 DSH 的模型面走一遍 pi-ai → llama-server，回一段文本或一条错误，用来确认「选择器里能选、选了能聊」，而不是另开一条 `/v1/chat/completions` 直连冒充。
+
+> 8 GB 显卡上的实测：`-ngl 99` + 8192 上下文能装下这个 Q4_K_M，冷启动到第一段回复约 10 秒；上下文再往上加就要看显存了。
+
 ### 输入框上方那一行
 
 `conversation.input.dock` 是输入框正上方的整宽槽，插件在这里注册 `compression-repo`：
@@ -450,10 +461,10 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.15.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.16.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十二个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.15.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.16.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。
@@ -466,7 +477,7 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 - **本机用量只读**：`<DSH home>/storages/session_projcache/sessions/*.json` 由宿主自己写，插件只读、不写、不复制。
 - **托管安装**：下载 → `.staging` → 自检 → `moveIntoPlace()` 原子替换 → 失败回滚；已下载完的归档在下一次重试时复用，不再白下第二遍——但**只有完整下载才落成归档**（body 比 `content-length` 短算可重试的断点续传），归档解压不出二进制或暂存自检失败时会先删掉它，下一次重新下载而不是反复解压同一个坏文件。
 - **发布边界**：会话绑定的仓库只改 `github_push` 的推送目标，不克隆、不切分支、不动会话工作区；绑定归一化为 `owner/name`，非法值丢弃，最多 200 条。
-- **测试**：`npm test` 510 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾三个按钮含「打开文件目录」、行内不再有路径、不再有 `ct-component`）、两个本地模型（FLUX 的 18 个 diffusers 文件与 DeepSeek 的单个 Q4_K_M GGUF、各自总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、对话区不再画底光（`__test.glow` 不存在、样式表里没有 `--ct-glow-height` / 背景渐变 / 底座 `::before` 复制层）、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
+- **测试**：`npm test` 526 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾三个按钮含「打开文件目录」、行内不再有路径、不再有 `ct-component`）、两个本地模型（FLUX 的 18 个 diffusers 文件与 DeepSeek 的单个 Q4_K_M GGUF、各自总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、对话区不再画底光（`__test.glow` 不存在、样式表里没有 `--ct-glow-height` / 背景渐变 / 底座 `::before` 复制层）、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
 
 </details>
 

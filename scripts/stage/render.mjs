@@ -301,6 +301,28 @@ const MODELS = {
       error: null,
     },
   ],
+  local: {
+    provider: 'local-llama',
+    modelId: 'deepseek-v4-pro-qwen3.5-9b-heretic',
+    modelName: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic (local)',
+    endpoint: 'http://127.0.0.1:11435/v1',
+    port: 11435,
+    contextWindow: 8192,
+    maxTokens: 4096,
+    model: 'D:\\Components\\models\\deepseek-v4-pro-qwen3.5-9b-heretic-gguf\\DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf',
+    modelReady: true,
+    binary: 'C:\\Program Files\\llama.cpp\\llama-server.exe',
+    state: 'running',
+    running: true,
+    ready: true,
+    error: '',
+    log: '',
+    supported: true,
+    settingsNs: 'llm-pi-ai',
+    registered: true,
+    models: ['deepseek-v4-pro-qwen3.5-9b-heretic'],
+    registrationError: '',
+  },
 }
 
 const AUTH = {
