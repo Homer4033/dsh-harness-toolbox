@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.7 — 2026-12-04
+
+- **接管光晕重做：边缘不再硬、过渡均匀、四角填满**（用户：「电脑控制、边缘亮起边缘太硬、要过渡均匀，不要外圆角要填满外边缘。」）：原来每块屏是三层 `Border` 实心环（52 / 24 / 3px，`CornerRadius` 30 / 22 / 14），颜色从外沿到内沿是一条**等亮度的实心带**、到内边突然结束，所以看起来「硬」；圆角又把四个屏幕角切掉，看着像一圈内嵌的圆角框。
+  - **原生光晕**（`src/native/windows-overlay.ps1`）：改为每块屏四条**满幅边条**——`Rectangle` + `OpacityMask`（白→透明 6 段渐变）从屏幕边缘向内均匀淡出，`CornerRadius` 一律为 0；两条边条在四角重叠（叠出来略亮一点，等于把角填满），没有任何一条边在中途断掉。厚度与亮度收敛成两层：64px / 0.18 的外洗 + 16px / 0.85 的亮边；亮边保留原来的 16s 旋转与 2.6s 呼吸。DPI 与逐屏 `SetWindowPos` 逻辑不变。
+  - **页面内 `.ct-control-edge`**（`web_test` 租约或原生光晕不可用时的兜底）：去掉 `2px solid` 硬边框与圆角，改成四层 `inset` 阴影（1 / 6 / 18 / 44px，透明度 55 / 30 / 20 / 10%）叠成一段连续内发光，仍 `inset: 0` 填满视口。
+  - 测试仍 538 条：`test/computer.test.js` 断言脚本走 `Add-EdgeStrip` / `OpacityMask`、不再 `New-Object System.Windows.Controls.Border` 且没有 `CornerRadius = …`、左右两条边按整屏高度铺满；`test/client.test.js` 断言 `.ct-control-edge` 没有 `2px` 边框、没有 `border-radius`、阴影含 `inset 0 0 44px`。
+  - **渲染验证**：用同一段绘制代码离屏渲染 PNG 检查（`temp/preview-glow.ps1`，不入库）：四角填满、没有中缝与硬内边、向内淡出均匀。**实机光晕未在真实 desktop 接管里复验**（需要在屏幕上做一次真实接管）；页面内边缘的视觉同样未在浏览器里截图复验。
+- 版本 `package.json` / `client.js` 同步到 `3.16.7`；契约第 27 条、`docs/FACTS.md`、`docs/UI.md`、`docs/WEB-COMPUTER.md` 同步。
+
 ## 3.16.6 — 2026-12-04
 
 - **主动压缩不再自己开下一轮**（用户：「模型主动压缩上下文时不要让他进行下一轮对话，单轮对话压缩可以接着完成任务」）：`compression_compact` 排队、`turn/end` 后压缩的流程不变，但 **3.16.6 起压缩完成不再注入 `agent.followup` 续跑消息**——模型要求压缩、压缩跑完，会话就停在摘要上等人开口，而不是插件替它开下一轮。**官方回合内（automatic / 溢出恢复）压缩完全不受影响**：引擎在步骤之间压完，同一轮继续把任务做完，所以单轮任务照样能完成。工具返回文案、系统提示、`[context]` 尾行与 README 的表格同步改成「压缩后等你说话」。`test/manual-compact.test.js` 改为断言 `agent.followup` 一次都不调用（成功 / 宿主已压缩 / 真人抢话三条路径），排队与去重、`aborted` 丢弃、真人优先取消都保留。

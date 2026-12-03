@@ -119,14 +119,26 @@ $script:vh = [WcuOverlay]::GetSystemMetrics(79)
 if ($script:vw -le 0) { $script:vw = 1920 }
 if ($script:vh -le 0) { $script:vh = 1080 }
 
-# Fade from the screen edge inward with three stacked bands instead of one hard
-# outline: a wide faint wash, a mid band and a bright 3px rim. The colours run
-# cyan -> violet -> pink -> amber -> cyan so the edges never look like a single
-# flat frame, and the middle band slowly rotates and breathes.
-function New-GlowBrush {
+# The glow is drawn as four edge strips per monitor instead of a rounded Border
+# frame. Two rules drive that:
+#
+# - a rectangle has square corners, so the tint reaches the very corner of the
+#   screen instead of cutting inwards on a rounded radius;
+# - a Rectangle can carry an OpacityMask, which fades the colour inward over
+#   tens of pixels. A Border band cannot: it is one solid band and then a hard
+#   inner edge, which is exactly the "too hard" look this replaces.
+#
+# The colours run cyan -> violet -> pink -> amber -> cyan along each edge and
+# the bright layer slowly rotates and breathes.
+function New-GlowBrush([bool]$vertical = $false) {
   $brush = New-Object System.Windows.Media.LinearGradientBrush
-  $brush.StartPoint = [System.Windows.Point]::new(0.0, 0.0)
-  $brush.EndPoint = [System.Windows.Point]::new(1.0, 1.0)
+  if ($vertical) {
+    $brush.StartPoint = [System.Windows.Point]::new(0.0, 0.0)
+    $brush.EndPoint = [System.Windows.Point]::new(0.0, 1.0)
+  } else {
+    $brush.StartPoint = [System.Windows.Point]::new(0.0, 0.0)
+    $brush.EndPoint = [System.Windows.Point]::new(1.0, 0.0)
+  }
   $colors = @(
     [System.Windows.Media.Color]::FromArgb(255, 0, 217, 255),
     [System.Windows.Media.Color]::FromArgb(255, 124, 77, 255),
@@ -143,22 +155,45 @@ function New-GlowBrush {
   return $brush
 }
 
-function Add-GlowLayer([double]$left, [double]$top, [double]$width, [double]$height, [double]$thickness, [double]$radius, [double]$opacity, [bool]$animate) {
-  $layer = New-Object System.Windows.Controls.Border
-  $layer.BorderThickness = [System.Windows.Thickness]::new($thickness)
-  $layer.CornerRadius = [System.Windows.CornerRadius]::new($radius)
-  $layer.Opacity = $opacity
-  $layer.BorderBrush = New-GlowBrush
-  $layer.Width = $width
-  $layer.Height = $height
-  [System.Windows.Controls.Canvas]::SetLeft($layer, $left)
-  [System.Windows.Controls.Canvas]::SetTop($layer, $top)
-  [void]$script:canvas.Children.Add($layer)
+# White at the screen edge, transparent inward: six stops instead of a two
+# colour ramp so the falloff reads as one continuous wash, not a band.
+function New-EdgeMask([string]$side) {
+  $mask = New-Object System.Windows.Media.LinearGradientBrush
+  switch ($side) {
+    'top' { $mask.StartPoint = [System.Windows.Point]::new(0.0, 0.0); $mask.EndPoint = [System.Windows.Point]::new(0.0, 1.0) }
+    'bottom' { $mask.StartPoint = [System.Windows.Point]::new(0.0, 1.0); $mask.EndPoint = [System.Windows.Point]::new(0.0, 0.0) }
+    'left' { $mask.StartPoint = [System.Windows.Point]::new(0.0, 0.0); $mask.EndPoint = [System.Windows.Point]::new(1.0, 0.0) }
+    default { $mask.StartPoint = [System.Windows.Point]::new(1.0, 0.0); $mask.EndPoint = [System.Windows.Point]::new(0.0, 0.0) }
+  }
+  $ramp = @(
+    @(0.0, 1.0), @(0.12, 0.82), @(0.3, 0.5), @(0.55, 0.22), @(0.8, 0.06), @(1.0, 0.0)
+  )
+  foreach ($pair in $ramp) {
+    $stop = New-Object System.Windows.Media.GradientStop
+    $alpha = [byte][math]::Round(255 * [double]$pair[1])
+    $stop.Color = [System.Windows.Media.Color]::FromArgb($alpha, 255, 255, 255)
+    $stop.Offset = [double]$pair[0]
+    [void]$mask.GradientStops.Add($stop)
+  }
+  return $mask
+}
+
+function Add-EdgeStrip([double]$left, [double]$top, [double]$width, [double]$height, [string]$side, [bool]$vertical, [double]$opacity, [bool]$animate) {
+  $strip = New-Object System.Windows.Shapes.Rectangle
+  $strip.Width = $width
+  $strip.Height = $height
+  $strip.Fill = New-GlowBrush $vertical
+  $strip.OpacityMask = New-EdgeMask $side
+  $strip.Opacity = $opacity
+  $strip.IsHitTestVisible = $false
+  [System.Windows.Controls.Canvas]::SetLeft($strip, $left)
+  [System.Windows.Controls.Canvas]::SetTop($strip, $top)
+  [void]$script:canvas.Children.Add($strip)
   if ($animate) {
     $rotate = New-Object System.Windows.Media.RotateTransform
     $rotate.CenterX = 0.5
     $rotate.CenterY = 0.5
-    $layer.BorderBrush.RelativeTransform = $rotate
+    $strip.Fill.RelativeTransform = $rotate
     $spin = New-Object System.Windows.Media.Animation.DoubleAnimation
     $spin.From = 0.0
     $spin.To = 360.0
@@ -166,13 +201,26 @@ function Add-GlowLayer([double]$left, [double]$top, [double]$width, [double]$hei
     $spin.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
     $rotate.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $spin)
     $pulse = New-Object System.Windows.Media.Animation.DoubleAnimation
-    $pulse.From = [math]::Max(0.04, $opacity * 0.55)
-    $pulse.To = [math]::Min(1.0, $opacity * 1.75)
+    $pulse.From = [math]::Max(0.04, $opacity * 0.6)
+    $pulse.To = [math]::Min(1.0, $opacity * 1.15)
     $pulse.Duration = [System.Windows.Duration]::new([TimeSpan]::FromSeconds(2.6))
     $pulse.AutoReverse = $true
     $pulse.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
-    $layer.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $pulse)
+    $strip.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $pulse)
   }
+}
+
+# One layer = the same thickness on all four sides of one monitor. Each strip
+# spans the whole screen width/height and fades inward through its mask, so the
+# four sides overlap only in the corners (where the composite is a little
+# brighter, which reads as a filled corner) and there is no seam where a band
+# ends. Vertical sides keep their colour gradient vertical so the hue still
+# travels along the edge instead of across the fade.
+function Add-GlowLayer([double]$left, [double]$top, [double]$width, [double]$height, [double]$thickness, [double]$opacity, [bool]$animate) {
+  Add-EdgeStrip $left $top $width $thickness 'top' $false $opacity $animate
+  Add-EdgeStrip $left ($top + $height - $thickness) $width $thickness 'bottom' $false $opacity $animate
+  Add-EdgeStrip $left $top $thickness $height 'left' $true $opacity $animate
+  Add-EdgeStrip ($left + $width - $thickness) $top $thickness $height 'right' $true $opacity $animate
 }
 
 $window.Add_SourceInitialized({
@@ -204,9 +252,8 @@ $window.Add_SourceInitialized({
       $top = ($bounds.Y - $script:vy) / $scale
       $width = $bounds.Width / $scale
       $height = $bounds.Height / $scale
-      Add-GlowLayer $left $top $width $height 52.0 30.0 0.14 $false
-      Add-GlowLayer $left $top $width $height 24.0 22.0 0.34 $true
-      Add-GlowLayer $left $top $width $height 3.0 14.0 0.95 $false
+      Add-GlowLayer $left $top $width $height 64.0 0.18 $false
+      Add-GlowLayer $left $top $width $height 16.0 0.85 $true
     }
 
     # Keep the badge on the primary screen: centred over the whole virtual

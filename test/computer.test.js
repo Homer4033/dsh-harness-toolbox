@@ -710,6 +710,18 @@ test('the native helpers cover every screen and keep a hook fallback', () => {
   assert.match(overlay, /Test-Path -LiteralPath \$StopFile/)
   assert.match(overlay, /LeaseFile/)
   assert.match(overlay, /ParentPid/)
+  // The glow is edge strips with an opacity mask, not a rounded Border band:
+  // a Border is one solid band with a hard inner edge, and its CornerRadius
+  // cuts the tint out of the screen corners.
+  assert.match(overlay, /Add-EdgeStrip/)
+  assert.match(overlay, /OpacityMask/)
+  assert.match(overlay, /New-EdgeMask/)
+  assert.doesNotMatch(overlay, /New-Object System\.Windows\.Controls\.Border/)
+  assert.doesNotMatch(overlay, /CornerRadius = \[System\.Windows\.CornerRadius\]/)
+  // All four sides of a monitor span the full width/height so the corners are
+  // filled (only the corners overlap) and no band ends in the middle of an edge.
+  assert.match(overlay, /Add-EdgeStrip \$left \$top \$thickness \$height 'left'/)
+  assert.match(overlay, /Add-EdgeStrip \(\$left \+ \$width - \$thickness\) \$top \$thickness \$height 'right'/)
   const hotkey = readFileSync(new URL('../src/native/windows-hotkey.ps1', import.meta.url), 'utf8')
   assert.match(hotkey, /RegisterHotKey/)
   assert.match(hotkey, /SetWindowsHookEx/)

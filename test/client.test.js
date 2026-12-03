@@ -3529,6 +3529,15 @@ test('the floating takeover pill shows a full-frame edge, the stop hotkey and th
   assert.ok(nodes.some((node) => hasClass(node, 'ct-control-edge')), 'a non-Windows host keeps the in-page rim')
   assert.match(source, /\.ct-control-layer \{/)
   assert.match(source, /\.ct-control-edge \{/)
+  // The in-page rim follows the native glow: no hard border line, no rounded
+  // frame, just stacked inset shadows that reach the viewport edges.
+  const edge = source.match(/\.ct-control-edge \{([^}]*)\}/)
+  assert.ok(edge, 'the in-page rim keeps its rule')
+  const edgeCss = edge[1].replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.equal(/border:\s*2px solid/.test(edgeCss), false, 'no hard border line')
+  assert.equal(/border-radius\s*:/.test(edgeCss), false, 'the frame is square')
+  assert.match(edgeCss, /inset: 0/)
+  assert.match(edgeCss, /inset 0 0 44px/)
   assert.match(source, /\.ct-control-hint \{/)
   assert.match(source, /\.ct-audit-row \{/)
 })

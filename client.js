@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.16.6'
+    const PLUGIN_VERSION = '3.16.7'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -1425,10 +1425,14 @@ const CONTROL_API = '/compression-tiers/api/control'
   position: absolute;
   inset: 0;
   pointer-events: none;
-  border: 2px solid var(--dsw-alias-state-business-primary);
+  /* No border and no border-radius: a 2px line plus a rounded frame was the
+     same "too hard" edge the native glow just lost. Four stacked inset shadows
+     make one even falloff that still touches every viewport edge. */
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 30%, transparent),
-    inset 0 0 28px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
+    inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent),
+    inset 0 0 6px color-mix(in srgb, var(--dsw-alias-state-business-primary) 30%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--dsw-alias-state-business-primary) 20%, transparent),
+    inset 0 0 44px color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
 }
 .ct-control-pill {
   position: absolute;
