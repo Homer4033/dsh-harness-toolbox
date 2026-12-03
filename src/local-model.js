@@ -39,6 +39,17 @@ export const LOCAL_ENDPOINT = `http://127.0.0.1:${LOCAL_PORT}/v1`
 export const LOCAL_REPEAT_PENALTY = 1.1
 export const LOCAL_REPEAT_LAST_N = 256
 /**
+ * DRY sampling (3.16.5). The repeat penalty above only looks at single tokens;
+ * a 9B model on a long chat can still lock into a repeated *phrase*. DRY
+ * penalises repeated multi-token sequences, which is what a "复读" loop is.
+ * Conservative values: no effect on normal prose, hard stop on n-gram loops.
+ * Supported by the llama.cpp build this machine runs (1.0.0-dev, 12602).
+ */
+export const LOCAL_DRY_MULTIPLIER = 0.8
+export const LOCAL_DRY_BASE = 1.75
+export const LOCAL_DRY_ALLOWED_LENGTH = 2
+export const LOCAL_DRY_PENALTY_LAST_N = 256
+/**
  * Extra pressure headroom the local route keeps below the window. The official
  * default is 65,536 tokens, which no local window can afford; the local route
  * instead reserves this much for the next request (the system prompt plus tool
@@ -259,6 +270,12 @@ export class LocalModelRuntime {
       // the prompt. Both flags are llama-server classics.
       '--repeat-penalty', String(LOCAL_REPEAT_PENALTY),
       '--repeat-last-n', String(LOCAL_REPEAT_LAST_N),
+      // Token-level penalties miss an echoed *phrase*, which is the loop this
+      // model falls into once a chat is long; DRY covers the n-gram case.
+      '--dry-multiplier', String(LOCAL_DRY_MULTIPLIER),
+      '--dry-base', String(LOCAL_DRY_BASE),
+      '--dry-allowed-length', String(LOCAL_DRY_ALLOWED_LENGTH),
+      '--dry-penalty-last-n', String(LOCAL_DRY_PENALTY_LAST_N),
       // Never let the server silently drop the oldest turns: a truncated prompt
       // (system prompt gone) is exactly what makes the model babble. Overflow
       // must surface as a provider error so DSH's own recovery can shrink it.

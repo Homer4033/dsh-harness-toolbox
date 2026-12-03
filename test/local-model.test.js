@@ -8,6 +8,10 @@ import {
   LOCAL_CONTEXT_LEGACY,
   LOCAL_CONTEXT_MAX,
   LOCAL_CONTEXT_MIN,
+  LOCAL_DRY_ALLOWED_LENGTH,
+  LOCAL_DRY_BASE,
+  LOCAL_DRY_MULTIPLIER,
+  LOCAL_DRY_PENALTY_LAST_N,
   LOCAL_ENDPOINT,
   LOCAL_MAX_TOKENS,
   LOCAL_MODEL_ALIAS,
@@ -219,6 +223,10 @@ test('the spawn carries the long-chat sampling guards', async () => {
     // echoing itself once a chat is long; the spawn pins the guard.
     assert.equal(args.includes('--repeat-penalty'), true)
     assert.equal(args[args.indexOf('--repeat-penalty') + 1], String(LOCAL_REPEAT_PENALTY))
+    assert.equal(args[args.indexOf('--dry-multiplier') + 1], String(LOCAL_DRY_MULTIPLIER))
+    assert.equal(args[args.indexOf('--dry-base') + 1], String(LOCAL_DRY_BASE))
+    assert.equal(args[args.indexOf('--dry-allowed-length') + 1], String(LOCAL_DRY_ALLOWED_LENGTH))
+    assert.equal(args[args.indexOf('--dry-penalty-last-n') + 1], String(LOCAL_DRY_PENALTY_LAST_N))
     assert.equal(args[args.indexOf('--repeat-last-n') + 1], String(LOCAL_REPEAT_LAST_N))
     // A silently shifted context (system prompt dropped) is what makes it babble:
     // overflow has to surface as an error so DSH can shrink the history instead.

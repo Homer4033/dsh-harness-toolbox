@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.5 — 2026-12-04
+
+- **本地模型聊久仍会复读**（用户：「还是会重复、显卡太小？」）：3.16.4 把压缩修好了（面板里 4 个引擎都带上了本地 `modelPolicies`，窗口 65,536，服务也确认用上了新参数），但重复惩罚只惩罚**单 token**，抓不住「成句复读」这种 n-gram 循环。
+  - 启动参数再加 **DRY 采样**：`--dry-multiplier 0.8`、`--dry-base 1.75`、`--dry-allowed-length 2`、`--dry-penalty-last-n 256`（本机 llama-server `1.0.0-dev (build 12602)` 支持）。DRY 惩罚重复的多 token 序列，正好对应「一整句、一整段重复」的复读形状；0.8 这档保守到不影响正常行文。
+  - 常量仍是 `LOCAL_*`（`LOCAL_DRY_MULTIPLIER` / `LOCAL_DRY_BASE` / `LOCAL_DRY_ALLOWED_LENGTH` / `LOCAL_DRY_PENALTY_LAST_N`），面板与文档同源，不写死第二份。
+  - 测试仍 538 条（spawn 断言加重：四个 DRY 参数与值逐个核对）。
+- **关于「显卡太小」**：8 GB 能跑这个 9B Q4_K_M（权重约 5.78 GB），瓶颈是 65,536 窗口的 KV 要溢出到内存（慢），不是显存不足到跑不动；复读是采样与长上下文退化，不是 OOM。真想让速度更稳可以调小 `local.contextWindow`（3.16.4 起小窗口也会自动缩小压缩余量、压缩仍然能触发）。
+- 版本 `package.json` / `client.js` 同步到 `3.16.5`；契约第 30 条、`docs/FACTS.md`、`docs/VERIFY.md` 与 README 中英同步。
+
 ## 3.16.4 — 2026-12-04
 
 - **本地模型以前根本没在压缩，聊久了还会自我复读**（用户：「本地模型好像没有压缩会话。」「本地这个模型…聊久会进入复读。」）：两个问题同一个根。官方 `dsh-compaction-basic` 的阈值是 `min(W × 档位比例, W − 输出预留 − 65,536)`，并且要求 `W − 输出预留 − 余量 > 0`；本地窗口（32,768，甚至 65,536）都小于官方余量，于是 `resolveCompactSpec()` 抛 `TargetPressureConfigError`，引擎对这条路由只警告一次就继续本轮——**自动压缩一次都不会发生**。上下文于是一路涨到窗口上限，llama-server 按默认行为静默丢掉最旧的历史（system prompt 都在里面），模型看到没有开头的残片就开始复读。
