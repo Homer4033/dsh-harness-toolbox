@@ -8,7 +8,7 @@
 - [表面与颜色](#表面与颜色)
 - [配色皮肤](#配色皮肤)
 - [主题美术（宿主表面）](#主题美术宿主表面)
-- [对话区底光](#对话区底光)
+- [对话区背景](#对话区背景)
 - [间距、圆角与控件高度](#间距圆角与控件高度)
 - [排版](#排版)
 - [布局](#布局)
@@ -108,28 +108,21 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 
 1. **只认语义属性**：`[data-conversation-region='chat']`（对话区画布）、`[data-conversation-scroll]`（滚动条）、`[data-message-bubble]`（用户气泡）、`[data-composer-card]`（输入卡）、对话区里的 `hr` / `blockquote`。这些是 DSH 自己写在 `src/client/chat/*` 里的属性，不是哈希类名；任何一条选择器命中不到就自然不生效。
 2. **开关只有两个 body 属性**：`data-ct-palette`（固定 `auto`）与 `data-ct-art`（固定 `on`），由 `applyOptics()` 写入。样式表里每条美术规则都必须以 `body[data-ct-art='on']` 开头——**禁止**写裸 `body` / `:root` 的背景。
-3. **画的就是这三层**：对话区底光（底部一条 accent → 冷色的静态线性渐变，见下一节）+ 用户气泡 16px 圆角、`10px 15px` 内边距、深色加 `linear-gradient(rgba(255,255,255,.022), transparent 55%)` 与 `inset 0 1px 0 rgba(255,255,255,.058)` + `0 6px 20px -10px rgba(0,0,0,.44)`，浅色换成 `inset 0 1px 0 #fff` + `0 4px 16px -10px rgba(15,23,42,.10)`；输入卡一层 3% 顶部光泽（浅色 60%）与更深的落影。
+3. **画的就是这两层**：用户气泡 16px 圆角、`10px 15px` 内边距、深色加 `linear-gradient(rgba(255,255,255,.022), transparent 55%)` 与 `inset 0 1px 0 rgba(255,255,255,.058)` + `0 6px 20px -10px rgba(0,0,0,.44)`，浅色换成 `inset 0 1px 0 #fff` + `0 4px 16px -10px rgba(15,23,42,.10)`；输入卡一层 3% 顶部光泽（浅色 60%）与更深的落影。对话区底光已在 3.15.0 取消，见下一节。
 4. **引用块与分隔线**：`blockquote` 左侧 1.5px accent→冷紫渐变竖条（`::before`，上下各留 2px）+ accent 4% 的横向淡染；`hr` 是 84% 宽度的发丝渐变，不占额外高度。
 5. **排版只放宽行距**：对话区 `p` / `li` 的 `line-height` 1.72、`letter-spacing` .005em（上游给中日韩正文的同一条处理），字号、字重、颜色一律不动。
-6. **输入卡归宿主自己**：`[data-composer-card]` 只加光泽与落影，**不**改它的底色；`[data-composer-seat]` 的遮罩（把滚出去的正文裁在输入卡上方）一律保留，2.4.2 为了旧辉光「到底」把遮罩关掉、卡片改 76% 半透明，结果正文透过卡片，2.4.8 全部撤回。2.4.9 试着让 seat 自己重画一遍底光，但 seat 是 sticky + `z-index` 的层叠上下文，重画的那条和对话区渐变的下沿接不上（2.5.0 修的「断层」）。现在唯一允许碰 seat 的是 seat 上的 `::before` 伪元素（2.5.0）：`position: absolute; inset: 0; z-index: -1`，画的就是同一条渐变，见下一节第 4 条——遮罩本身与 seat 的其它属性一概不动。
+6. **输入卡归宿主自己**：`[data-composer-card]` 只加光泽与落影，**不**改它的底色；`[data-composer-seat]` 的遮罩（把滚出去的正文裁在输入卡上方）一律保留，2.4.2 为了旧辉光「到底」把遮罩关掉、卡片改 76% 半透明，结果正文透过卡片，2.4.8 全部撤回。3.15.0 取消底光后，seat 上不再有 `::before` 复制层，遮罩本身与 seat 的其它属性一概不动。
 7. **美术层自身不加 CSS keyframes**：静态部分全是渐变，没有任何逐帧动画；`data-motion` 只影响试管与旋钮的过渡。
 8. **不抄的部分**：壁纸、Omni 检视台、思考转译、配额遥测都不在本插件范围内。
 
-### 对话区底光
+### 对话区背景
 
-2.4.6 起美术层的背景只有一条静态渐变，2.4.0–2.4.5 那套 canvas 地平线渲染器（`horizon-glow.js`）已连同控制器一起删除，**不得**加回，也不得再引入任何背景动画。
+3.15.0 起美术层不再往对话区画任何背景：没有 `background-image` 渐变、没有 seat 上的 `::before` 复制层、没有 `--ct-glow-height` 实测代码，也没有 2.4.0–2.4.5 的 canvas 地平线渲染器。对话背景归还宿主，**不得**加回静态渐变、canvas 或任何背景动画。
 
-1. **挂在哪里**：`body[data-ct-art='on'] [data-conversation-region='chat']` 上的 `background-image`，绝对不生成节点、不接点击、不参与排版；`position: relative` 只为让这层落在对话区自己的坐标系里。
-2. **画什么**：`linear-gradient(to top, accent 16% → chart-tools 9% @26% → transparent @54%)`，`background-repeat: no-repeat`、`background-position: bottom`——底部一条向上淡出的冷光。
-3. **为什么是静态的**：逐帧重绘的 canvas 在 4 核机器上就是切页与滚动时那点卡顿的来源，而同一张图用 CSS 渐变表达时浏览器只需要合成一次。用户看到的「动的带子」也一并消失。
-4. **和输入卡的关系**：渐变铺满整个对话区，底部被宿主的 seat 遮罩与输入卡盖住——这正是「正文在输入卡上方就被裁住」的效果，不要为了多看一截底光去动 composer 的遮罩或透明度。**2.4.9 补上被遮罩吃掉的那一截，2.5.0 修掉接缝**：seat 自己的遮罩从透明渐变到 `bg-base`（36px），底光因此停在 seat 顶边（用户报的「渐变被切掉了」）。2.4.9 让 seat 自己重画一遍 `background-image`，可 seat 是 sticky + `z-index` 的层叠上下文，重画的那条只覆盖 seat 那一条，和对话区渐变的下沿接不上——用户看到的「断层」就是这条缝。2.5.0 把那条规则整条删掉，改成 seat 上的 `::before`：
-   - 选择器 `body[data-ct-art='on'] [data-conversation-region='chat'][data-content-phase='active'] [data-conversation-region='composer']::before`；只认 active 相位——hero / settling 没有这条遮罩，也就不需要这一层。
-   - `content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none`。seat 本身是 sticky + `z-index: 9` 的层叠上下文，负 z 的伪元素落在 seat 背景**之上**、输入卡**之下**，所以既盖住遮罩、又不会跑到卡上面。
-   - 底图就是**同一条**渐变（`to top`、`background-repeat: no-repeat`、`background-position: bottom`），`background-size: 100% var(--ct-glow-height, 100%)`；再用 `mask-image: linear-gradient(180deg, transparent 0px, #000 36px)` 按遮罩斜率淡出顶边，接缝处没有台阶。
-   - `--ct-glow-height` 由脚本实测：`measureGlow()` 取 `[data-conversation-region='chat'].clientHeight` 写进 seat 的行内样式，`watchGlow()` 用 `ResizeObserver` + `window resize` + 每次 dock 挂载重算，宿主换掉节点时重新绑定。**不得**用固定像素高度顶替测量。
-   - seat 的 `background-image`、卡片底色、遮罩、透明度一概不动，正文照样在卡上方被裁住。
-5. **宿主统计字并进试管**：美术层打开时 `body[data-ct-art='on'] [data-composer-stat] { display: none !important }` 隐藏宿主自己的 usage / activity 药丸，同样的读数改由试管浮窗底部的 `.ct-vial-usage` 一段呈现（`vialUsage()` 读官方 `tokenUsage` / `sessionStats` 投影，缺投影整行不渲染）。
-6. **宿主上下文环一并隐藏（2.5.0，无开关）**：输入框底栏那颗 `○ 5%` 是宿主自己的 `ContextMeter`（`[data-composer-dock]` 里一个 `aria-haspopup='dialog'` 的按钮，只有哈希类名可用），和试管里的占用重复。只加一条 `body[data-ct-art='on'] [data-composer-dock] button[aria-haspopup='dialog'] { display: none !important }`；美术层常开，宿主那颗不再出现。**不要**给它加开关、不要改它的 DOM 或文案，也不要顺手改 `[data-composer-dock]` 的布局。
+1. **挂在哪里**：没有挂载点。`body[data-ct-art='on'] [data-conversation-region='chat']` 上不再有背景规则，样式表里也不存在这类选择器。
+2. **和输入卡的关系**：宿主的 seat 遮罩与输入卡保持原样，正文滚到卡上方就被裁住；不要为了看背景去动 composer 的遮罩或透明度。
+3. **宿主统计字并进试管**：美术层打开时 `body[data-ct-art='on'] [data-composer-stat] { display: none !important }` 隐藏宿主自己的 usage / activity 药丸，同样的读数改由试管浮窗底部的 `.ct-vial-usage` 一段呈现（`vialUsage()` 读官方 `tokenUsage` / `sessionStats` 投影，缺投影整行不渲染）。
+4. **宿主上下文环一并隐藏（2.5.0，无开关）**：输入框底栏那颗 `○ 5%` 是宿主自己的 `ContextMeter`（`[data-composer-dock]` 里一个 `aria-haspopup='dialog'` 的按钮，只有哈希类名可用），和试管里的占用重复。只加一条 `body[data-ct-art='on'] [data-composer-dock] button[aria-haspopup='dialog'] { display: none !important }`；美术层常开，宿主那颗不再出现。**不要**给它加开关、不要改它的 DOM 或文案，也不要顺手改 `[data-composer-dock]` 的布局。
 
 ## 间距、圆角与控件高度
 
@@ -222,7 +215,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - **登录块**：永远渲染（`code.ct-code` + 复制验证码 / 打开授权页 / 取消登录 三个常显按钮）。`POST /api/github` 的 `login` / `cancel` 与 `GET` 同形（`{ ok, login: { active, state, code, url, note, error } }`），客户端只读 `body.login`；会话 `active` 时页面每 2 秒轮询一次，所以设备码在点击后一两秒内自己出现，成功后自动刷新账号与仓库列表（3.11.4）。没有会话时三个按钮置灰、`title` 写原因。
 - **空状态写在卡片里，不写进导航**：还没注册工作区时，规则页的工作区卡片仍然渲染，标题行下面用一条 `.ct-note`（`role="status"`）写「目前无工作区」，不渲染选择器与文本域，保存按钮常显、置灰、`title` 与这条说明一致；还没读到时写「正在读取…」（不要拿「无工作区」冒充加载态）。任何页面都不得因为数据为空而整页消失。
 - **工作区卡片只编辑补充规则**：文本域里是插件自己写入的那个受管块（`<!-- compression-tiers:workspace-rules:start -->` … `:end -->`），保存时插到该工作区 `AGENTS.md` 的**开头**，没有文件就创建，块下面的正文原样保留。磁盘上那份文件本来就有的正文**不进面板**——它不属于插件，读接口也只返回受管块的内容。
-- **组件与本地模型是同一张卡片里的列表行（2.6.2）**：`components` 页只有一张卡片，卡片里是两段列表——「组件」六行、「本地模型」一行；每段前面是一条 `.ct-list-head`（`<h4>`，第一条不带分隔线）。行本体是 `.ct-item`（`grid-template-columns: minmax(0, 1fr) auto`，行与行之间只有 1px 分隔线）。行首 `.ct-item-main` 放名称（`.ct-item-name`）、钉住的版本（`.ct-item-pin`：数字钉 `v2.76.2`，源码树的 commit 钉 `commit 6c43880`，非数字钉不加 `v`）与状态（`.ct-item-state`，复用 `downloadControl()` 的标签键：`未安装 / 下了一部分 / 下载中 / 已安装 / 已失败`）；行尾的 `.ct-actions` 放三个常显按钮（下载在左、重新检测居中、打开文件目录在右），不再单独占一行。**行内不显示路径**（3.13.1 删）：行只带宿主算好的 `folder`，目录存在才可点，否则置灰并在 `title` 写 `openFolderNone`；进度条、二进制明细（`.ct-tools-list`，只写名称与来源 / 版本）与错误行横跨整行，只在有内容时渲染；状态没读到时整行仍在、按钮置灰。**不要**给单个组件套卡片、圆角或底色，也不要为它另做一套按钮样式；不要写死 Hugging Face / ModelScope 路径、文件清单或下载端点（唯一来源是 `src/models.js` 的 `MODELS` 与 `MODEL_ENDPOINTS`）。下载目录是列表下方的一段设置 `.ct-section`（分隔线 + 输入框 + 迁移/恢复默认），不是列表行。
+- **组件与本地模型是同一张卡片里的列表行（2.6.2）**：`components` 页只有一张卡片，卡片里是两段列表——「组件」六行、「本地模型」两行；每段前面是一条 `.ct-list-head`（`<h4>`，第一条不带分隔线）。行本体是 `.ct-item`（`grid-template-columns: minmax(0, 1fr) auto`，行与行之间只有 1px 分隔线）。行首 `.ct-item-main` 放名称（`.ct-item-name`）、钉住的版本（`.ct-item-pin`：数字钉 `v2.76.2`，源码树的 commit 钉 `commit 6c43880`，非数字钉不加 `v`）与状态（`.ct-item-state`，复用 `downloadControl()` 的标签键：`未安装 / 下了一部分 / 下载中 / 已安装 / 已失败`）；行尾的 `.ct-actions` 放三个常显按钮（下载在左、重新检测居中、打开文件目录在右），不再单独占一行。**行内不显示路径**（3.13.1 删）：行只带宿主算好的 `folder`，目录存在才可点，否则置灰并在 `title` 写 `openFolderNone`；进度条、二进制明细（`.ct-tools-list`，只写名称与来源 / 版本）与错误行横跨整行，只在有内容时渲染；状态没读到时整行仍在、按钮置灰。**不要**给单个组件套卡片、圆角或底色，也不要为它另做一套按钮样式；不要写死 Hugging Face / ModelScope 路径、文件清单或下载端点（唯一来源是 `src/models.js` 的 `MODELS` 与 `MODEL_ENDPOINTS`）。下载目录是列表下方的一段设置 `.ct-section`（分隔线 + 输入框 + 迁移/恢复默认），不是列表行。
 - **记忆页复用同一套卡片与列表行（2.9.0）**：一张卡片，内容顺序固定——工作区选择器（共享 `Select`，`disabled` 时不能开菜单）、`记忆目录` / 条目与承诺计数 / 索引 `行 / 上限 · 字节 / 上限` / 漂移（证据缺失、过期、近重复、矛盾、隔离区）四类 `.ct-note` 状态行、`最近记忆` 列表（复用 `.ct-list` + `.ct-item`，`data-memory` 供测试定位）。动作行两个按钮常显：`重新检测` / `生成提案`，没有工作区或忙时置灰、`title` 写原因。**索引没有单独的重建动作**（3.13.0 删）：每条写入路径本来都会重建 `MEMORY.md`，面板读取状态时宿主再调 `ensureIndex()` 补一次——索引缺失或落后于 `entries.jsonl` 就自动重建，没有 `entries.jsonl` 时不凭空造文件，缺插件标记的手写文件在这里不动（仍由下一次重建移开并标「外部写入」）。索引超限与「外部写入」（缺插件标记、被移开的手写 `MEMORY.md`）必须在索引那一行直接写出来，不能只藏在状态字里。条目正文只由工具写，面板不放编辑框、不放新建按钮、也不放「直接删除」按钮——删除只有批准提案这一条路。
 - **记忆页新增提案段（3.6.0，3.9.1 去掉手动刷新）**：`.ct-section[data-proposals]`，在记忆卡片与夜间计划区之间，不是新卡片——`.ct-list-head`（「提案」）+ 计数行（待处理 / 已接受 / 已驳回）+ `.ct-list[data-proposal-list]` + 状态行。每条 proposal 是一行 `.ct-item[data-proposal=<提案 id>]`：行首名称是涉及条目的 claim（合并与矛盾用 ` ⟷ ` 连接，矛盾两条都显示），`.ct-item-pin` 是类型标签（合并 / 退役 / 矛盾），`.ct-item-state` 是提案 id；`.ct-item-path` 写决策依据（合并：`保留 <id> · 退役 <id, …> · 相似度 <score>`；退役：`重要度 <x> · <n> 天 · <reason>`；矛盾：`保留 <suggestKeep> · <idA> ⟷ <idB>`），**矛盾在点之前就能看出哪一条会留下**。行尾 `.ct-actions` 两个常显按钮：`接受`（主操作）/ `驳回`，决策请求在飞（`proposalBusy`）或记忆在忙时一起置灰。空队列不隐藏这一段，写「没有待处理提案」。**没有手动「刷新提案」按钮**：提案在挂载、切换工作区、每次决策成功和每一轮 AI 提案结束时都会自动重读（3.9.1 起，AI 自动决定后队列本来就该由这些路径更新）。状态行只报结果（已接受 / 已驳回 / 跳过 N），不写教学说明。
 - **记忆页的最后一段是夜间做梦计划区（2.10.0，3.6.0 改为提案制，3.9.0 起提案由模型生成）**：`.ct-section[data-dream]`，不是新卡片——一条 `.ct-list-head`（`<h4>`）+ 状态行 + 间隔输入 + 动作行。状态行最多三条：启用状态与间隔、上次 / 下次运行（批次在跑时追加「运行中…」）、最近一轮总量（工作区 / 新增提案 / 待处理 / **自动应用** / **AI 工作区** / **回退规则**，没有报告就整行不渲染）。间隔输入是 `type="number"`，`min` / `max` 取自接口的 `limits`，批次在跑时置灰。动作行三个按钮常显：`启用·停用`、`保存计划`（干净时置灰，`title` 说明没有改动）、`立即提案`（主操作，没有工作区或正在跑时置灰）。**没有「取消剩余」按钮**（3.13.0 删）：批次一开始就只会跑完；宿主 `memory/dream` 仍收 `cancel`，`dreamProjects()` 也仍在项目之间检查 `shouldStop`，但那不再是面板操作。**一轮先由全局默认模型产提案，再在护栏内自动应用**：`rule` / `decision` / 未决承诺、相似度不足的合并与超出上限的提案只写不改；模型不可用时回退规则且不自动应用（状态行的「回退规则」就是这个）。按钮与状态行仍说「提案」，不得承诺「全部自动整理」。整批在项目之间让出事件循环（`setImmediate`），所以面板的 1.5 秒轮询读得到「运行中…」；批次在跑时间隔输入与「立即提案」置灰，跑完自动恢复。
@@ -365,8 +358,8 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - ❌ 用负 margin 贴到输入卡边缘。
 - ❌ 把整页内容重新拼成一条长滚动，或恢复 `.ct-page-inner` / `.ct-columns` 两栏栅格。
 - ❌ 用 `overflow-x` 横滚的导航条（窄面板必须换行）。
-- ❌ 让 seat 自己重画底光（2.4.9 那套两层 `background-image`：seat 是层叠上下文，重画的那条和对话区渐变接不上），或为了多看一截底光去关掉 seat 遮罩、把输入卡改半透明——底座上的底光只能走 `::before`（负 z + 实测高度 + 顶边 mask）。
-- ❌ 用实色或第二层遮罩冒充底光（`background-color` 一旦写上去，正文就会被盖住或被透出来）。
+- ❌ 往对话区画背景：3.15.0 已取消底光，任何 `background-image` 渐变、seat `::before` 复制层、`--ct-glow-height` 实测代码与 canvas 都不许加回（`background-color` 一旦写上去，正文就会被盖住或被透出来）。
+- ❌ 为了看背景去关掉 seat 遮罩、把输入卡改半透明——正文必须在卡上方就被裁住。
 - ❌ 给同一个面板换第二套卡片圆角或第二套玻璃配方。
 - ❌ 给 `.ct-nav` 写正的 `sticky` `top`（导航栏会离第一张卡片一个偏移），或在分页进场里加位移/缩放。
 - ❌ 往 `:root` / `body` 写配色变量，或在 `.ct-skin` 里写 `color-scheme`（皮肤靠 `body[data-ds-dark-theme]` 跟随宿主，自己设会打架）。
@@ -437,7 +430,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 仓库胶囊右缘与输入卡右缘对齐（`min()` + `margin: 0 auto`，没有负 margin）。
 - [ ] 皮肤只有一套配对的 token，写在 `.ct-skin[data-palette='auto']` 上：默认块=白昼冷晶（浅色宿主），`body[data-ds-dark-theme]` 块=深空黑曜（深色宿主）；没有「跟随宿主」、没有色板。
 - [ ] 外观页已取消：导航里没有 `appearance`，面板里没有色板 / 动效分段 / 光学外观按钮，样式表里也没有 `.ct-swatch*` / `.ct-segment*` 规则。
-- [ ] 「模型和组件」页是**一张卡片里的两段列表**（组件六行 + 本地模型一行，`.ct-item`）：每行行尾三个按钮常显（下载 / 重新检测 / 打开文件目录）、状态未到时置灰，行内不显示路径（只保留进度 / 二进制名称与来源 / 错误），打开目录按钮在没有文件夹时置灰并写原因，单行不套卡片；下载目录是列表下方的 `.ct-section`。
+- [ ] 「模型和组件」页是**一张卡片里的两段列表**（组件六行 + 本地模型两行，`.ct-item`）：每行行尾三个按钮常显（下载 / 重新检测 / 打开文件目录）、状态未到时置灰，行内不显示路径（只保留进度 / 二进制名称与来源 / 错误），打开目录按钮在没有文件夹时置灰并写原因，单行不套卡片；下载目录是列表下方的 `.ct-section`。
 - [ ] 试管只在有官方读数时出现：新会话（第一条消息之前）看不到试管，发第一条消息后出现且能点开，浮窗里有数字、构成条与图例。
 - [ ] 推理滑块只出现在官方「推理等级」行下面：行按标签认（两行兜底），多于两行又没有标签命中就不加；锚点是语义属性，`role="slider"` 带 min/max/now/valuetext；写不进去就回滚并写原因；注入后不派发 `resize`；会话目录每次重取、丢了节点会重建。
 - [ ] 输入框上方那一行只有工具区（试管触发器 + 状态小字 + 胶囊），没有伙伴槽、没有 `container-type`、没有 `@container` 收伙伴的规则。
@@ -446,9 +439,8 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 空状态行不占位。
 - [ ] 规则页是两张卡：上面全局 `AGENTS.md`，下面所选工作区的补充规则；两张卡各有一个文本域与一个保存按钮。
 - [ ] 工作区文本域里只有受管块的内容，保存后插在 `AGENTS.md` 开头，文件原有的正文原样留在块下面。
-- [ ] 输入卡归宿主：没有改 `[data-composer-card]` 的底色，seat 的遮罩、`background-image` 与其它属性也没动；seat 上只多一层 `::before` 底光（负 z、实测高度、顶边 mask），正文在卡上方就被裁住。**例外只有空白会话那一处**：`body[data-ct-blank='on']` 下的 `translateY(var(--ct-seat-shift))`，有读数时属性与变量都必须消失（2.7.4）。
+- [ ] 输入卡归宿主：没有改 `[data-composer-card]` 的底色，seat 的遮罩、`background-image` 与其它属性也没动，seat 上不再有 `::before` 复制层；正文在卡上方就被裁住。**例外只有空白会话那一处**：`body[data-ct-blank='on']` 下的 `translateY(var(--ct-seat-shift))`，有读数时属性与变量都必须消失（2.7.4）。
 - [ ] 宿主那颗 `○ 5%`（`[data-composer-dock]` 里 `aria-haspopup='dialog'` 的按钮）在美术层里不显示；美术层常开，没有为它新增开关。
-- [ ] 底光跨过 seat 顶边是连续的：确认没有再让 seat 自己重画 `background-image`，`--ct-glow-height` 是实测值而不是写死的像素。
-- [ ] 对话区背景只有一条静态 `linear-gradient`，样式表里没有 canvas、没有背景关键帧。
+- [ ] 对话区不画底光：样式表里没有 `[data-conversation-region='chat']` 的 `background-image`、没有 composer 的 `::before` 复制层、没有 `--ct-glow-height` / `measureGlow` / `watchGlow`，也没有 canvas、背景关键帧或动画。
 - [ ] `npm test` 通过（`test/client.test.js` 覆盖外壳、导航、分页、玻璃变量、授权范围行、规则页两张卡、单一皮肤的 token 与旧 `appearance` 丢弃、试管、热力图、模型行、备份页与自绘下拉；`test/usage-heatmap.test.js` 覆盖四桶求和、26 周对齐与强度分档；`test/workspace-rules.test.js` 覆盖受管块的读写；`test/backup.test.js` 覆盖源清单、manifest、轮转与报告上限；`test/vendor.test.js` 覆盖移植模块与 GPL 文件）。
 - [ ] 视觉效果无法在真实窗口确认时，交付说明写「渲染未验证」。

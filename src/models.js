@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { downloadWithResume } from './gh.js'
 
 /**
- * Local diffusion models this plugin can fetch for the user.
+ * Local models this plugin can fetch for the user.
  *
  * FLUX.2 [klein] 4B is the distilled 4-step variant (guidance 1.0, ~13GB VRAM);
  * the `-base-4B` repo next door needs ~50 steps and is meant for fine-tuning.
@@ -12,6 +12,13 @@ import { downloadWithResume } from './gh.js'
  * single-file transformer (`flux-2-klein-4b.safetensors`, same 7.75GB) and three
  * preview JPEGs, which would add ~7.8GB for nothing. Sizes are the LFS sizes from
  * the Hugging Face tree API and double as the install check.
+ *
+ * The DeepSeek entry is the single-file GGUF Q4_K_M build of the Heretic
+ * abliteration (Apache-2.0): ~5.8GB of weights, the usual fit for an 8GB card.
+ * The repo also carries the separate mmproj / F16 / larger quant files and a
+ * README; only the Q4_K_M GGUF is pinned, so the download stays text-only and
+ * small. ModelScope has no mirror of this community repo, so the endpoint list
+ * falls through to hf-mirror for every file.
  */
 export const MODELS = {
   'flux2-klein-4b': {
@@ -39,6 +46,16 @@ export const MODELS = {
       { path: 'tokenizer/tokenizer.json', size: 11422654 },
       { path: 'tokenizer/tokenizer_config.json', size: 5404 },
       { path: 'tokenizer/vocab.json', size: 2776833 },
+    ],
+  },
+  'deepseek-v4-pro-qwen3.5-9b-heretic-gguf': {
+    id: 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf',
+    name: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic',
+    detail: 'GGUF Q4_K_M · 8 GB VRAM · Apache-2.0',
+    repo: 'mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF',
+    license: 'Apache-2.0',
+    files: [
+      { path: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf', size: 5780092768 },
     ],
   },
 }

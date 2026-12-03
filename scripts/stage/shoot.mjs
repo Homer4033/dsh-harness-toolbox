@@ -94,15 +94,6 @@ async function navigate(file, width, height, scale) {
   await send('Page.navigate', { url: pathToFileURL(join(ROOT, LANG, file)).href })
   await sleep(700)
   await evaluate('document.fonts ? document.fonts.ready.then(() => true) : true')
-  // The seat copy of the glow is sized by the chat region (client.js does the
-  // same measurement in measureGlow); without it the two gradient layers would
-  // not meet on one line.
-  await evaluate(`(() => {
-    const chat = document.querySelector("[data-conversation-region='chat']")
-    const seat = document.querySelector("[data-conversation-region='composer']")
-    if (chat && seat && chat.clientHeight > 0) seat.style.setProperty('--ct-glow-height', chat.clientHeight + 'px')
-    return true
-  })()`)
   await sleep(180)
 }
 

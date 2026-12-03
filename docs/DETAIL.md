@@ -1,8 +1,8 @@
 # Compression tiers & workbench
 
-> DSH plugin `dsh-harness-toolbox` · version **3.14.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH plugin `dsh-harness-toolbox` · version **3.15.0** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
-Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and one local model, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
+Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and two local models, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
 
 ## Table of contents
 
@@ -35,7 +35,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
 **The panel: glass shell, seven pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, three buttons at each row's trailing edge (download, re-check, open folder), no path printed on the row, progress and errors spanning it.
 
 <p align="center">
-  <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local model in one card list" />
+  <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local models in one card list" />
 </p>
 
 **The usage board of a blank session** — it only appears when the host flags the session as blank (`session.blank`): a 26-week activity trail on the left, model usage on the right, the repository pill in the footer. The host's greeting and input card are shifted to the bottom and the board floats 16px above them. A session with history never draws it.
@@ -51,7 +51,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
 | **Tiers** | five buttons — `gentle` / `light` / `standard` / `aggressive` / `max`; one click writes every mounted engine |
 | **Memory** | the selected workspace's `<project>/memory/` health, index budget, promises, drift and proposals, plus two constant actions: re-check / propose (the host repairs a missing or lagging index while serving the read, and leaves a hand-written file alone), with accept and reject on each open proposal; the card footer holds the nightly schedule (enable, interval, last/next, save / propose now) |
 | **Rules** | the upper card edits the whole global `AGENTS.md`; the lower card edits the managed block at the top of the selected workspace's `AGENTS.md`, leaving the rest of the file untouched and hidden |
-| **Models and components** | six rows (GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP) plus one local model, FLUX.2 [klein] 4B, and the shared download root below them |
+| **Models and components** | six rows (GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP) plus two local models, FLUX.2 [klein] 4B and DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic (GGUF Q4_K_M), and the shared download root below them |
 | **GitHub** | account and token scopes, the `gh` device-code login, the network probe; the plugin never reads or stores credentials |
 | **Computer** | desktop-worker and web-test state, the control lease, the stop key and the recent audit tail |
 | **Backups** | per-turn session copies (50 turns/session by default) plus a manual full snapshot: directory, two keep counts, last result, with five constant actions |
@@ -100,7 +100,7 @@ DSH can archive a session but never delete it. Deletion is a **session action**:
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.14.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.15.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 
@@ -108,5 +108,5 @@ DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `ds
 - Managed components live under a configurable download root and only have their `bin` directories prepended to this process's PATH — the system environment is never written. ComfyUI and ComfyUI MCP only download source trees: no venv, no dependencies, no service.
 - There is no repository list and no push button: multiple repositories are handled by the agent calling `github_push` in each session.
 - Backups are local snapshots, not sync: nothing is compressed, uploaded or model-processed, and only the registry, transcripts, per-turn copies, the heatmap projection cache, global rules and this plugin's settings are covered — no credentials, profiles, Chrome or workspace files. Restoring means copying the files back while DSH is closed.
-- Known limits: the managed sources (gh / git / ffmpeg / Python) are Windows-only; the reasoning slider only appears when the current model really exposes two or more levels; the local model ships no weights and verifies no hashes. The full list is in the [README](README.en.md#compatibility-and-limits).
+- Known limits: the managed sources (gh / git / ffmpeg / Python) are Windows-only; the reasoning slider only appears when the current model really exposes two or more levels; the local models (FLUX.2 [klein] 4B and the DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic GGUF Q4_K_M) ship no weights and verify no hashes. The full list is in the [README](README.en.md#compatibility-and-limits).
 - Licensed **GPL-3.0-only** (since 2.0.0, because it ports upstream GPL code; 1.10.3 and older were MIT). Forks must keep the attribution chain in [`LICENSE`](../LICENSE), [`NOTICE`](../NOTICE) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). The screenshots are produced by the offline render stage running this repository's own front-end source; their content is invented.

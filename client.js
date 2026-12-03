@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.14.1'
+    const PLUGIN_VERSION = '3.15.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -298,56 +298,7 @@ const CONTROL_API = '/compression-tiers/api/control'
       document.body.setAttribute('data-ct-palette', APPEARANCE.palette)
       document.body.setAttribute('data-ct-art', 'on')
       document.body.setAttribute('data-ct-motion', APPEARANCE.motion)
-      watchGlow()
       return { palette: APPEARANCE.palette, art: true }
-    }
-
-    /**
-     * The seat copy of the glow is sized by the chat region's height, so its
-     * percentage stops land on the same pixel line as the region's own gradient
-     * (see the `::before` rule). The seat shares the region's bottom edge, so
-     * one measured number is enough. The host re-renders sessions without
-     * telling us, so the pair is re-resolved whenever this runs and the region
-     * is observed for resizes instead of assuming a viewport height.
-     */
-    const glowRuntime = { seat: null, chat: null, observer: null, bound: false }
-    function measureGlow() {
-      const seat = glowRuntime.seat
-      if (!seat || !seat.style || typeof seat.style.setProperty !== 'function') return
-      const chat = glowRuntime.chat
-      const height = chat && typeof chat.clientHeight === 'number' && chat.clientHeight > 0
-        ? chat.clientHeight
-        : 0
-      if (height > 0) seat.style.setProperty('--ct-glow-height', height + 'px')
-      else seat.style.removeProperty('--ct-glow-height')
-    }
-    function watchGlow() {
-      const doc = typeof document === 'undefined' ? null : document
-      const chat = doc && typeof doc.querySelector === 'function'
-        ? doc.querySelector("[data-conversation-region='chat']")
-        : null
-      if (!chat || typeof chat.querySelector !== 'function') return
-      const seat = chat.querySelector("[data-conversation-region='composer']")
-      if (!seat) return
-      if (glowRuntime.seat !== seat || glowRuntime.chat !== chat) {
-        if (glowRuntime.observer && typeof glowRuntime.observer.disconnect === 'function') {
-          try { glowRuntime.observer.disconnect() } catch { /* already gone */ }
-        }
-        glowRuntime.observer = null
-        glowRuntime.seat = seat
-        glowRuntime.chat = chat
-        if (typeof ResizeObserver === 'function') {
-          try {
-            glowRuntime.observer = new ResizeObserver(function () { measureGlow() })
-            glowRuntime.observer.observe(chat)
-          } catch { glowRuntime.observer = null }
-        }
-      }
-      measureGlow()
-      if (!glowRuntime.bound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-        glowRuntime.bound = true
-        window.addEventListener('resize', measureGlow)
-      }
     }
 
     /**
@@ -379,11 +330,14 @@ const CONTROL_API = '/compression-tiers/api/control'
     ]
 
     /**
-     * Local diffusion models. The row list is fixed like the component rows, so
-     * a slow or failed status call still shows the model with a disabled
-     * button; the payload only fills in state, size and progress.
+     * Local models. The row list is fixed like the component rows, so a slow or
+     * failed status call still shows the model with a disabled button; the
+     * payload only fills in state, size and progress.
      */
-    const MODEL_ROWS = [{ id: 'flux2-klein-4b', name: 'FLUX.2 [klein] 4B' }]
+    const MODEL_ROWS = [
+      { id: 'flux2-klein-4b', name: 'FLUX.2 [klein] 4B' },
+      { id: 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf', name: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic' },
+    ]
 
     /**
      * The panel is a small shell: one navigation rail, one page at a time.
@@ -2594,60 +2548,18 @@ body[data-ct-art='on'][data-ds-dark-theme] [data-composer-card] {
    fade band that clips the transcript as it scrolls out from under the card, and
    the card itself stays opaque. 2.4.2 made both translucent so the old horizon
    glow could reach the window edge; that also let transcript text show through
-   the card, so 2.4.6 replaced the glow with a static gradient and this rule set
-   went back to the host. The card still gets the art's own sheen and shadow. */
+   the card, so 2.4.8 returned them to the host. The card still gets the art's
+   own sheen and shadow. */
 body[data-ct-art='on']:not([data-ds-dark-theme]) [data-composer-card] {
   background-image: linear-gradient(rgba(255, 255, 255, 0.6) 0%, transparent 60%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 20px -16px rgba(15, 23, 42, 0.28);
 }
-/* The art layer sits behind the transcript: one background on the chat region,
-   below the scroll column, never taking a click. */
-body[data-ct-art='on'] [data-conversation-region='chat'] {
-  position: relative;
-}
-/* The art layer's backdrop is one static linear gradient — a bottom-lit band
-   under the transcript. Nothing animates here on purpose: the horizon renderer
-   it replaced repainted a canvas ~30 times a second for the same picture. */
-body[data-ct-art='on'] [data-conversation-region='chat'] {
-  background-image:
-    linear-gradient(to top,
-      color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent) 0%,
-      color-mix(in srgb, var(--dsw-alias-chart-tools) 9%, transparent) 26%,
-      transparent 54%);
-  background-repeat: no-repeat;
-  background-position: bottom;
-}
-/* The seat's own sticky background paints an opaque band (transparent at its
-   top edge, bg-base 36px down) that clips the region's gradient as the
-   transcript scrolls under the composer. That mask cannot go: without it the
-   transcript shows through the band (2.4.2–2.4.8). So the same gradient is
-   repeated above it on a pseudo-element and faded in over exactly the same
-   36px — the mask at alpha (depth / 36px) and the copy ramping in by the same
-   factor cancel, and the seam keeps the gradient the region would have drawn
-   there. The copy is sized by the chat region's height (--ct-glow-height, set
-   by the client), so both layers describe one line; 2.4.9 re-based the stops on
-   the seat's own height, which bent the glow exactly at the top of the
-   composer (a visible seam). z-index -1 is above the seat's own background and
-   below the composer card: the seat is a stacking context (sticky, z-index 9). */
-body[data-ct-art='on'] [data-conversation-region='chat'][data-content-phase='active'] [data-conversation-region='composer']::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(to top,
-      color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent) 0%,
-      color-mix(in srgb, var(--dsw-alias-chart-tools) 9%, transparent) 26%,
-      transparent 54%);
-  background-repeat: no-repeat;
-  background-position: bottom;
-  background-size: 100% var(--ct-glow-height, 100%);
-  mask-image: linear-gradient(180deg, transparent 0px, #000 36px);
-}
+/* The conversation backdrop belongs to the host: 3.15.0 removed the static
+   bottom-lit gradient and the composer-seat copy, so the transcript scrolls
+   over the host's own flat surface. Do not add a background-image back here
+   (and never a canvas); the removed glow's history is in docs/UI.md. */
 /* The host's own context meter (ring + percentage in the composer footer) is
-   the same reading the vial carries, so the art layer hides it while it is on;
-   switching 光学外观 off brings the host control back. */
+   the same reading the vial carries, so the art layer hides it. */
 body[data-ct-art='on'] [data-composer-dock] button[aria-haspopup='dialog'] {
   display: none !important;
 }
@@ -5185,9 +5097,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
 
       React.useEffect(function () {
         mounted.current = true
-        // The chat region appears with the session, which can be long after the
-        // art layer was applied: re-resolve the glow measurement here.
-        watchGlow()
         const unsubscribe = subscribeSettings(function (body) {
           if (mounted.current) setSettings(body)
         })
@@ -7538,7 +7447,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           }),
         ]))
 
-      // ---- local models: one pinned pipeline below <root>/models ----
+      // ---- local models: pinned files below <root>/models ----
       // Models are not PATH entries, so they have their own rows and their own
       // status route; the bytes come from the pinned sizes, not from a guess.
       const modelRows = models && Array.isArray(models.models) ? models.models : []
@@ -8465,12 +8374,6 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         setSkinPalette: setSkinPalette,
         skinRuntime: skinRuntime,
         applyOptics: applyOptics,
-        // The seat copy of the glow is measured in JS; the seam itself is CSS.
-        glow: {
-          watch: watchGlow,
-          measure: measureGlow,
-          runtime: glowRuntime,
-        },
         vialUsage: vialUsage,
         // The local heatmap cache: the seam a fake renderer cannot reach, since
         // its grid arrives from our own route rather than a host projection.

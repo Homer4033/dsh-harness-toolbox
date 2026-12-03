@@ -12,10 +12,10 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.14.0-0f172a?style=flat-square" alt="Version 3.14.0" />
+  <img src="https://img.shields.io/badge/Version-3.15.0-0f172a?style=flat-square" alt="Version 3.15.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-507%20passing-16a34a?style=flat-square" alt="507 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-510%20passing-16a34a?style=flat-square" alt="510 tests passing" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -50,7 +50,7 @@
   - [记忆](#记忆)
   - [本地备份](#本地备份)
   - [回收站：两步删除会话](#回收站两步删除会话)
-  - [主题美术与底光](#主题美术与底光)
+  - [主题美术](#主题美术)
   - [模型和组件页](#模型和组件页)
   - [输入框上方那一行](#输入框上方那一行)
   - [空白会话的用量看板](#空白会话的用量看板)
@@ -74,10 +74,10 @@
 - **五档压缩，点一下写进去**：`gentle` / `light` / `standard` / `aggressive` / `max` 五档，选中即同步进所有已挂载的预设压缩引擎并留档，不重启；每档都保留官方自动压力压缩。
 - **看见的上下文与摸得到的推理档**：输入框上方的小试管实时显示占用——液面就是 `已用 / 窗口`，刻度线是对应的压缩阈值；点开能读到已用、窗口、压缩阈值、保留原文、距阈值，以及系统 / 工具 / 对话三段构成。官方模型菜单里则多一条推理滑块，直接改当前会话的推理等级。
 - **空白会话中间是一块本机用量看板**：第一条消息之前拿不到上下文读数，于是浮起一张卡——照上游 Studio 的 bento 双栏排：左栏「活跃轨迹」（标题行 + 26 周 × 7 天满宽网格 + 发丝线 + 大号总量），右栏「模型用量」（每个模型一条 5px 轨道、百分比与会话数），卡底放仓库胶囊；宿主的问候语与输入卡这一整块同时被推到底部，看板**留在原处**。数据来自宿主自己写的会话缓存（只读、不复制），发第一条消息后整块让位给试管。
-- **本地模型单独一个文件夹**：「模型和组件」页能一键下载 **FLUX.2 [klein] 4B** 的蒸馏 4 步版本（`black-forest-labs/FLUX.2-klein-4B`，Apache-2.0、免登录、18 个 diffusers 文件、共约 15.98 GB），装在下载根下单独的 `models/` 目录里，和六套组件分开放；逐文件断点续传，只有完整文件才落盘。
+- **本地模型单独一个文件夹**：「模型和组件」页能一键下载两个模型——**FLUX.2 [klein] 4B** 的蒸馏 4 步版本（`black-forest-labs/FLUX.2-klein-4B`，18 个 diffusers 文件、约 15.98 GB）和 **DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic** 的 GGUF Q4_K_M（`mradermacher/....-GGUF`，单个文件、约 5.78 GB，8 GB 显存可加载），都装在下载根下单独的 `models/` 目录里，和六套组件分开放；断点续传，只有完整文件才落盘。
 - **一套配色，深色深空黑曜、浅色白昼冷晶，跟着 DSH 走**：外观页在 2.8.2 取消，没有「跟随宿主」，也不用再挑皮肤——插件按 DSH 的深色 / 浅色自动选：深色用深空黑曜（近黑石板 + 靛蓝 accent），浅色用白昼冷晶（取自上游 Obsidian Prism 的白：#F4F7FB 画布、#FFF 卡片、#2563EB accent）。侧栏、消息气泡、输入框、菜单、卡片与代码块一起换，不只是插件自己的面板。
-- **主题美术也一起搬，而且常开**：光换 token 宿主表面还是平的，所以还会画一层美术——对话区底部一条静态底光、16px 圆角的烟熏用户气泡、引用块左侧 accent 竖条、84% 宽的发丝分隔线、6px 细滚动条、输入卡顶部光泽；配色只决定这层用哪套 token 画。
-- **底光是一条不动的渐变**：2.4.6 起对话区底部只有一条 `linear-gradient`（accent 16% → 冰蓝 9% @26% → 透明 @54%），2.5.0 起底座上那截由同一层的 `::before` 伪元素按实测高度补上，接缝不再有台阶；没有 canvas、没有帧、没有动画。2.4.0–2.4.5 那套 canvas 地平线渲染器已删除。
+- **主题美术也一起搬，而且常开**：光换 token 宿主表面还是平的，所以还会画一层美术——16px 圆角的烟熏用户气泡、引用块左侧 accent 竖条、84% 宽的发丝分隔线、6px 细滚动条、输入卡顶部光泽；配色只决定这层用哪套 token 画。
+- **对话区底光已取消**：3.15.0 起美术层不再往对话区画任何背景渐变，宿主自己的平面原样保留；canvas 地平线渲染器与后来的静态底光都不再加回。
 - **规则只有一份**：全局规则写 `<DSH home>/AGENTS.md`，工作区规则写各工作区根目录的 `AGENTS.md`（插件只占其中开头一个受管块，文件其余部分是工作区自己的）；插件不复制、不缓存，智能体没有改写它们的工具，只能由人在面板里保存。
 - **六套组件一个根目录**：GitHub CLI、git、ffmpeg / ffprobe、Python 都能检测系统 PATH 副本或下载托管版，断点续传、自检后原子替换、失败回滚；ComfyUI 与官方 ComfyUI MCP 是两棵源码树（GitHub 仓库归档，不做 PATH 检测），同样下载、自检、原子替换；整个根目录可在面板里迁移。
 - **视频、在线视频、GIF、字幕和音频一个工具**：`media` 先探测、再按需取帧——单帧、任意时间段 + 可调帧率、均匀取 N 帧或场景切换都能选，帧以图片附件回到对话并带精确时间戳；B站 / YouTube / 直链走托管的 yt-dlp（断点续传、SHA-256、自检），字幕优先于语音，音频转写复用官方 SenseVoice 本地服务。**不带 cookies、不碰 DRM / 登录墙**，缓存放在 DSH home 下、只由显式动作清理。
@@ -227,7 +227,7 @@ git clone https://github.com/Homer4033/dsh-harness-toolbox.git
 | **档位** | 五个按钮，点一下写入所有已挂载的预设压缩引擎 | `src/levels.js` 的 `COMPRESSION` |
 | **记忆** | 所选工作区记忆库的状态、索引预算、承诺与漂移，以及三个维护动作（含提案审批） | 该工作区的 `<项目>/memory/`（`entries.jsonl` / `quarantine.jsonl` / `proposals.jsonl` / `touches.jsonl` + 生成的 `MEMORY.md`） |
 | **规则** | 全局规则整份编辑；下半张卡编辑所选工作区的补充规则（插到它 `AGENTS.md` 开头） | `<DSH home>/AGENTS.md`、`<DSH home>/storages/workspace.json` + 各工作区 `AGENTS.md` |
-| **模型和组件** | 六套组件的状态、下载、重新检测与下载根目录，以及一行本地模型 | `src/components.js` 的 `COMPONENTS`、`src/models.js` 的 `MODELS` |
+| **模型和组件** | 六套组件的状态、下载、重新检测与下载根目录，以及两行本地模型 | `src/components.js` 的 `COMPONENTS`、`src/models.js` 的 `MODELS` |
 | **GitHub** | 账号、token scope、设备码登录、网络体检 | `gh` 自己的存储（插件不读凭据） |
 | **电脑** | 桌面 worker / Web 测试状态、控制租约、急停与最近审计 | `src/control.js` 的租约与 stop 文件 |
 | **备份** | 每轮增量会话副本（默认保留 50 轮）+ 手动整树快照：目录、保留份数、上次结果 | src/backup.js、settings.json 的 `backup` |
@@ -303,30 +303,28 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 
 皮肤走宿主官方的主题服务（`overrideTokens`）：面板页、输入框上方那一行、portal 到 body 的菜单各带一份 token，同时把整套 token 叠加到宿主主题上，于是侧栏、消息气泡、输入框、菜单与代码块一起换色。旧配置里的 `appearance`（包括 2.0.0 的 `warm` / `alabaster`）读取时丢弃，不影响升级。
 
-### 主题美术与底光
+### 主题美术
 
-只换 token 的话宿主表面还是平的。插件还会把上游 `style.css` 里能用**语义锚点**表达的那层美术画上去：对话区底部一条静态线性渐变、用户气泡换成 16px 圆角的烟熏表面（顶部 2.2% 光泽 + 1px 描边 + 内侧高光 + 深落影）、引用块左侧 1.5px 的 accent→冷紫竖条、`hr` 收成 84% 宽的发丝渐变、滚动条收成 6px 细条、输入卡顶部一层 3% 光泽；对话正文的行距放宽到 1.72。所有选择器只用 DSH 自己的语义属性（`[data-conversation-region]`、`[data-message-bubble]`、`[data-composer-card]`、`[data-conversation-scroll]`），不碰哈希类名，命中不到就自然不生效。
+只换 token 的话宿主表面还是平的。插件还会把上游 `style.css` 里能用**语义锚点**表达的那层美术画上去：用户气泡换成 16px 圆角的烟熏表面（顶部 2.2% 光泽 + 1px 描边 + 内侧高光 + 深落影）、引用块左侧 1.5px 的 accent→冷紫竖条、`hr` 收成 84% 宽的发丝渐变、滚动条收成 6px 细条、输入卡顶部一层 3% 光泽；对话正文的行距放宽到 1.72。所有选择器只用 DSH 自己的语义属性（`[data-conversation-region]`、`[data-message-bubble]`、`[data-composer-card]`、`[data-conversation-scroll]`），不碰哈希类名，命中不到就自然不生效。
 
-对话区底部只有**一条线性渐变**：从底边的 accent 16% 淡染升到 26% 处的冰蓝 9%、54% 处收敛为全透明，没有 canvas、没有帧、没有动画。它本来会被输入区底座自己的遮罩截断，所以底座上用同一层的 `::before` 伪元素（`z-index: -1`，落在底座背景之上、输入卡之下）画**同一条渐变**，`--ct-glow-height` 按聊天区实测高度写进底座行内样式，顶边再用 `mask-image` 按遮罩斜率淡出——接缝不再有台阶。输入卡与遮罩仍然归宿主：卡片保持不透明，正文滚到卡上方就被裁住。
+**对话区不再画底光**：3.15.0 取消了对话区底部那条静态渐变和输入区底座上的 `::before` 复制层，也一并删掉 `--ct-glow-height` 的实测代码；对话背景归还宿主，样式表里没有背景 canvas、没有帧、没有动画。输入卡与遮罩仍然归宿主：卡片保持不透明，正文滚到卡上方就被裁住。
 
 美术层常开（2.8.2 取消「光学外观」开关），打开时还会顺手把宿主那行浅色统计字（`[data-composer-stat]`）和底栏那颗 `○ 5%` 上下文环（`[data-composer-dock]` 里 `aria-haspopup='dialog'` 的按钮）藏起来——同样的读数已经在试管浮窗里。
 
 ### 模型和组件页
 
-一张卡片里的两段列表：上面是六套托管组件，下面是一行本地模型，每行是名称与钉住版本、状态、行尾「下载 / 重新检测 / 打开文件目录」；行内不显示路径（只保留进度、二进制名称与来源、错误），单行不套卡片，状态没读到时整行仍在、按钮置灰。**打开文件目录**由宿主执行：面板只发 id，宿主按托管布局（`<toolsPath>/<id>`、`<root>/models/<id>`）自己解析目录并校验存在，目录还没有时按钮置灰写原因，页面传来的路径一律不执行——浏览器打不开资源管理器，也不该打开任意路径。列表下方是下载目录（`settings.json` 的 `toolsPath`），迁移只接受绝对路径、整体搬六套组件、任一下载进行中 409。
+一张卡片里的两段列表：上面是六套托管组件，下面是两行本地模型，每行是名称与钉住版本、状态、行尾「下载 / 重新检测 / 打开文件目录」；行内不显示路径（只保留进度、二进制名称与来源、错误），单行不套卡片，状态没读到时整行仍在、按钮置灰。**打开文件目录**由宿主执行：面板只发 id，宿主按托管布局（`<toolsPath>/<id>`、`<root>/models/<id>`）自己解析目录并校验存在，目录还没有时按钮置灰写原因，页面传来的路径一律不执行——浏览器打不开资源管理器，也不该打开任意路径。列表下方是下载目录（`settings.json` 的 `toolsPath`），迁移只接受绝对路径、整体搬六套组件、任一下载进行中 409。
 
-本地模型目前只有一个：**FLUX.2 [klein] 4B** 的蒸馏 4 步版本。
+本地模型目前有两个：
 
-| 项 | 值 |
-| :--- | :--- |
-| 模型 | [`black-forest-labs/FLUX.2-klein-4B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B)，蒸馏 4 步版本；[ModelScope 官方镜像](https://modelscope.cn/models/black-forest-labs/FLUX.2-klein-4B) 同路径同字节 |
-| 许可 | Apache-2.0；Hugging Face 与 ModelScope 都免登录即可下载 |
-| 体积 | 18 个文件，共约 **15.98 GB** |
-| 位置 | `<下载根>/models/flux2-klein-4b`（与六套组件分开的独立目录，整体迁移时一起搬） |
+| 模型 | 来源 / 许可 | 体积 | 位置 |
+| :--- | :--- | :--- | :--- |
+| **FLUX.2 [klein] 4B**（蒸馏 4 步） | [`black-forest-labs/FLUX.2-klein-4B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B)，Apache-2.0；[ModelScope 官方镜像](https://modelscope.cn/models/black-forest-labs/FLUX.2-klein-4B)同路径同字节 | 18 个 diffusers 文件，约 **15.98 GB** | `<下载根>/models/flux2-klein-4b` |
+| **DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic**（GGUF Q4_K_M） | [`mradermacher/…-GGUF`](https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF)，Apache-2.0；ModelScope 无镜像 | 1 个 GGUF，约 **5.78 GB**，适合 8 GB 显存 | `<下载根>/models/deepseek-v4-pro-qwen3.5-9b-heretic-gguf` |
 
-只取 diffusers 最小集（transformer、两段文本编码器、VAE、tokenizer / scheduler / 配置）；仓库里那份重复的单文件 transformer 与三张预览图不取。下载逐文件走 HTTP Range 续传，失败留下的 `.part` 下次接着下，只有完整文件才改名落盘——所以状态只有「未安装 / 下了一部分 / 已安装」三种。接口是 `GET/POST /compression-tiers/api/models`，同一时间只允许一个下载任务，下载中再点返回 409。
+FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、tokenizer / scheduler / 配置）；仓库里那份重复的单文件 transformer 与三张预览图不取。DeepSeek 只取 Q4_K_M 那个 GGUF，仓库里的 mmproj、F16 与更大的量化文件不取，所以是纯文本权重。下载逐文件走 HTTP Range 续传，失败留下的 `.part` 下次接着下，只有完整文件才改名落盘——所以状态只有「未安装 / 下了一部分 / 已安装」三种。接口是 `GET/POST /compression-tiers/api/models`，同一时间只允许一个下载任务，下载中再点返回 409。
 
-下载端点默认**先走 ModelScope，再走镜像 `hf-mirror.com`，最后回落 `huggingface.co`**：`huggingface.co` 在国内多数网络不可达（第一版只认它，用户看到的就是 `fetch failed (gave up after 4 attempts)`）；`hf-mirror.com` 连得上，但大文件被转到 `cas-bridge.xethub.hf.co`，实测只有约 150 KB/s（15.98 GB 要一天）；ModelScope 上有一份官方 BFL 镜像仓库，18 个文件与上游**同路径同字节**，同一台机器实测大文件约 33–38 MiB/s。每个文件都按这个顺序尝试，`.part` 在各端点之间共享。要换别的镜像就设环境变量 `DSH_HF_ENDPOINT`。所有端点都失败时，面板那一行的错误会写清**每个 host 与原因**，不再只有一句 `fetch failed`。
+下载端点默认**先走 ModelScope，再走镜像 `hf-mirror.com`，最后回落 `huggingface.co`**：`huggingface.co` 在国内多数网络不可达（第一版只认它，用户看到的就是 `fetch failed (gave up after 4 attempts)`）；`hf-mirror.com` 连得上，但大文件被转到 `cas-bridge.xethub.hf.co`，实测只有约 150 KB/s（15.98 GB 要一天）；ModelScope 上有一份官方 BFL 镜像仓库，18 个文件与上游**同路径同字节**，同一台机器实测大文件约 33–38 MiB/s。DeepSeek 这个社区仓库没有 ModelScope 镜像，会落到 `hf-mirror.com`。每个文件都按这个顺序尝试，`.part` 在各端点之间共享。要换别的镜像就设环境变量 `DSH_HF_ENDPOINT`。所有端点都失败时，面板那一行的错误会写清**每个 host 与原因**，不再只有一句 `fetch failed`。
 
 ### 输入框上方那一行
 
@@ -452,10 +450,10 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 <details>
 <summary><strong>分层、试管物理、阈值、配色跟随与安全边界（点击展开）</strong></summary>
 
-**版本 `3.14.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
+**版本 `3.15.0`** 不改宿主的压缩算法、不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作：
 
 - **Host / Client 两个半区**：`index.js` 注册十二个工具、系统提示摘要、HTTP 路由与 reconciler（把档位同步进预设隔离域里的压缩引擎）；`client.js` 只拿 `ctx.slots` / `ctx.locale` / `ctx.effect` 与主题 token 渲染侧栏面板与输入框上方那一行。面板不 import 宿主的 Client 包，下拉、菜单、按钮全部自绘。
-- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.11.6` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
+- **普通 `<script>` 加载移植模块**：`vial-core.js`（约 75 KB）是上游 1.0.8-beta.1 的脚本，走同源路由 `GET /compression-tiers/vendor/<name>`（白名单只有这一个文件名，`text/javascript; charset=utf-8`，`cache-control: public, max-age=3600`，URL 带 `?v=3.15.0` 防止旧缓存跨版本存活）。这样 `client.js` 不用背 UMD 内容，也不用 `eval`。2.4.6 撤掉地平线渲染器、2.5.0 删除像素伙伴装配之后，白名单从三个名字收成一个。
 - **试管是物理的**：`vial-core.js` 导出 `createWaterVialPhysics` 与 `mountPhysicalWaterVial`，在 96×220 的 canvas 上跑 24 节点浅水波、阻尼与表面张力；宿主负责驱动 RAF 与 `step(dt)`，`isSettled()` 为真时停止重绘。液面比例与阈值刻度由面板按官方公式算好后传给物理层——物理层不认识 token。
 - **数字来自官方投影**：占用与窗口来自 `useProjection('contextPressure')`，三段构成来自 `useProjection('contextBreakdown')`。没有任何读数时（新会话的第一条消息之前）整支试管不渲染——宿主自己那时也不画 `ContextMeter`，所以不摆一个点不动的灰「—」；试管浮窗的环境（端口、主题、`reducedMotion`）由客户端传进去，移植模块不读宿主全局。
 - **换肤是两条腿**：插件自己的面板 / dock / 弹层用 `.ct-skin[data-palette='…']` 上的 token（宿主界面不受影响，主题服务缺席时也不至于没皮肤）；整个 DSH 界面则由 `ctx.theme.overrideTokens('compression-tiers', tokens)` 叠一层，宿主把它写成 `<body>` 上的内联 CSS 变量。每个 token 必须是 `{ light, dark }` 成对值（服务故意拒绝裸字符串），两套模式都齐备——这正是「皮肤跟随 DSH 深浅」的实现方式：宿主自己挑用哪一半。
@@ -468,7 +466,7 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 - **本机用量只读**：`<DSH home>/storages/session_projcache/sessions/*.json` 由宿主自己写，插件只读、不写、不复制。
 - **托管安装**：下载 → `.staging` → 自检 → `moveIntoPlace()` 原子替换 → 失败回滚；已下载完的归档在下一次重试时复用，不再白下第二遍——但**只有完整下载才落成归档**（body 比 `content-length` 短算可重试的断点续传），归档解压不出二进制或暂存自检失败时会先删掉它，下一次重新下载而不是反复解压同一个坏文件。
 - **发布边界**：会话绑定的仓库只改 `github_push` 的推送目标，不克隆、不切分支、不动会话工作区；绑定归一化为 `owner/name`，非法值丢弃，最多 200 条。
-- **测试**：`npm test` 343 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾三个按钮含「打开文件目录」、行内不再有路径、不再有 `ct-component`）、本地模型（钉住的文件清单与总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、底光 `::before` 与 `--ct-glow-height`、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
+- **测试**：`npm test` 510 条 `node:test` 用例，覆盖档位与公式、路由、引擎同步、**本机备份**（源清单与符号链接跳过、manifest 计数与哈希、`live` 重试、保留 N 份的轮转与外来目录、缺失 home / 指向 home 内、报告上限）、全局规则与工作区受管块（创建 / 替换 / 保留正文 / 只读受管块 / 整行围栏标记 400）、`gh` / 组件 / 下载位置（含短读重试、停住 60 秒的掉线重试、PowerShell 兜底、复制失败回滚后半程可重试）、源码树组件（仓库归档的 `any` 资产、剥掉 GitHub 的外层目录、按标记文件判定安装、不参与 PATH、六行统一形状、dock 次序）、组件与模型的列表页（一张卡片、两段列表、行尾三个按钮含「打开文件目录」、行内不再有路径、不再有 `ct-component`）、两个本地模型（FLUX 的 18 个 diffusers 文件与 DeepSeek 的单个 Q4_K_M GGUF、各自总字节数、端点顺序与回落、`DSH_HF_ENDPOINT` 覆盖、三态、`.part` 续传、下载中 409、未知 id 404）、**本机用量热力图**（四个 token 桶求和与非法桶、坏 JSON / 无 usage 行 / 缺失目录、26 周周一对齐与未来日、同日多会话相加、强度单调到 5、本地时区归日、三个窗口，以及空白会话画 182 格、有读数时让位、无数据不画、贴输入区上沿、只在下移开关存在时移宿主 seat、**空白只看宿主 `session.blank`**）、发布流程、移植模块的 UMD 装载与署名（白名单只剩 `vial-core.js`）、单一皮肤配对的成对 token / 旧 `appearance` 读时丢弃 / 皮肤只叠一层、推理滑块的档位映射 / 轨道几何 / 语义锚点查找 / 目录退避与重建 / 写入与回滚、渲染器降级守护、设置快照推送、对话区不再画底光（`__test.glow` 不存在、样式表里没有 `--ct-glow-height` / 背景渐变 / 底座 `::before` 复制层）、宿主上下文环隐藏，manifest 与 locale；CI 在 Windows 与 Linux 两侧跑同一套。
 
 </details>
 
@@ -483,8 +481,8 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 - **托管副本会盖过系统版本**：装了托管 git / Python 后，本进程内的 `git` / `python` 优先用托管副本；删掉 `<root>/git`、`<root>/python` 并重启即回退。
 - **ComfyUI / MCP 只装代码**：两行下载的是仓库归档，装完是两棵源码树，插件不建 venv、不装依赖（torch 等要自己装）、也不启动服务；「已安装」只代表归档解开且标记文件在，删掉目录即清掉。
 - **推理滑块不是每条会话都有**：它只在当前模型真的暴露 `reasoning.efforts`（≥2 档）时出现；子智能体会话、没有 `modelDirectories` 服务的宿主、或模型没有推理档位时不渲染任何东西。
-- **本地模型要自己下**：FLUX.2 [klein] 4B 约 15.98 GB，插件只负责下载与文件大小校验，不内置权重、也不校验哈希；删掉 `<root>/models/<id>` 即彻底清掉。下载中途断网留在原地的 `.part` 下次接着下，卡住 60 秒不动也会自动重连续传。
-- **美术层常开**：2.8.2 起没有「光学外观」开关，底光 / 气泡 / 分隔线这些美术始终按当前 skin 的 token 画；皮肤只有一套配对（深色深空黑曜、浅色白昼冷晶），由 DSH 自己的深浅决定。
+- **本地模型要自己下**：FLUX.2 [klein] 4B 约 15.98 GB，DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic 的 GGUF Q4_K_M 约 5.78 GB；插件只负责下载与文件大小校验，不内置权重、也不校验哈希；删掉 `<root>/models/<id>` 即彻底清掉。下载中途断网留在原地的 `.part` 下次接着下，卡住 60 秒不动也会自动重连续传。
+- **美术层常开**：2.8.2 起没有「光学外观」开关，气泡 / 分隔线 / 引用块这些美术始终按当前 skin 的 token 画；对话区底光已在 3.15.0 取消。皮肤只有一套配对（深色深空黑曜、浅色白昼冷晶），由 DSH 自己的深浅决定。
 - **截图与渲染**：README 与详情页里的三张图来自离线渲染舞台（同源静态预览 + 无头 Chrome，直接运行本仓库的 `client.js`），**真实 DSH 窗口里的最终观感仍需刷新页面后确认**；推理滑块没有单独出图，它的挂载、拖动写入、官方行同步与被拒回滚由单元测试覆盖。
 - **仓库 UI**：没有仓库列表，也没有推送按钮。多仓库由智能体在各自会话里调用 `github_push`；胶囊只决定当前会话的目标。
 - **备份不是同步、也不进云端**：快照只写本机（默认在 `Documents` 下），不压缩、不上传、不调模型；只备注册表、会话日志、投影缓存、全局规则与插件设置，**不备凭据、profile、Chrome 或工作区文件**。运行中的会话复制后若仍在增长会重试并标 `live`，恢复时以 DSH 关闭后的复制为准。

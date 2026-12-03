@@ -2,6 +2,19 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.15.0 — 2026-12-03
+
+- **「模型和组件」页新增 8 GB 可装的 DeepSeek GGUF**（用户：「『组件和模型』添加 DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORDE-heretic」「8g显卡可安装的量化版本」）：
+  - 正确名字是 `DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic`（用户原话少了一个 D）。官方权重是 `xtools-at/...` 的四个 bf16 分片（约 19.3 GB），对 8 GB 显卡不现实，所以改钉 [`mradermacher/...-GGUF`](https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF) 的单个 `Q4_K_M.gguf`（`5,780,092,768` 字节，Apache-2.0）；mmproj / F16 / 更大的量化文件不取，保持纯文本权重与 8 GB 可加载的体积。
+  - `src/models.js` 的 `MODELS` 增加 `deepseek-v4-pro-qwen3.5-9b-heretic-gguf`（`MODEL_IDS` 变成两项），面板的 `MODEL_ROWS` 同步成两行；模型状态、逐文件 Range 续传、下载中 409、`打开文件目录` 与下载根迁移全部复用现有 `/api/models` 路径，没有新增路由。
+  - 这个社区仓库没有 ModelScope 镜像，端点顺序仍是 ModelScope → `hf-mirror.com` → `huggingface.co`，第一个 404 后由 hf-mirror 提供文件；README 与 `docs/FACTS.md` 写明这一点。
+  - 测试 510 条（不新增用例数，改写了模型与面板断言）：`test/models.test.js` 断言两个模型 id、DeepSeek 的仓库 / 许可 / 单文件 / 总字节 / 8 GB 标注与三个端点 URL；`test/client.test.js` 断言两行模型、名称与 `5.78 GB` 体积、下载 / 重检 / 打开目录三个按钮。
+- **取消对话区底光**（用户：「对话栏渐变背景取消」）：
+  - 删除 `body[data-ct-art='on'] [data-conversation-region='chat']` 上的 `linear-gradient(to top, …)`、`[data-conversation-region='composer']::before` 复制层，以及 `measureGlow()` / `watchGlow()` / `glowRuntime` / `--ct-glow-height` 整套实测代码和 `plugin.__test.glow` seam；`applyOptics()` 与 `RepoBinding` 不再调用测量。对话背景归还宿主，美术层其余规则（气泡、引用块、`hr`、滚动条、输入卡顶部光泽、宿主统计字与 ContextMeter 的隐藏）不变。
+  - `test/client.test.js` 的底光用例改写为「对话区没有背景 `background-image`、没有 composer `::before`、没有 `--ct-glow-height`、`__test.glow` 不存在」，并删掉底座高度测量用例。
+  - 文档：`AGENTS.md` 第 23 条、`docs/CONSTRAINTS.md` 第 23 条、`docs/FACTS.md`、`docs/UI.md`（「对话区底光」改为「对话区背景」与检查清单）、`docs/VERIFY.md`、README 中英、DETAIL 中英；`scripts/stage/shoot.mjs` 不再注入 `--ct-glow-height`，离线舞台不再需要接缝测量。
+- 版本 `package.json` / `client.js` 同步到 `3.15.0`，`PLUGIN_VERSION` 跟随；离线舞台重出 `docs/screenshots/hero.png` / `panel.png` / `heat.png` 三张图（`scripts/stage/render.mjs` 的模型 mock 也补上第二行），截图里对话背景已经是宿主平面、模型页是两行。**真宿主渲染未验证**：新模型行与取消底光后的对话背景只在离线舞台与单测沙箱里验证，装 3.15.0 后应在真实窗口再看一眼「模型和组件」页的第二行与输入框后方。
+
 ## 3.14.1 — 2026-12-01
 
 - **修 `transcribe` 被官方语音服务判成 "Invalid speech WAV"**：`speechToText` 的 `validateWave()` 只接受**规范 44 字节头**的 16 kHz 单声道 PCM16 WAV（`fmt ` 在 12、长度正好 16、`data` 在 36、不许有别的 chunk、RIFF/data 长度必须自洽），而 ffmpeg 默认会在 `data` 前面写一个 `LIST`/`ISFT`（`Lavf63.1.100`）chunk，`data` 因此落到 36 之后，校验直接失败。

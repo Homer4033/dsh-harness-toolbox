@@ -18,8 +18,8 @@ function streamOf(text) {
   })
 }
 
-test('the pinned pipeline is FLUX.2 [klein] 4B, distilled, ungated and Apache-2.0', () => {
-  assert.deepEqual(MODEL_IDS, ['flux2-klein-4b'])
+test('the pinned models are the FLUX pipeline and the 8 GB DeepSeek GGUF', () => {
+  assert.deepEqual(MODEL_IDS, ['flux2-klein-4b', 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf'])
   const spec = MODELS['flux2-klein-4b']
   assert.equal(spec.repo, 'black-forest-labs/FLUX.2-klein-4B')
   assert.equal(spec.license, 'Apache-2.0')
@@ -32,6 +32,19 @@ test('the pinned pipeline is FLUX.2 [klein] 4B, distilled, ungated and Apache-2.
   assert.equal(spec.files.some((file) => file.path === 'flux-2-klein-4b.safetensors'), false)
   assert.equal(spec.files.some((file) => file.path.endsWith('.jpg')), false)
   assert.equal(modelTotalBytes('flux2-klein-4b'), 15980131745)
+
+  // The 9B heretic GGUF is a single Q4_K_M file so it fits an 8GB card; the
+  // repo's mmproj / F16 / larger quants are deliberately not part of the row.
+  const gguf = MODELS['deepseek-v4-pro-qwen3.5-9b-heretic-gguf']
+  assert.equal(gguf.repo, 'mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF')
+  assert.equal(gguf.license, 'Apache-2.0')
+  assert.match(gguf.detail, /Q4_K_M/)
+  assert.match(gguf.detail, /8 GB/)
+  assert.equal(gguf.files.length, 1)
+  assert.deepEqual(gguf.files, [
+    { path: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf', size: 5780092768 },
+  ])
+  assert.equal(modelTotalBytes('deepseek-v4-pro-qwen3.5-9b-heretic-gguf'), 5780092768)
   // huggingface.co is unreachable on the networks this plugin ships to, and
   // hf-mirror.com works but serves large files through a ~150KB/s CDN hop, so
   // the domestic ModelScope mirror of the same repo goes first.
@@ -46,6 +59,15 @@ test('the pinned pipeline is FLUX.2 [klein] 4B, distilled, ungated and Apache-2.
     'https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/vae/config.json',
   ])
   assert.equal(modelDir('C:/root', 'flux2-klein-4b').replace(/\\/g, '/'), 'C:/root/models/flux2-klein-4b')
+  // ModelScope has no mirror of this community repo; the fallback chain still
+  // names it first, then hf-mirror serves the file and huggingface.co is last.
+  const ggufName = 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf'
+  assert.deepEqual(modelFileUrls('deepseek-v4-pro-qwen3.5-9b-heretic-gguf', ggufName), [
+    'https://modelscope.cn/models/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/master/' + ggufName,
+    'https://hf-mirror.com/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/main/' + ggufName,
+    'https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF/resolve/main/' + ggufName,
+  ])
+  assert.equal(modelDir('C:/root', 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf').replace(/\\/g, '/'), 'C:/root/models/deepseek-v4-pro-qwen3.5-9b-heretic-gguf')
 })
 
 test('status reports missing, partial and installed without inventing bytes', () => {

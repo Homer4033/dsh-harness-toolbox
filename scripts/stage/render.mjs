@@ -268,23 +268,39 @@ const COMPONENTS = {
   ],
 }
 
-const TOTAL_BYTES = 17160390000
+const TOTAL_BYTES = 15980131745
 const MODELS = {
   ok: true,
-  models: [{
-    id: 'flux2-klein-4b',
-    name: 'FLUX.2 [klein] 4B',
-    detail: '4-step distilled · guidance 1.0 · Apache-2.0',
-    installed: true,
-    state: 'installed',
-    bytes: TOTAL_BYTES,
-    total: TOTAL_BYTES,
-    percent: 100,
-    files: 18,
-    dir: 'C:\\Users\\Administrator\\.dsh\\compression-tiers\\models\\flux2-klein-4b',
-    running: false,
-    error: null,
-  }],
+  models: [
+    {
+      id: 'flux2-klein-4b',
+      name: 'FLUX.2 [klein] 4B',
+      detail: '4-step distilled · guidance 1.0 · Apache-2.0',
+      installed: true,
+      state: 'installed',
+      bytes: TOTAL_BYTES,
+      total: TOTAL_BYTES,
+      percent: 100,
+      files: 18,
+      dir: 'C:\\Users\\Administrator\\.dsh\\compression-tiers\\models\\flux2-klein-4b',
+      running: false,
+      error: null,
+    },
+    {
+      id: 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf',
+      name: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic',
+      detail: 'GGUF Q4_K_M · 8 GB VRAM · Apache-2.0',
+      installed: false,
+      state: 'missing',
+      bytes: 0,
+      total: 5780092768,
+      percent: 0,
+      files: 0,
+      dir: 'C:\\Users\\Administrator\\.dsh\\compression-tiers\\models\\deepseek-v4-pro-qwen3.5-9b-heretic-gguf',
+      running: false,
+      error: null,
+    },
+  ],
 }
 
 const AUTH = {

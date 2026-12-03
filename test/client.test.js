@@ -730,11 +730,20 @@ test('the component panel renders one row per managed component', () => {
     .filter((node) => String(node.props.className || '') === 'ct-item-name')
     .map((node) => textOf(node))
   // The page is 模型和组件 now: the PATH components and the two source trees,
-  // then the local model.
-  assert.deepEqual(names, ['GitHub CLI', 'git', 'ffmpeg / ffprobe', 'Python', 'ComfyUI', 'ComfyUI MCP', 'FLUX.2 [klein] 4B'])
+  // then the local models.
+  assert.deepEqual(names, [
+    'GitHub CLI',
+    'git',
+    'ffmpeg / ffprobe',
+    'Python',
+    'ComfyUI',
+    'ComfyUI MCP',
+    'FLUX.2 [klein] 4B',
+    'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic',
+  ])
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-item')
   assert.equal(items.length, 6, 'six list rows instead of six cards')
-  assert.equal(nodes.filter((node) => Boolean(node.props['data-model'])).length, 1, 'one local model row')
+  assert.equal(nodes.filter((node) => Boolean(node.props['data-model'])).length, 2, 'two local model rows')
   assert.match(deepText(items[0]), /downloadDone/)
   assert.match(deepText(items[0]), /v2\.76\.2/)
   // No path is printed any more (3.13.1): the row carries one folder button.
@@ -780,7 +789,7 @@ test('the components and the model are one list, not one card per item', () => {
   const heads = nodes.filter((node) => node.type === 'h4' && hasClass(node, 'ct-list-head')).map((node) => textOf(node))
   assert.deepEqual(heads, ['componentsListLabel', 'modelsLabel'])
   const items = nodes.filter((node) => hasClass(node, 'ct-item'))
-  assert.equal(items.length, 7, 'six components and one model, one line each')
+  assert.equal(items.length, 8, 'six components and two models, one line each')
   for (const item of items) {
     assert.ok(item.props['data-component'] || item.props['data-model'], 'every line has a stable handle')
     const children = Array.isArray(item.props.children) ? item.props.children.flat(Infinity) : []
@@ -1885,6 +1894,38 @@ test('the local model row keeps its buttons and reports bytes, progress and stat
   assert.ok(running.some((node) => String(node.props.className) === 'ct-progress'))
 })
 
+test('the 8 GB DeepSeek GGUF is its own row with a single pinned file', () => {
+  const dir = 'C:/dsh/compression-tiers/models/deepseek-v4-pro-qwen3.5-9b-heretic-gguf'
+  const model = {
+    id: 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf',
+    name: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic',
+    detail: 'GGUF Q4_K_M · 8 GB VRAM · Apache-2.0',
+    state: 'missing',
+    installed: false,
+    running: false,
+    dir: dir,
+    folder: null,
+    bytes: 0,
+    total: 5780092768,
+    percent: 0,
+    files: 0,
+    fileCount: 1,
+    error: null,
+  }
+  const nodes = renderSection('components', {
+    models: { ok: true, path: 'C:/dsh/compression-tiers/models', models: [model], running: false },
+  })
+  const row = nodes.find((node) => node.props['data-model'] === 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf')
+  assert.ok(row, 'the GGUF row renders next to FLUX')
+  const text = deepText(row)
+  assert.match(text, /DeepSeek-V4-Pro-Qwen3\.5-9B-UNCENSORED-heretic/)
+  assert.match(text, /5\.78 GB/)
+  assert.match(text, /Q4_K_M/)
+  assert.equal(buttonOf(nodes, 'model:deepseek-v4-pro-qwen3.5-9b-heretic-gguf').props.disabled, false)
+  assert.ok(buttonOf(nodes, 'modelProbe:deepseek-v4-pro-qwen3.5-9b-heretic-gguf'))
+  assert.equal(buttonOf(nodes, 'modelOpen:deepseek-v4-pro-qwen3.5-9b-heretic-gguf').props.disabled, true)
+})
+
 test('the components page is titled 模型和组件 in both languages', () => {
   assert.match(source, /navComponents: '模型和组件'/)
   assert.match(source, /componentsTitle: '模型和组件'/)
@@ -1933,7 +1974,6 @@ test('the body carries one auto skin and the art layer is always on', () => {
   // The stylesheet only reacts to those markers, and it addresses host surfaces
   // through DSH's own semantic attributes rather than hashed class names.
   const css = String(styles[0].textContent)
-  assert.match(css, /body\[data-ct-art='on'\] \[data-conversation-region='chat'\] \{/)
   assert.match(css, /body\[data-ct-art='on'\] \[data-conversation-region='chat'\] \[data-message-bubble\] \{/)
   assert.match(css, /body\[data-ct-art='on'\]\[data-ds-dark-theme\] \[data-message-bubble\] \{/)
   assert.match(css, /body\[data-ct-art='on'\] \[data-conversation-region='chat'\] hr \{/)
@@ -1943,17 +1983,19 @@ test('the body carries one auto skin and the art layer is always on', () => {
   assert.doesNotMatch(css, /\[data-ct-art='on'\] \.[a-z]+_[A-Za-z0-9]{4,}/)
 })
 
-test('the art backdrop is one static linear gradient instead of a repainted canvas', () => {
+test('the conversation backdrop belongs to the host, with no glow layer', () => {
   const { module, styles } = loadClient()
   const plugin = module.factory(() => fakeReact(null))
   plugin.apply(sectionContext([]))
   const css = String(styles[0].textContent)
-  assert.match(css, /body\[data-ct-art='on'\] \[data-conversation-region='chat'\] \{\n  background-image:\n    linear-gradient\(to top,/)
-  assert.match(css, /background-repeat: no-repeat/)
-  // The composer belongs to the host: the card keeps the host fill, and the seat
-  // keeps the opaque fade band that clips the transcript. 2.4.2 made both
-  // translucent so the old glow reached the window edge, which also let
-  // transcript text show through the card.
+  // 3.15.0 removed the bottom-lit gradient: the chat region has no bare art
+  // rule left, and the composer seat no longer repeats it on ::before.
+  assert.equal(/body\[data-ct-art='on'\] \[data-conversation-region='chat'\] \{[^}]*\}/.test(css), false, 'no rule paints the chat backdrop')
+  assert.equal(/\[data-conversation-region='composer'\]::before/.test(css), false, 'the seat copy is gone')
+  assert.equal(/--ct-glow-height/.test(css), false, 'the measured glow height is gone')
+  assert.equal(plugin.__test.glow, undefined, 'no glow measurement seam is exposed')
+  // The composer belongs to the host: the card keeps the host fill and its own
+  // sheen/shadow; the seat's mask and background are untouched.
   assert.equal(/\[data-composer-seat\]/.test(css), false, 'the seat is addressed by its region, not by the seat attribute')
   const cardRules = css.match(/[^}]*\[data-composer-card\][^{]*\{[^}]*\}/g) || []
   assert.ok(cardRules.length > 0, 'the card still gets the art sheen')
@@ -1961,59 +2003,19 @@ test('the art backdrop is one static linear gradient instead of a repainted canv
     assert.equal(/background-color/.test(rule), false, 'the card keeps the host fill')
     assert.equal(/!important/.test(rule), false, 'the composer needs no override')
   }
-  // The seat's own sticky background is the host mask band that clips the
-  // gradient at the top of the composer. The same gradient is repeated above it
-  // on a ::before layer, sized to the chat region and faded in over exactly the
-  // mask's 36px; 2.4.9 replaced the seat's whole background-image with stops
-  // based on the seat's own height, which bent the glow at that boundary.
-  const seatRule = css.match(
-    /body\[data-ct-art='on'\] \[data-conversation-region='chat'\]\[data-content-phase='active'\] \[data-conversation-region='composer'\]::before \{[^}]*\}/,
-  )
-  assert.ok(seatRule, 'the seat repeats the glow above its mask band')
-  assert.match(seatRule[0], /position: absolute/)
-  assert.match(seatRule[0], /z-index: -1/)
-  // Same stops as the region's own gradient, but the background image is sized
-  // to the region so the percentages land on the same pixel line.
-  assert.match(seatRule[0], /color-mix\(in srgb, var\(--dsw-alias-state-business-primary\) 16%, transparent\) 0%/)
-  assert.match(seatRule[0], /color-mix\(in srgb, var\(--dsw-alias-chart-tools\) 9%, transparent\) 26%/)
-  assert.match(seatRule[0], /transparent 54%\)/)
-  assert.match(seatRule[0], /background-size: 100% var\(--ct-glow-height, 100%\)/)
-  assert.match(seatRule[0], /mask-image: linear-gradient\(180deg, transparent 0px, #000 36px\)/)
-  assert.equal(/background-color/.test(seatRule[0]), false, 'only image, position and mask change')
-  assert.equal(/!important/.test(seatRule[0]), false, 'higher specificity is enough')
   // The host's mask is never replaced: no plain composer rule touches its
-  // background any more (that copy is what left the seam).
+  // background.
   assert.equal(/\[data-conversation-region='composer'\] \{[^}]*background-image/.test(css), false)
   // The host's own context meter is hidden while the art layer is on, because
-  // the vial carries the same reading; 光学外观 off brings it back.
+  // the vial carries the same reading.
   assert.match(
     css,
     /body\[data-ct-art='on'\] \[data-composer-dock\] button\[aria-haspopup='dialog'\] \{\n  display: none !important;\n\}/,
   )
-  // The horizon renderer is gone: no canvas host, no fallback blobs, no keyframes,
-  // and no controller left exposed for anyone to restart.
+  // The horizon renderer is gone: no canvas host, no fallback blobs, no
+  // keyframes, and no controller left exposed for anyone to restart.
   assert.equal(/ct-aura/.test(css), false, 'the aura layer is gone')
   assert.equal(plugin.__test.aura, undefined, 'no aura controller is exposed')
-})
-
-test('the seat copy of the glow is measured against the chat region', () => {
-  const { module, sandbox } = loadClient()
-  const plugin = module.factory(() => fakeReact(null))
-  plugin.apply(sectionContext([]))
-  const vars = {}
-  const seat = { style: { setProperty: (k, v) => { vars[k] = String(v) }, removeProperty: (k) => { delete vars[k] } } }
-  const chat = { clientHeight: 1234, querySelector: () => seat }
-  sandbox.document.querySelector = (selector) => (selector === "[data-conversation-region='chat']" ? chat : null)
-  plugin.__test.glow.watch()
-  assert.equal(vars['--ct-glow-height'], '1234px')
-  // A resize re-measures; an unavailable height drops the variable so the
-  // stylesheet falls back to the seat's own box.
-  chat.clientHeight = 900
-  plugin.__test.glow.measure()
-  assert.equal(vars['--ct-glow-height'], '900px')
-  chat.clientHeight = 0
-  plugin.__test.glow.measure()
-  assert.equal(vars['--ct-glow-height'], undefined)
 })
 
 test('the composer stats line moves into the vial', () => {
