@@ -2,6 +2,11 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.10 — 2026-12-04
+
+- **插件页的说明文字精简**（用户：「dsh插件页红圈圈起来的地方文字说明简化」）：locale/zh.json / locale/en.json 的 meta.description 原来是一整段近 1,200 字的罗列（工具名、下载源、每条限制都塞进去了），插件详情页上就是一堵字墙。现在压成三句：五档压缩 + 试管配色、左侧栏面板里能做什么、十二个工具覆盖哪些面；具体细节交给页面下方渲染的 DETAIL 文档与 README。package.json 的 description 同步成同一段英文摘要。
+- 版本 package.json / client.js 同步到 3.16.10；	est/manifest.test.js 仍要求两份 locale 的 description 非空。
+
 ## 3.16.9 — 2026-12-04
 
 - **修 `computer_use` 组合键与收尾心跳**（实测发现的两个小问题）：

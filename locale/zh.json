@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "压缩分档与综合工作台",
-    "description": "五档上下文压缩，加一套综合工作台：输入框上方的上下文试管实时显示占用与系统 / 工具 / 对话三段构成，一套配色跟随 DSH 自己的深浅（浅色白昼冷晶、深色深空黑曜），并通过宿主主题服务作用到整个 DSH 界面。官方模型菜单的「推理等级」行下面还多一条推理滑块，直接改当前会话的推理档位。档位在左侧栏「压缩分档」面板切换，选中即写入所有预设的压缩引擎、无需重启，每档保留自动压力压缩；同一面板七个分页里还能查看所选工作区的项目记忆（索引硬上限 200 行 / 25KB、承诺、漂移、做梦整理与按计划对所有已注册工作区的夜间批量做梦）、编辑全局规则与每个已注册工作区 AGENTS.md 开头的补充规则、检测 PATH 或下载六套托管组件（GitHub CLI、git、ffmpeg / ffprobe、Python，以及 ComfyUI 与官方 ComfyUI MCP 的源码树，断点续传、失败回滚、托管版优先入 PATH）、下载本地模型（FLUX.2 [klein] 4B 蒸馏 4 步，以及 DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic 的 GGUF Q4_K_M，均单独放在下载根下的 models 目录），下载完整后还能托管推理：面板启停 127.0.0.1:11435 上的 llama-server，并把 local-llama 路由注册进 DSH 自己的模型选择器（带一个走官方模型服务的测试对话按钮）、查看 GitHub 授权范围与网络体检；输入框上方的「仓库」胶囊决定 github_push 推到哪里。工具：compression_tiers、compression_context、compression_compact、github_push、memory_write / memory_search / memory_reconcile / memory_dream，以及 3.0.0 新增的 web_test 与 computer_use：Web 测试用无头 CDP、默认不移动真实鼠标；电脑控制走 Windows UIA、允许前台鼠标键盘；两条面共用一个控制租约、Esc 急停与审计，面板新增「电脑」分页与右下角接管浮层，以及第七个「备份」分页——把工作区注册表、会话日志、会话投影缓存与插件设置复制到 DSH home 之外的本机快照（默认保留 7 份，不备份凭据、profile 与浏览器数据）。3.14.0 新增第十二个工具 media：本地 / 在线视频（B站、YouTube、直链）、GIF、字幕与音频；单帧、任意时间段 + 可调帧率、均匀取帧与场景切换，帧以图片附件返回；在线源走托管 yt-dlp，音频转写复用官方本地 SenseVoice，不带 cookies、不碰 DRM。会联网从 GitHub release 与仓库归档、gyan.dev、python-build-standalone 与 ModelScope / Hugging Face 镜像下载组件和模型；关掉插件后档位停止同步、托管目录离开 PATH、工具与面板消失。限制：档位按 ≥256k tokens 窗口设计，只更新预设隔离域里的引擎；试管的数字来自官方上下文投影，缺失时显示「—」。",
+    "description": "五档上下文压缩加一个综合工作台：输入框上方的试管实时显示上下文占用与构成，一套配色跟随 DSH 深浅；左侧栏「压缩分档」面板切档，立即写入所有预设引擎、无需重启。面板里还能编辑全局与工作区规则、管理项目记忆、查看用量与备份、启停并注册本地 llama.cpp 模型、下载六套托管组件与两个本地模型。十二个工具覆盖发布、记忆、Web 测试、Windows 电脑控制与媒体（视频 / 字幕 / 音频）。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

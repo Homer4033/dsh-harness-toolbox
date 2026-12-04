@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.16.9'
+    const PLUGIN_VERSION = '3.16.10'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -5043,7 +5043,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const scope = control.scope === 'desktop' ? t('controlDesktop') : t('controlWeb')
       const label = stopped ? t('controlStopped') : t('controlActive').replace('{scope}', scope)
       // The in-page rim can only frame the DSH renderer. A desktop lease is
-      // outlined by the native screen-wide glow instead, and since 3.16.9 the
+      // outlined by the native screen-wide glow instead, and since 3.16.10 the
       // browser lane paints that same glow, so the rim is now the fallback for a
       // host where the window cannot exist at all. Gating on the
       // glow being *available* (not on "running") keeps the DSH-only frame from
