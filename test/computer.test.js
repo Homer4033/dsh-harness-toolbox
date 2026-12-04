@@ -136,6 +136,12 @@ test('the worker enforces process names, protected apps and the new commands', (
   assert.ok(typeBody.indexOf('GetClickablePoint') >= 0, 'typing clicks into the field first')
   assert.match(typeBody, /SendSelectAll/)
   assert.match(typeBody, /Send-TextToForeground/)
+  // A chord must be one SendInput batch: pressing a modifier with SendKey
+  // released it before the key, so Ctrl+Z reached the app as a bare "z".
+  assert.match(worker, /public static void SendChord\(ushort vk, bool extended, ushort\[\] modifiers\)/)
+  const comboBody = worker.slice(worker.indexOf('function Send-KeyCombo'), worker.indexOf('function Measure-Bitmap'))
+  assert.match(comboBody, /SendChord/)
+  assert.equal(/\[WcuNative\]::SendKey\(\$vk/.test(comboBody), false, 'the chord is not sent key by key')
 })
 
 test('PowerShell resolution is Windows-only and prefers the bundled 5.1 path', () => {
@@ -587,11 +593,15 @@ test('stop tears down the worker, the hotkey and the overlay', async () => {
   controller.hotkey = { exitCode: null, pid: 11, killed: false, kill() { this.killed = true } }
   controller.overlay = { exitCode: null, pid: 12, killed: false, kill() { this.killed = true } }
   const overlay = controller.overlay
+  // A real heartbeat from the run that is being stopped: it must not outlive it.
+  controller.writeLeaseFile(Date.now() + 600_000)
+  assert.equal(existsSync(controller.leaseFile), true)
   const result = await controller.run({ action: 'stop' }, exec())
   assert.equal(result.ok, true)
   assert.equal(controller.overlay, null)
   assert.equal(controller.hotkey, null)
   assert.equal(overlay.killed, true)
+  assert.equal(existsSync(controller.leaseFile), false, 'stop removes the takeover heartbeat')
   assert.match(result.text, /overlay/)
   rmSync(home, { recursive: true, force: true })
 })

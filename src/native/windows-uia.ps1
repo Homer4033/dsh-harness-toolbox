@@ -169,6 +169,34 @@ public static class WcuNative
         return input;
     }
 
+    /**
+     * One chord: hold every modifier, tap the key, release the modifiers. This
+     * must be a single SendInput batch — pressing a modifier with SendKey would
+     * release it immediately, so Ctrl+Z arrived at the app as a plain "z".
+     */
+    public static void SendChord(ushort vk, bool extended, ushort[] modifiers)
+    {
+        INPUT[] seq = new INPUT[modifiers.Length * 2 + 2];
+        int i = 0;
+        foreach (ushort mod in modifiers) seq[i++] = KeyInput(mod, false);
+        INPUT down = KeyInput(vk, false);
+        INPUT up = KeyInput(vk, true);
+        if (extended)
+        {
+            down.u.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+            up.u.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+        }
+        seq[i++] = down;
+        seq[i++] = up;
+        for (int m = modifiers.Length - 1; m >= 0; m--) seq[i++] = KeyInput(modifiers[m], true);
+        uint sent = SendInput((uint)seq.Length, seq, Marshal.SizeOf(typeof(INPUT)));
+        if (sent != (uint)seq.Length)
+        {
+            int error = Marshal.GetLastWin32Error();
+            throw new System.InvalidOperationException("SendInput failed (Win32 " + error + "); the target may be elevated or the desktop is locked");
+        }
+    }
+
     /** Ctrl+A in the focused field, the way a human replaces existing text. */
     public static void SendSelectAll()
     {
@@ -588,16 +616,15 @@ function Send-KeyCombo($Keys, $Hwnd) {
     throw "unsupported key: $keyName"
   }
   if ($Hwnd -gt 0) { [WcuNative]::Foreground([IntPtr]$Hwnd) | Out-Null }
+  $modVks = @()
   foreach ($mod in $mods) {
     if (-not $map.ContainsKey($mod)) { throw "unsupported modifier: $mod" }
-    [WcuNative]::SendKey([int]$map[$mod], $false)
+    $modVks += [uint16][int]$map[$mod]
   }
   $extended = ($vk -in @(0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E))
-  [WcuNative]::SendKey($vk, $extended)
-  for ($i = $mods.Count - 1; $i -ge 0; $i--) {
-    $mod = $mods[$i]
-    [WcuNative]::SendKey([int]$map[$mod], $false)
-  }
+  # One batch: modifiers held down through the key tap. Sending each with
+  # SendKey pressed and released it at once, so Ctrl+Z reached the app as "z".
+  [WcuNative]::SendChord([uint16]$vk, $extended, [uint16[]]$modVks)
   return @{ method = 'sendinput'; key = $keyName; modifiers = @($mods) }
 }
 

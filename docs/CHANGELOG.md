@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.16.9 — 2026-12-04
+
+- **修 `computer_use` 组合键与收尾心跳**（实测发现的两个小问题）：
+  - **`key` 的组合键被拆成了单键**：`Send-KeyCombo` 原来用 `[WcuNative]::SendKey` 逐个发修饰键，而 `SendKey` 是「按下 + 松开」一次发完——于是 Ctrl 在按 Z 之前就已经松开，`Ctrl+Z` 到达应用时变成一个裸 `z`（3.16.8 实测：记事本里撤销变成了多打一个 z）。现在 worker 新增 `[WcuNative]::SendChord(vk, extended, modifiers)`：一次 `SendInput` 批量发出「按住所有修饰键 → 点主键 → 倒序松开」，`Ctrl+A` / `Ctrl+Z` / `Ctrl+Shift+X` 这类组合键才真正成立。
+  - **`computer_use stop` 没删心跳文件**：停止时只拆了 worker / 热键 / 光晕，`computer/takeover.json` 留着一条 `until` 在未来 10 分钟的记录，看起来像「还在接管」。现在 `stop` 顺手 `cancelWebGlowStop()` + `clearLeaseFile()`，与 `dispose` / 空闲释放一致。
+  - 测试仍 539 条：`test/computer.test.js` 断言 worker 有 `SendChord`、`Send-KeyCombo` 不再逐个 `SendKey`，以及 `stop` 之后 `leaseFile` 不存在。
+  - 实机复验放在装好 3.16.9 之后：记事本里打一段再 `key Ctrl+Z`，应回到空文档。
+- 版本 `package.json` / `client.js` 同步到 `3.16.9`；契约第 26 条、`docs/FACTS.md`、`docs/VERIFY.md` 同步。
+
 ## 3.16.8 — 2026-12-04
 
 - **WEB 测试也点亮同一圈彩色边缘光**（用户：「WEB测试也是要用这个彩色边缘光。」）：以前只有桌面接管画屏幕级光晕，`web_test` 只画页面内那圈 `.ct-control-edge`，而页面边缘只能框住 DSH 的渲染区——切到别的窗口就看不见。

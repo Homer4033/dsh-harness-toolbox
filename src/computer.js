@@ -382,10 +382,15 @@ export class ComputerController {
       const before = this.controlOf().status()
       const alreadyStopped = before.stopped === true
       this.cancelIdleRelease()
+      this.cancelWebGlowStop()
       if (!alreadyStopped) this.controlOf().release('computer_use stop')
       this.stopHotkey()
       this.stopOverlay()
       this.killWorker()
+      // The heartbeat describes a lease the overlay is watching; with the
+      // overlay gone it is stale, and a leftover `until` in the future is
+      // exactly what made a finished run look like it was still live (3.16.9).
+      this.clearLeaseFile()
       this.controlOf().appendAudit({
         scope: 'desktop',
         sessionId,
