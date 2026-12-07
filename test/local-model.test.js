@@ -43,6 +43,17 @@ test('the local provider constants match the llama-server route', () => {
   assert.equal(LOCAL_CONTEXT_MIN, 8192)
   assert.equal(LOCAL_CONTEXT_MAX, 131072)
   assert.equal(LOCAL_ENDPOINT, 'http://127.0.0.1:11435/v1')
+  // 3.16.11: 8192 gives a thinking turn room to finish instead of returning an
+  // empty answer once the cap is reached.
+  assert.equal(LOCAL_MAX_TOKENS, 8192)
+  assert.equal(LOCAL_REPEAT_PENALTY, 1.1)
+  assert.equal(LOCAL_REPEAT_LAST_N, 256)
+  // 3.16.11: DRY weakened from 0.8/2 — at 0.8 the greedy code scenario looped
+  // into "write the wrong recursion, announce it, rewrite the function".
+  assert.equal(LOCAL_DRY_MULTIPLIER, 0.4)
+  assert.equal(LOCAL_DRY_BASE, 1.75)
+  assert.equal(LOCAL_DRY_ALLOWED_LENGTH, 3)
+  assert.equal(LOCAL_DRY_PENALTY_LAST_N, 256)
 })
 
 test('the local route gets a headroom the official engine can accept', () => {
@@ -54,15 +65,18 @@ test('the local route gets a headroom the official engine can accept', () => {
   assert.equal(localCompactionHeadroom(98304), 24576)
   // Small windows give the headroom up instead of losing compaction entirely.
   assert.equal(localCompactionHeadroom(32768), 4096)
-  assert.equal(localCompactionHeadroom(49152), 20480)
+  assert.equal(localCompactionHeadroom(49152), 16384)
   // Never below the floor, never above the cap, and tolerant of junk input.
   assert.equal(localCompactionHeadroom(8192), 4096)
   assert.equal(localCompactionHeadroom(undefined), 24576)
-  assert.equal(localCompactionHeadroom('33500'), 4828)
-  // A 65,536 window ends up with a usable standard-tier budget.
+  assert.equal(localCompactionHeadroom('33500'), 4096)
+  // A 65,536 window ends up with a usable standard-tier budget. The output
+  // reserve grew to 8192 in 3.16.11, so the tier now fires at 32,768 instead of
+  // 36,864 and keeps 9,175 verbatim (was 9,830) — same formula, bigger O.
   const spec = { thresholdRatio: 0.6, retainRatio: 0.16 }
   const budget = Math.min(65536 * spec.thresholdRatio, 65536 - LOCAL_MAX_TOKENS - localCompactionHeadroom(65536))
-  assert.equal(Math.floor(budget), 36864)
+  assert.equal(Math.floor(budget), 32768)
+  assert.equal(Math.floor((65536 - LOCAL_MAX_TOKENS) * spec.retainRatio), 9175)
 })
 
 test('the server context is normalized into the supported range', () => {

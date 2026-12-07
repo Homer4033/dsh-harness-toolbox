@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   LOCAL_AUTH_VALUE,
   LOCAL_CHAT_PROMPT,
+  LOCAL_DEFAULT_REASONING,
   LOCAL_THINKING_EFFORTS,
   LOCAL_THINKING_FORMAT,
   LOCAL_PI_AI_PACKAGE,
@@ -92,7 +93,10 @@ test('the local profile is a keyless OpenAI-compatible route on the panel endpoi
   assert.equal('apiKeyEnv' in profile, false)
   // Thinking is DSH's own reasoning control: a default level, the selectable
   // levels, and the format that maps the pick onto the chat template switch.
-  assert.equal(profile.reasoning, 'high')
+  // 3.16.11 defaults to off: thinking-on multi-turn chats re-plan the same
+  // answer until the output budget is gone (see LOCAL_DEFAULT_REASONING).
+  assert.equal(profile.reasoning, LOCAL_DEFAULT_REASONING)
+  assert.equal(profile.reasoning, 'off')
   assert.deepEqual(profile.compat, { thinkingFormat: LOCAL_THINKING_FORMAT })
   assert.deepEqual(profile.models, [{
     id: LOCAL_MODEL_ALIAS,
@@ -235,12 +239,39 @@ test('a profile from before the thinking switch is rewritten once', async () => 
   const upgraded = await ensureLocalRoute(host)
   assert.equal(upgraded.wrote, true)
   const stored = settings.sections.get(LOCAL_SETTINGS_NS).providers[LOCAL_PROVIDER]
-  assert.equal(stored.reasoning, 'high')
+  assert.equal(stored.reasoning, LOCAL_DEFAULT_REASONING)
   assert.deepEqual(stored.compat, { thinkingFormat: LOCAL_THINKING_FORMAT })
   assert.deepEqual(stored.models[0].reasoningEfforts, LOCAL_THINKING_EFFORTS)
 
   const again = await ensureLocalRoute(host)
   assert.equal(again.wrote, false, 'a current profile is not rewritten')
+})
+
+test('a 3.16.10 profile is migrated once to the thinking-off default and 8192 budget', async () => {
+  const llm = fakeLlm()
+  const settings = fakeSettings(llm)
+  const host = hostFor({ llm, settings })
+  // What 3.16.10 wrote: same window and thinking capability, but the old output
+  // budget and the thinking-on default.
+  settings.sections.set(LOCAL_SETTINGS_NS, {
+    providers: {
+      [LOCAL_PROVIDER]: {
+        ...localProviderProfile(),
+        reasoning: 'high',
+        models: [{ ...localProviderProfile().models[0], maxTokens: 4096 }],
+      },
+    },
+  })
+  llm.register(LOCAL_PROVIDER)
+
+  const migrated = await ensureLocalRoute(host)
+  assert.equal(migrated.wrote, true)
+  const stored = settings.sections.get(LOCAL_SETTINGS_NS).providers[LOCAL_PROVIDER]
+  assert.equal(stored.reasoning, 'off')
+  assert.equal(stored.models[0].maxTokens, 8192)
+
+  const again = await ensureLocalRoute(host)
+  assert.equal(again.wrote, false, 'the migrated profile is current')
 })
 
 test('registration failures are reported instead of thrown', async () => {

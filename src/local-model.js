@@ -29,7 +29,14 @@ export const LOCAL_CONTEXT_LEGACY = 32768
 /** Bounds for the configurable window: below this a DSH prompt cannot fit. */
 export const LOCAL_CONTEXT_MIN = 8192
 export const LOCAL_CONTEXT_MAX = 131072
-export const LOCAL_MAX_TOKENS = 4096
+/**
+ * Output budget the route advertises for this model (3.16.11). 4096 was enough
+ * for prose but not for a thinking turn: measured on the shipped GGUF, a
+ * planning-style answer spent 7.7k characters inside `thinking` and hit the cap
+ * before the answer started, so `content` came back empty. 8192 leaves room for
+ * that reasoning while still staying a small fraction of the 65,536 window.
+ */
+export const LOCAL_MAX_TOKENS = 8192
 export const LOCAL_ENDPOINT = `http://127.0.0.1:${LOCAL_PORT}/v1`
 /**
  * Sampling hardening for long chats (3.16.4). llama-server defaults to no
@@ -39,15 +46,21 @@ export const LOCAL_ENDPOINT = `http://127.0.0.1:${LOCAL_PORT}/v1`
 export const LOCAL_REPEAT_PENALTY = 1.1
 export const LOCAL_REPEAT_LAST_N = 256
 /**
- * DRY sampling (3.16.5). The repeat penalty above only looks at single tokens;
- * a 9B model on a long chat can still lock into a repeated *phrase*. DRY
- * penalises repeated multi-token sequences, which is what a "复读" loop is.
- * Conservative values: no effect on normal prose, hard stop on n-gram loops.
- * Supported by the llama.cpp build this machine runs (1.0.0-dev, 12602).
+ * DRY sampling (3.16.5, weakened in 3.16.11). The repeat penalty above only
+ * looks at single tokens; a 9B model on a long chat can still lock into a
+ * repeated *phrase*. DRY penalises repeated multi-token sequences, which is what
+ * a "复读" loop is. 0.8 with `allowed_length 2` turned out to be too aggressive
+ * for code: greedy turns wrote a wrong recursion, announced the mistake and
+ * rewrote the whole function, byte-identically on every run. Measured on the
+ * shipped GGUF at temperature 0: 0.8/2 → 1004 characters, 3 definitions, the
+ * self-correction loop; 0.4/2 → 521, 0.4/3 → 526, off → 479, all without the
+ * loop. 0.4/3 keeps the n-gram stop for prose loops while leaving a 3-token
+ * run (the usual width of a code idiom) alone. Supported by the llama.cpp build
+ * this machine runs (1.0.0-dev, 12602), including per-request overrides.
  */
-export const LOCAL_DRY_MULTIPLIER = 0.8
+export const LOCAL_DRY_MULTIPLIER = 0.4
 export const LOCAL_DRY_BASE = 1.75
-export const LOCAL_DRY_ALLOWED_LENGTH = 2
+export const LOCAL_DRY_ALLOWED_LENGTH = 3
 export const LOCAL_DRY_PENALTY_LAST_N = 256
 /**
  * Extra pressure headroom the local route keeps below the window. The official

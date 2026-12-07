@@ -57,6 +57,16 @@ export const LOCAL_AUTH_VALUE = 'Bearer local'
 export const LOCAL_THINKING_FORMAT = 'qwen-chat-template'
 /** The levels the local route offers: thinking off, or on (llama.cpp has no gradation). */
 export const LOCAL_THINKING_EFFORTS = { off: null, high: 'high' }
+/**
+ * Default reasoning level the route declares (3.16.11: `off`). Measured on the
+ * shipped GGUF, thinking-on multi-turn chats spend the whole output budget
+ * inside `thinking` — from turn 3 the model re-plans the same answer, leaves
+ * `content` empty once the cap is reached, and leaks placeholder dust
+ * (`$\frac{?}{Wait}$`, `write it down.cw`). Thinking-off ran seven turns with no
+ * repetition at all, so the route now starts there; `high` stays one pick away
+ * in DSH's reasoning row.
+ */
+export const LOCAL_DEFAULT_REASONING = 'off'
 
 /**
  * The one provider profile this plugin contributes. Kept as a function (not a
@@ -73,8 +83,9 @@ export function localProviderProfile(contextWindow = LOCAL_CONTEXT) {
     headers: { [LOCAL_AUTH_HEADER]: LOCAL_AUTH_VALUE },
     // Thinking is DSH's own reasoning control, not a plugin switch: the
     // profile declares a default level and the levels a session may pick, and
-    // the format below maps that pick onto enable_thinking.
-    reasoning: 'high',
+    // the format below maps that pick onto enable_thinking. 3.16.11 defaults to
+    // `off` — see {@link LOCAL_DEFAULT_REASONING}.
+    reasoning: LOCAL_DEFAULT_REASONING,
     compat: { thinkingFormat: LOCAL_THINKING_FORMAT },
     models: [
       {
@@ -214,7 +225,7 @@ export async function localRouteStatus(host) {
  * a user's edit and is never used to decide a rewrite.
  * @param settings - the `settings` service, or undefined.
  * @param settingsNs - the pi-ai entry id.
- * @returns `{ contextWindow, thinking }`, or null when the profile cannot be read.
+ * @returns `{ contextWindow, thinking, maxTokens, defaultReasoning }`, or null when the profile cannot be read.
  */
 function storedRouteFacts(settings, settingsNs) {
   if (!settings || typeof settings.describe !== 'function') return null
@@ -226,12 +237,15 @@ function storedRouteFacts(settings, settingsNs) {
     const first = models[0]
     if (!first || typeof first !== 'object') return null
     const window = Number(first.contextWindow)
+    const maxTokens = Number(first.maxTokens)
     const efforts = first.reasoningEfforts
     const thinking = Boolean(profile && profile.compat && profile.compat.thinkingFormat === LOCAL_THINKING_FORMAT)
       && Boolean(efforts && typeof efforts === 'object' && !Array.isArray(efforts) && Object.keys(efforts).length > 0)
     return {
       contextWindow: Number.isFinite(window) && window > 0 ? window : null,
       thinking,
+      maxTokens: Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : null,
+      defaultReasoning: typeof profile.reasoning === 'string' ? profile.reasoning : null,
     }
   } catch {
     return null
@@ -244,15 +258,17 @@ function desiredContextWindow(contextWindow) {
 }
 
 /**
- * Add the local route to DSH when it is missing, or when the route's advertised
- * context window no longer matches the server setting (3.16.1: a stale window
- * makes DSH plan for capacity llama-server does not have).
+ * Add the local route to DSH when it is missing, or when the route's owned facts
+ * no longer match this release: the advertised context window (3.16.1: a stale
+ * window makes DSH plan for capacity llama-server does not have), the thinking
+ * capability, the advertised output budget and the default reasoning level
+ * (3.16.11: 8192 tokens and thinking off — see {@link LOCAL_DEFAULT_REASONING}).
  *
- * Idempotent in the sense that matters: with a matching window the stored
- * profile is left exactly as it is, so a user's own edits (a renamed model, a
- * different port) are never overwritten. The write merges one key into the
- * pi-ai entry, so every other provider route and every non-volatile field of
- * that entry survives untouched.
+ * Idempotent in the sense that matters: once every owned fact matches, the
+ * stored profile is left exactly as it is, so a user's own edits (a renamed
+ * model, a different port) are never overwritten between migrations. The write
+ * merges one key into the pi-ai entry, so every other provider route and every
+ * non-volatile field of that entry survives untouched.
  * @param host - service reader for `llm`, `settings` and `configEditor`.
  * @param options - `contextWindow` the server will be started with.
  * @returns `{ registered, wrote, error, contextWindow }`; errors are reported, never thrown.
@@ -266,9 +282,15 @@ export async function ensureLocalRoute(host, { contextWindow = LOCAL_CONTEXT } =
   if (registered) {
     const stored = storedRouteFacts(settings, settingsNs)
     // Unreadable is not the same as wrong: leave a profile we cannot inspect.
-    // A matching window *and* thinking capability means the profile this plugin
-    // owns is current, so a user's edits stay untouched.
-    if (stored === null || (stored.contextWindow === window && stored.thinking)) {
+    // Every owned fact matching means the profile this plugin wrote is current,
+    // so a user's edits stay untouched until the next migration.
+    if (
+      stored === null
+      || (stored.contextWindow === window
+        && stored.thinking
+        && stored.maxTokens === LOCAL_MAX_TOKENS
+        && stored.defaultReasoning === LOCAL_DEFAULT_REASONING)
+    ) {
       return { registered: true, wrote: false, error: '', contextWindow: window }
     }
   }
