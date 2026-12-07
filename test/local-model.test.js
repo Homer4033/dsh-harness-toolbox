@@ -53,7 +53,9 @@ test('the local provider constants match the llama-server route', () => {
   assert.equal(LOCAL_DRY_MULTIPLIER, 0.4)
   assert.equal(LOCAL_DRY_BASE, 1.75)
   assert.equal(LOCAL_DRY_ALLOWED_LENGTH, 3)
-  assert.equal(LOCAL_DRY_PENALTY_LAST_N, 256)
+  // 3.16.12: 1024, so a reply that re-emits what was said two turns earlier is
+  // still inside the window; 256 only saw the current turn.
+  assert.equal(LOCAL_DRY_PENALTY_LAST_N, 1024)
 })
 
 test('the local route gets a headroom the official engine can accept', () => {

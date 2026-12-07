@@ -61,7 +61,16 @@ export const LOCAL_REPEAT_LAST_N = 256
 export const LOCAL_DRY_MULTIPLIER = 0.4
 export const LOCAL_DRY_BASE = 1.75
 export const LOCAL_DRY_ALLOWED_LENGTH = 3
-export const LOCAL_DRY_PENALTY_LAST_N = 256
+/**
+ * How far back DRY looks for a repeated sequence (3.16.12: 1024). 256 only sees
+ * the current turn, which is why a 100-turn role-play could re-emit the whole
+ * monologue it wrote two turns earlier (turn 68 repeated ~80% of turn 66's
+ * 14-char shingles). Replaying that exact context at temperature 0.8: the 256
+ * window echoed 27–28% on both runs, a 1024 window echoed 0% on all four runs
+ * (with and without the wider repeat window). Long enough to catch the previous
+ * two replies, short enough that recurring names are not punished on their own.
+ */
+export const LOCAL_DRY_PENALTY_LAST_N = 1024
 /**
  * Extra pressure headroom the local route keeps below the window. The official
  * default is 65,536 tokens, which no local window can afford; the local route
