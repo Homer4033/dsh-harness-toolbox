@@ -740,10 +740,11 @@ test('the component panel renders one row per managed component', () => {
     'ComfyUI MCP',
     'FLUX.2 [klein] 4B',
     'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic',
+    'Qwen4-35B-A3B-Uncensored',
   ])
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-item')
   assert.equal(items.length, 6, 'six list rows instead of six cards')
-  assert.equal(nodes.filter((node) => Boolean(node.props['data-model'])).length, 2, 'two local model rows')
+  assert.equal(nodes.filter((node) => Boolean(node.props['data-model'])).length, 3, 'three local model rows')
   assert.match(deepText(items[0]), /downloadDone/)
   assert.match(deepText(items[0]), /v2\.76\.2/)
   // No path is printed any more (3.13.1): the row carries one folder button.
@@ -790,7 +791,7 @@ test('the components and the model are one list, not one card per item', () => {
   const heads = nodes.filter((node) => node.type === 'h4' && hasClass(node, 'ct-list-head')).map((node) => textOf(node))
   assert.deepEqual(heads, ['componentsListLabel', 'modelsLabel', 'localModelTitle'])
   const items = nodes.filter((node) => hasClass(node, 'ct-item'))
-  assert.equal(items.length, 8, 'six components and two models, one line each')
+  assert.equal(items.length, 9, 'six components and three models, one line each')
   for (const item of items) {
     assert.ok(item.props['data-component'] || item.props['data-model'], 'every line has a stable handle')
     const children = Array.isArray(item.props.children) ? item.props.children.flat(Infinity) : []

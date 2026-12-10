@@ -2,6 +2,19 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.17.0 — 2026-12-10
+
+- **「模型和组件」页新增 Qwen4-35B-A3B-Uncensored**（用户：「Qwen4-35B-a3b Uncensored 添加到插件中。npm 和 github 记得发布，不用本地安装插件」）：
+  - 钉 [`benthecarman/Qwen4-35B-A3B-uncensored-GGUF`](https://huggingface.co/benthecarman/Qwen4-35B-A3B-uncensored-GGUF) 的单个 `Qwen4-35B-A3B-uncensored-IQ4_XS.gguf`（`32,556,794,656` 字节，约 **30.3 GiB**，Apache-2.0）。这是 Qwen4-35B-A3B 的社区 abliteration：~35B 主参数之外还带一张约 **20.5B 参数的 Engram（Per-Layer N-gram Embedding）表**，两者都打包在同一个 GGUF 里，所以最小的一档量化也要 30 GiB——**8 GB 显存单独装不下**，需要 32 GB 系统内存 + MoE 专家卸载，以及带 Qwen4 支持的 llama.cpp（主线自 `ggml-org/llama.cpp#33626`）。
+  - 仓库里还有 Q2_K / Q4_K_M / Q5_K_M / Q6_K / Q8_0、`mmproj-BF16`、三个 MTP 草稿头与 imatrix，只钉 IQ4_XS 一个文件，其余不取（面板行保持「一个 GGUF」的形态）。
+  - **下载链路**：ModelScope 没有这个社区仓库的镜像（API 返回 `record not found`），端点表照旧先试 `modelscope.cn`（404 后跳过），实际由 `hf-mirror.com` 提供这 30.3 GiB；镜像对大文件按 ~150 KB/s 计，要按天算，急用可设 `DSH_HF_ENDPOINT` 指到更快的镜像。逐文件 Range 续传、`.part` 跨端点共享、完整文件才改名落盘的逻辑不变。
+  - `src/models.js` 的 `MODELS` 增加 `qwen4-35b-a3b-uncensored-gguf`（`MODEL_IDS` 变成三项），`client.js` 的 `MODEL_ROWS` 同步成三行；模型状态、下载、`打开文件目录`、下载根迁移全部复用现有 `/api/models` 路径，没有新增路由，也没有新增设置项。
+  - **托管推理不变**：`src/local-model.js` 的 `LOCAL_MODEL_ID` 仍只指向 DeepSeek 9B 那一份 GGUF，`llama-server` 的单路由、`local-llama` 注册、窗口 / 思考档逻辑一行没动。新增的 Qwen4 行只是下载项——要用它跑推理，得自己用 llama.cpp（或面板外的运行时）启动，插件不会替换掉现在这条本地路由。
+  - 测试仍 540 条（`test/models.test.js` 断言第三个 id / repo / 许可 / IQ4_XS 文件名与字节数、三段端点 URL 与目录；`test/client.test.js` 的组件页名称清单与 `data-model` 行数从 2 改到 3）。
+  - 文档：README 中英、`docs/DETAIL.md` / `docs/DETAIL.zh.md`、`docs/FACTS.md`、`AGENTS.md` 的模型清单同步；`npm test` / `check:instructions` / `check:secrets` 全绿。
+  - 本次只发布 npm 包与 GitHub 仓库，**没有在本机 profile 里安装或启用插件**。
+
+
 ## 3.16.12 — 2026-12-07
 
 - **100 轮角色扮演测试，修跨轮整段重发**（用户：「一百轮角色扮演测试」）：在装好的 3.16.11 栈上（`--dry-multiplier 0.4` / `--dry-allowed-length 3`、route `maxTokens 8192` / `reasoning: off`）跑同一段 1930 年代上海滩侦探剧本，四幕 100 轮，6 次记忆探针。**退化性复读确实没了**：两遍都是 0 整行重复、0 短语循环、0 空回复、0 出戏；探针 25 轮 2/2、50 轮 2/2、60 轮 4/4、90 轮 4/4、95 轮 1/1 全中；上下文涨到 12,913 tokens 也没撞窗口，延迟 7.7 → 16.7 秒/轮。

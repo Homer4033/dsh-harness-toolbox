@@ -15,7 +15,7 @@
 
 ## 范围
 
-- 负责：本插件的五档上下文压缩（档位参数、左侧栏「压缩分档」面板 `sidebar.panellist` + `main`、把档位同步进预设隔离域的 `compaction-basic` 引擎）；十二个智能体工具（`compression_tiers` / `compression_context` / `compression_compact` / `github_push` / `memory_write` / `memory_search` / `memory_reconcile` / `memory_dream` / `web_test` / `app_test` / `computer_use` / `media`）；全局与已注册工作区 `AGENTS.md` 的读取与原子写入（工作区那份只拥有开头一个受管块）；六套托管组件（GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP）与共用的下载根目录迁移；`gh` 设备码登录与网络体检；`github_push` 发布流程与按会话绑定的在线仓库胶囊；面板七个分页（档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份），以及会话级的回收站入口（会话「…」菜单一行 / 侧栏页脚 / 两个 `shell.overlay` 浮层）；输入框上方的上下文试管与运行期皮肤；本机用量热力图；本地模型下载（FLUX.2 [klein] 4B、DeepSeek-V4-Pro-Qwen3.5-9B-heretic 的 GGUF Q4_K_M）与托管推理（启停 `llama-server`、注册 `local-llama` 路由）；项目记忆；Web 测试与 Windows 电脑控制及两者共用的租约 / 急停 / 审计；`media` 媒体工具（视频 / 在线 / GIF / 字幕 / 音频）；本机备份；会话回收站（两段式删除、会话级入口与 `src/session-purge.js`），以及可导入包导出。
+- 负责：本插件的五档上下文压缩（档位参数、左侧栏「压缩分档」面板 `sidebar.panellist` + `main`、把档位同步进预设隔离域的 `compaction-basic` 引擎）；十二个智能体工具（`compression_tiers` / `compression_context` / `compression_compact` / `github_push` / `memory_write` / `memory_search` / `memory_reconcile` / `memory_dream` / `web_test` / `app_test` / `computer_use` / `media`）；全局与已注册工作区 `AGENTS.md` 的读取与原子写入（工作区那份只拥有开头一个受管块）；六套托管组件（GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP）与共用的下载根目录迁移；`gh` 设备码登录与网络体检；`github_push` 发布流程与按会话绑定的在线仓库胶囊；面板七个分页（档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份），以及会话级的回收站入口（会话「…」菜单一行 / 侧栏页脚 / 两个 `shell.overlay` 浮层）；输入框上方的上下文试管与运行期皮肤；本机用量热力图；本地模型下载（FLUX.2 [klein] 4B、DeepSeek-V4-Pro-Qwen3.5-9B-heretic 与 Qwen4-35B-A3B-Uncensored 的 GGUF）与托管推理（启停 `llama-server`、注册 `local-llama` 路由）；项目记忆；Web 测试与 Windows 电脑控制及两者共用的租约 / 急停 / 审计；`media` 媒体工具（视频 / 在线 / GIF / 字幕 / 音频）；本机备份；会话回收站（两段式删除、会话级入口与 `src/session-purge.js`），以及可导入包导出。
 - 不负责：`dsh-compaction-basic` 的压缩算法、会话历史内容（只有「回收站」按用户点击删整条会话，不读不改不摘要）、摘要模型选择、官方 `/compact`；不解析或改写规则内容（只当文本原样保存）；不实现 PR / 检查 / 评审 / 工作树面板本身（官方 `dsh-experimental-forge-bundle` 负责），只保证它找得到已登录的 `gh`；不实现 macOS / Linux 桌面控制、虚拟机、远程桌面隔离、OCR / 视觉定位；不接管用户自己的浏览器 profile（Web 测试只用一次性临时 profile）；不提供改写全局或工作区规则的智能体工具（高优先级契约只能由人在面板保存）；不维护 `homerdsh-workbench` 的其它子系统；不提供跨项目共享记忆、向量库托管或摘要归并。
 - 不得加回（历史删除项）：仓库列表面板（1.5.0 删）、像素伙伴与左段（2.5.0 删）、地平线 canvas 渲染器（2.4.6 删）、输入卡光学层与外观/动效档位（2.8.2 删）、`dual-mascot-rig.js` / `horizon-glow.js` 两个 vendor 文件。理由与逐版本经过见 [docs/HISTORY.md](docs/HISTORY.md)，本文件不再复述。
 
@@ -36,7 +36,7 @@
 - 官方阈值公式：`floor(min(W × thresholdRatio, W − O − 65,536))`，逐字保留 `(W − O) × retainRatio`。
 - 皮肤：`client.js` 的 `SKIN_FAMILIES.cool`（深色深空黑曜、浅色白昼冷晶）与 `SKIN_PALETTES`（只有 `auto`）；没有 `appearance` 字段，旧配置读时丢弃、不写回。
 - 本机用量：`<DSH home>/storages/session_projcache/sessions/*.json`，只读；总量 = `uncachedInputTokens` + `outputTokens` + `cacheReadTokens` + `cacheWriteTokens`，按 `identity.createdAt` 本地日归集；坏 JSON 与无 usage 一律跳过，不得用 0 冒充。
-- 本地模型：`src/models.js` 的 `MODELS` 与 `MODEL_ENDPOINTS`（ModelScope→hf-mirror→HF）；FLUX.2 取 diffusers 最小集，DeepSeek 只取单个 Q4_K_M GGUF。托管推理的唯一来源是 `src/local-model.js`（`LOCAL_*`：`127.0.0.1:11435`、上下文默认 65536、压缩余量随窗口、`-ngl 99`、`--jinja`；窗口由 `local.contextWindow` 给出，路由与 `-c` 同值；思考开关走 DSH 推理档）与 `src/local-registration.js`（只往 `llm-pi-ai` 写 `providers['local-llama']`）；用户的注册意愿在 `settings.json` 的 `local.autoRegister`。
+- 本地模型：`src/models.js` 的 `MODELS` 与 `MODEL_ENDPOINTS`（ModelScope→hf-mirror→HF）；FLUX.2 取 diffusers 最小集，DeepSeek 取 Q4_K_M GGUF，Qwen4 取 IQ4_XS。托管推理的唯一来源是 `src/local-model.js`（`LOCAL_*`：`127.0.0.1:11435`、上下文默认 65536、压缩余量随窗口、`-ngl 99`、`--jinja`；窗口由 `local.contextWindow` 给出，路由与 `-c` 同值；思考开关走 DSH 推理档）与 `src/local-registration.js`（只往 `llm-pi-ai` 写 `providers['local-llama']`）；用户的注册意愿在 `settings.json` 的 `local.autoRegister`。
 - 推理档位：官方 `ctx.modelDirectories.directoryFor(sessionId)`，写入只走 `directory.select`；插件不保存档位表、不翻译档位名。
 - 移植模块：`vendor/obsidian-prism/vial-core.js` 唯一一份（上游 `1.0.8-beta.1`），文件名集合由 `index.js` 与 `client.js` 的 `VENDOR_SCRIPTS` 共同限定。
 - 记忆唯一来源：所选工作区的 `<项目>/memory/`；`entries.jsonl` / `quarantine.jsonl` / `proposals.jsonl` / `touches.jsonl` 只追加，`MEMORY.md` 只能由 `rebuildIndex()` 生成（200 行 / 25,000 字节上限，超限报 `over`）；外部来源只能进隔离区；相似度与遗忘分只在 `src/memory.js`（`similarityV2` / `importanceOf` / `retireCandidates`），模型驱动的提案与护栏只在 `src/memory-ai.js`（`AI_PASS` / `guardAutoApply` / `aiDream`）；夜间计划只写 `settings.json` 的 `memory.dream`。
@@ -112,7 +112,7 @@
 
 ## 指令文件预算与门禁
 
-- **硬预算**：本文件 ≤ **32,768 字节**、≤ **400 行**。32,768 是 Codex 的默认上限，也是 DSH 两条指令链同时满载时的安全线；超限即 CI 失败。DSH 自己的截断是**按字节砍尾部**且只留开头，所以越靠后的内容越先消失——重要规则只能写在前半部分。
+- **硬预算**：本文件 ≤ **32,768 字节**、≤ **400 行**。32,768 是 Codex 的默认上限，也是 DSH 两条指令链同时满载时的安全线；超限即 CI 失败。DSH 自己**按字节砍尾部**、只留开头，越靠后的内容越先消失——重要规则写在前半部分。
 - **拆什么**：本文件只放全局性、战略性内容：范围、唯一来源、约束、验证入口与分页指针。实现细节、逐条理由与例外、逐版本历史、逐条用例断言一律进 `/docs` 分页（[分页索引](#分页索引)）。
 - **门禁检查项**（`npm test` 与 CI 都跑）：字节预算与行数；目录与 `##` 标题一一对应且锚点可解析；全文相对链接与锚点可解析（含 `/docs` 分页之间的交叉链接）；四个分页指针必须存在（`docs/FACTS.md` / `docs/CONSTRAINTS.md` / `docs/VERIFY.md` / `docs/INDEX.md`）；根目录不得出现第二份同类契约副本。
 - **实现与维护**：规则在 `scripts/instructions.mjs`，CLI 是 `scripts/check-instructions.mjs`，`test/instructions.test.js` 在 `npm test` 里跑同一份规则，CI 的 secret scan 之前再跑一次 CLI。改门禁必须同时改这三处与 CI，并补 `test/instructions.test.js` 的用例。

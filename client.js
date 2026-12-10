@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.16.12'
+    const PLUGIN_VERSION = '3.17.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -337,6 +337,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const MODEL_ROWS = [
       { id: 'flux2-klein-4b', name: 'FLUX.2 [klein] 4B' },
       { id: 'deepseek-v4-pro-qwen3.5-9b-heretic-gguf', name: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic' },
+      { id: 'qwen4-35b-a3b-uncensored-gguf', name: 'Qwen4-35B-A3B-Uncensored' },
     ]
 
     /**

@@ -74,7 +74,7 @@
 - **五档压缩，点一下写进去**：`gentle` / `light` / `standard` / `aggressive` / `max` 五档，选中即同步进所有已挂载的预设压缩引擎并留档，不重启；每档都保留官方自动压力压缩。
 - **看见的上下文与摸得到的推理档**：输入框上方的小试管实时显示占用——液面就是 `已用 / 窗口`，刻度线是对应的压缩阈值；点开能读到已用、窗口、压缩阈值、保留原文、距阈值，以及系统 / 工具 / 对话三段构成。官方模型菜单里则多一条推理滑块，直接改当前会话的推理等级。
 - **空白会话中间是一块本机用量看板**：第一条消息之前拿不到上下文读数，于是浮起一张卡——照上游 Studio 的 bento 双栏排：左栏「活跃轨迹」（标题行 + 26 周 × 7 天满宽网格 + 发丝线 + 大号总量），右栏「模型用量」（每个模型一条 5px 轨道、百分比与会话数），卡底放仓库胶囊；宿主的问候语与输入卡这一整块同时被推到底部，看板**留在原处**。数据来自宿主自己写的会话缓存（只读、不复制），发第一条消息后整块让位给试管。
-- **本地模型单独一个文件夹**：「模型和组件」页能一键下载两个模型——**FLUX.2 [klein] 4B** 的蒸馏 4 步版本（`black-forest-labs/FLUX.2-klein-4B`，18 个 diffusers 文件、约 15.98 GB）和 **DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic** 的 GGUF Q4_K_M（`mradermacher/....-GGUF`，单个文件、约 5.78 GB，8 GB 显存可加载），都装在下载根下单独的 `models/` 目录里，和六套组件分开放；断点续传，只有完整文件才落盘。
+- **本地模型单独一个文件夹**：「模型和组件」页能一键下载三个模型——**FLUX.2 [klein] 4B** 的蒸馏 4 步版本（`black-forest-labs/FLUX.2-klein-4B`，18 个 diffusers 文件、约 15.98 GB）、**DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic** 的 GGUF Q4_K_M（`mradermacher/....-GGUF`，单个文件、约 5.78 GB，8 GB 显存可加载）和 **Qwen4-35B-A3B-Uncensored** 的 GGUF IQ4_XS（`benthecarman/...-GGUF`，单个文件、约 30.3 GiB，含 20.5B Engram，需 32 GB 内存与 MoE 专家卸载，8 GB 显存单独装不下），都装在下载根下单独的 `models/` 目录里，和六套组件分开放；断点续传，只有完整文件才落盘。
 - **本地模型真的进 DSH 的模型选择器**：面板托管 `llama-server`（`127.0.0.1:11435`、65536 上下文、`-ngl 99`、`--jinja`），并往官方 `llm-pi-ai` 条目里注册一个 `local-llama` provider——不是第二条 pi-ai 实例，也不改宿主别的行；「测试对话」走官方 `ctx.llm.stream`，确认选择器里能选、选了能聊。GGUF 完整时才注册，「移除注册」之后也不再偷偷写回。
 - **一套配色，深色深空黑曜、浅色白昼冷晶，跟着 DSH 走**：外观页在 2.8.2 取消，没有「跟随宿主」，也不用再挑皮肤——插件按 DSH 的深色 / 浅色自动选：深色用深空黑曜（近黑石板 + 靛蓝 accent），浅色用白昼冷晶（取自上游 Obsidian Prism 的白：#F4F7FB 画布、#FFF 卡片、#2563EB accent）。侧栏、消息气泡、输入框、菜单、卡片与代码块一起换，不只是插件自己的面板。
 - **主题美术也一起搬，而且常开**：光换 token 宿主表面还是平的，所以还会画一层美术——16px 圆角的烟熏用户气泡、引用块左侧 accent 竖条、84% 宽的发丝分隔线、6px 细滚动条、输入卡顶部光泽；配色只决定这层用哪套 token 画。
@@ -316,16 +316,17 @@ DSH 本身只能归档会话，不能删除。3.3.0 起本插件补上删除，�
 
 一张卡片里的两段列表：上面是六套托管组件，下面是两行本地模型，每行是名称与钉住版本、状态、行尾「下载 / 重新检测 / 打开文件目录」；行内不显示路径（只保留进度、二进制名称与来源、错误），单行不套卡片，状态没读到时整行仍在、按钮置灰。**打开文件目录**由宿主执行：面板只发 id，宿主按托管布局（`<toolsPath>/<id>`、`<root>/models/<id>`）自己解析目录并校验存在，目录还没有时按钮置灰写原因，页面传来的路径一律不执行——浏览器打不开资源管理器，也不该打开任意路径。列表下方是下载目录（`settings.json` 的 `toolsPath`），迁移只接受绝对路径、整体搬六套组件、任一下载进行中 409。
 
-本地模型目前有两个：
+本地模型目前有三个：
 
 | 模型 | 来源 / 许可 | 体积 | 位置 |
 | :--- | :--- | :--- | :--- |
 | **FLUX.2 [klein] 4B**（蒸馏 4 步） | [`black-forest-labs/FLUX.2-klein-4B`](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B)，Apache-2.0；[ModelScope 官方镜像](https://modelscope.cn/models/black-forest-labs/FLUX.2-klein-4B)同路径同字节 | 18 个 diffusers 文件，约 **15.98 GB** | `<下载根>/models/flux2-klein-4b` |
 | **DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic**（GGUF Q4_K_M） | [`mradermacher/…-GGUF`](https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF)，Apache-2.0；ModelScope 无镜像 | 1 个 GGUF，约 **5.78 GB**，适合 8 GB 显存 | `<下载根>/models/deepseek-v4-pro-qwen3.5-9b-heretic-gguf` |
+| **Qwen4-35B-A3B-Uncensored**（GGUF IQ4_XS） | [`benthecarman/…-GGUF`](https://huggingface.co/benthecarman/Qwen4-35B-A3B-uncensored-GGUF)，Apache-2.0；ModelScope 无镜像 | 1 个 GGUF，约 **30.3 GiB**（含 20.5B Engram），需 32 GB 内存 | `<下载根>/models/qwen4-35b-a3b-uncensored-gguf` |
 
-FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、tokenizer / scheduler / 配置）；仓库里那份重复的单文件 transformer 与三张预览图不取。DeepSeek 只取 Q4_K_M 那个 GGUF，仓库里的 mmproj、F16 与更大的量化文件不取，所以是纯文本权重。下载逐文件走 HTTP Range 续传，失败留下的 `.part` 下次接着下，只有完整文件才改名落盘——所以状态只有「未安装 / 下了一部分 / 已安装」三种。接口是 `GET/POST /compression-tiers/api/models`，同一时间只允许一个下载任务，下载中再点返回 409。
+FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、tokenizer / scheduler / 配置）；仓库里那份重复的单文件 transformer 与三张预览图不取。DeepSeek 只取 Q4_K_M 那个 GGUF，仓库里的 mmproj、F16 与更大的量化文件不取，所以是纯文本权重。Qwen4 同样只取一个 IQ4_XS 文件，仓库里的 Q2_K / Q4_K_M / Q5 / Q6 / Q8、mmproj 与 MTP 草稿头都不取；它需要带 Qwen4 支持的 llama.cpp（主线自 `ggml-org/llama.cpp#33626`），8 GB 显存得靠 MoE 专家卸载。下载逐文件走 HTTP Range 续传，失败留下的 `.part` 下次接着下，只有完整文件才改名落盘——所以状态只有「未安装 / 下了一部分 / 已安装」三种。接口是 `GET/POST /compression-tiers/api/models`，同一时间只允许一个下载任务，下载中再点返回 409。
 
-下载端点默认**先走 ModelScope，再走镜像 `hf-mirror.com`，最后回落 `huggingface.co`**：`huggingface.co` 在国内多数网络不可达（第一版只认它，用户看到的就是 `fetch failed (gave up after 4 attempts)`）；`hf-mirror.com` 连得上，但大文件被转到 `cas-bridge.xethub.hf.co`，实测只有约 150 KB/s（15.98 GB 要一天）；ModelScope 上有一份官方 BFL 镜像仓库，18 个文件与上游**同路径同字节**，同一台机器实测大文件约 33–38 MiB/s。DeepSeek 这个社区仓库没有 ModelScope 镜像，会落到 `hf-mirror.com`。每个文件都按这个顺序尝试，`.part` 在各端点之间共享。要换别的镜像就设环境变量 `DSH_HF_ENDPOINT`。所有端点都失败时，面板那一行的错误会写清**每个 host 与原因**，不再只有一句 `fetch failed`。
+下载端点默认**先走 ModelScope，再走镜像 `hf-mirror.com`，最后回落 `huggingface.co`**：`huggingface.co` 在国内多数网络不可达（第一版只认它，用户看到的就是 `fetch failed (gave up after 4 attempts)`）；`hf-mirror.com` 连得上，但大文件被转到 `cas-bridge.xethub.hf.co`，实测只有约 150 KB/s（15.98 GB 要一天）；ModelScope 上有一份官方 BFL 镜像仓库，18 个文件与上游**同路径同字节**，同一台机器实测大文件约 33–38 MiB/s。DeepSeek 这个社区仓库没有 ModelScope 镜像，会落到 `hf-mirror.com`；Qwen4 也没有镜像，30.3 GiB 走 150 KB/s 的镜像要按天计，急用可以设 `DSH_HF_ENDPOINT` 指到更快的镜像。每个文件都按这个顺序尝试，`.part` 在各端点之间共享。要换别的镜像就设环境变量 `DSH_HF_ENDPOINT`。所有端点都失败时，面板那一行的错误会写清**每个 host 与原因**，不再只有一句 `fetch failed`。
 
 ### 本地推理：让 DSH 模型选择器里出现本地模型
 
@@ -495,7 +496,7 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 - **托管副本会盖过系统版本**：装了托管 git / Python 后，本进程内的 `git` / `python` 优先用托管副本；删掉 `<root>/git`、`<root>/python` 并重启即回退。
 - **ComfyUI / MCP 只装代码**：两行下载的是仓库归档，装完是两棵源码树，插件不建 venv、不装依赖（torch 等要自己装）、也不启动服务；「已安装」只代表归档解开且标记文件在，删掉目录即清掉。
 - **推理滑块不是每条会话都有**：它只在当前模型真的暴露 `reasoning.efforts`（≥2 档）时出现；子智能体会话、没有 `modelDirectories` 服务的宿主、或模型没有推理档位时不渲染任何东西。
-- **本地模型要自己下**：FLUX.2 [klein] 4B 约 15.98 GB，DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic 的 GGUF Q4_K_M 约 5.78 GB；插件只负责下载与文件大小校验，不内置权重、也不校验哈希；删掉 `<root>/models/<id>` 即彻底清掉。下载中途断网留在原地的 `.part` 下次接着下，卡住 60 秒不动也会自动重连续传。
+- **本地模型要自己下**：FLUX.2 [klein] 4B 约 15.98 GB，DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic 的 GGUF Q4_K_M 约 5.78 GB，Qwen4-35B-A3B-Uncensored 的 GGUF IQ4_XS 约 30.3 GiB（需 32 GB 内存）；插件只负责下载与文件大小校验，不内置权重、也不校验哈希；删掉 `<root>/models/<id>` 即彻底清掉。下载中途断网留在原地的 `.part` 下次接着下，卡住 60 秒不动也会自动重连续传。
 - **美术层常开**：2.8.2 起没有「光学外观」开关，气泡 / 分隔线 / 引用块这些美术始终按当前 skin 的 token 画；对话区底光已在 3.15.0 取消。皮肤只有一套配对（深色深空黑曜、浅色白昼冷晶），由 DSH 自己的深浅决定。
 - **截图与渲染**：README 与详情页里的三张图来自离线渲染舞台（同源静态预览 + 无头 Chrome，直接运行本仓库的 `client.js`），**真实 DSH 窗口里的最终观感仍需刷新页面后确认**；推理滑块没有单独出图，它的挂载、拖动写入、官方行同步与被拒回滚由单元测试覆盖。
 - **仓库 UI**：没有仓库列表，也没有推送按钮。多仓库由智能体在各自会话里调用 `github_push`；胶囊只决定当前会话的目标。

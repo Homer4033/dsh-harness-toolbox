@@ -19,6 +19,16 @@ import { downloadWithResume } from './gh.js'
  * README; only the Q4_K_M GGUF is pinned, so the download stays text-only and
  * small. ModelScope has no mirror of this community repo, so the endpoint list
  * falls through to hf-mirror for every file.
+ *
+ * The Qwen4 entry is the community abliteration of Qwen4-35B-A3B (Apache-2.0),
+ * a ~56B-parameter MoE: ~35B main weights plus the ~20.5B-parameter Engram
+ * (per-layer n-gram embedding) table, all bundled into the same GGUF. Even its
+ * smallest quant is ~30GiB, so it is not an 8GB-VRAM model by itself — it needs
+ * 32GB of system RAM and MoE expert offload, plus a llama.cpp build with Qwen4
+ * support (mainline since ggml-org/llama.cpp#33626). Only the IQ4_XS GGUF is
+ * pinned; the repo's Q2_K/Q4_K_M/Q5/Q6/Q8, mmproj and MTP files are skipped.
+ * ModelScope has no mirror of this community repo either, so the whole 30.3GiB
+ * falls through to hf-mirror.
  */
 export const MODELS = {
   'flux2-klein-4b': {
@@ -56,6 +66,16 @@ export const MODELS = {
     license: 'Apache-2.0',
     files: [
       { path: 'DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf', size: 5780092768 },
+    ],
+  },
+  'qwen4-35b-a3b-uncensored-gguf': {
+    id: 'qwen4-35b-a3b-uncensored-gguf',
+    name: 'Qwen4-35B-A3B-Uncensored',
+    detail: 'GGUF IQ4_XS · 30.3 GiB · Apache-2.0',
+    repo: 'benthecarman/Qwen4-35B-A3B-uncensored-GGUF',
+    license: 'Apache-2.0',
+    files: [
+      { path: 'Qwen4-35B-A3B-uncensored-IQ4_XS.gguf', size: 32556794656 },
     ],
   },
 }
