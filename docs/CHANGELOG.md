@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.17.1 — 2026-12-10
+
+- **指令文件行数预算 400 → 200**（用户：「AGENTS.md为什么预算400行，我记得门禁是200行啊」→「修改至200行」）：`scripts/instructions.mjs` 的 `INSTRUCTION_MAX_LINES` 400 → **200**，`WARN_LINES` 250 → **160**（超过 160 行合法但会在 `test/instructions.test.js` 的「warnings 必须为空」断言里失败）。400 原本是 Claude Code 开始退化的点、200 是它给的目标，现在把目标直接当硬门禁；当前 AGENTS.md 130 行，仍在预算内。
+  - `test/instructions.test.js` 新增行数边界用例：钉住 `INSTRUCTION_MAX_LINES === 200`，200 行的契约无 problem、201 行报 `over the 200-line budget`（测试 540 → **541**）。
+  - `AGENTS.md` 两处预算表述（头部「32,768 字节 / 400 行」与「硬预算 ≤ 400 行」）同步为 200，并改写理由句：200 行是舒适目标、取严当门禁。
+  - 文档：`docs/CHANGELOG.md` 3.3.1 的历史记录保持原样（当时确实定的 400）。`npm test` / `check:instructions` / `check:secrets` 全绿。
+
+
 ## 3.17.0 — 2026-12-10
 
 - **「模型和组件」页新增 Qwen4-35B-A3B-Uncensored**（用户：「Qwen4-35B-a3b Uncensored 添加到插件中。npm 和 github 记得发布，不用本地安装插件」）：

@@ -15,11 +15,11 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 /** Hard byte budget for one instruction file (Codex `project_doc_max_bytes`). */
 export const INSTRUCTION_BUDGET_BYTES = 32768;
-/** Hard line budget; Claude Code targets under 200 lines and degrades past 400. */
-export const INSTRUCTION_MAX_LINES = 400;
+/** Hard line budget: Claude Code targets under 200 lines and degrades past 400; the target is the gate. */
+export const INSTRUCTION_MAX_LINES = 200;
 /** Advisory thresholds: above these a file is legal but too dense. */
 export const WARN_BYTES = 30000;
-export const WARN_LINES = 250;
+export const WARN_LINES = 160;
 
 /** Pages the top-level contract must point at. */
 export const REQUIRED_POINTERS = [

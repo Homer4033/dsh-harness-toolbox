@@ -75,6 +75,22 @@ test('an oversized contract fails the gate', () => {
   );
 });
 
+test('the line budget is 200 lines, and the 201st fails the gate', () => {
+  assert.equal(INSTRUCTION_MAX_LINES, 200);
+  const padded = (total) => {
+    const base = contract();
+    const missing = total - base.split('\n').length;
+    return `${base}\n${Array.from({ length: missing }, (_, index) => `填充行 ${index}`).join('\n')}`;
+  };
+  const atLimit = checkInstructions(fixture({ ...docsPages(), 'AGENTS.md': padded(INSTRUCTION_MAX_LINES) }));
+  assert.deepEqual(atLimit.problems, [], atLimit.problems.join('\n'));
+  const overLimit = checkInstructions(fixture({ ...docsPages(), 'AGENTS.md': padded(INSTRUCTION_MAX_LINES + 1) }));
+  assert.ok(
+    overLimit.problems.some((problem) => problem.includes('over the 200-line budget')),
+    overLimit.problems.join('\n'),
+  );
+});
+
 test('a dead link or a dead anchor fails the gate', () => {
   const dir = fixture({
     ...docsPages(),
