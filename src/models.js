@@ -164,6 +164,30 @@ function jobKey(root, id) {
   return root + '\u0000' + id
 }
 
+/** Minimum gap between rate samples; a chunk arrives tens of times per second. */
+const SPEED_SAMPLE_MS = 250
+
+/**
+ * Fold one progress report into the job's live rate. The exponential average
+ * (60% previous / 40% newest interval) keeps one slow chunk from making the
+ * number jump, and samples closer than {@link SPEED_SAMPLE_MS} only refresh
+ * `received` so the rate is measured over a usable interval.
+ */
+function sampleSpeed(job, received, now = Date.now()) {
+  job.received = received
+  if (!job.sampledAt) {
+    job.sampledAt = now
+    job.sampledBytes = received
+    return
+  }
+  const elapsed = now - job.sampledAt
+  if (elapsed < SPEED_SAMPLE_MS) return
+  const instant = Math.max(0, ((received - job.sampledBytes) * 1000) / elapsed)
+  job.speed = job.speed > 0 ? job.speed * 0.6 + instant * 0.4 : instant
+  job.sampledAt = now
+  job.sampledBytes = received
+}
+
 /** Whether a model below this root is downloading right now. */
 export function modelDownloadRunning(root) {
   for (const [key, job] of downloads) {
@@ -212,6 +236,10 @@ export function modelStatus(root, id, { fs = {} } = {}) {
   const installed = done.length === files.length
   const partial = !installed && (exists(dir) || (job && job.running) || bytes > 0)
   const liveBytes = job && job.running ? bytes - (job.fileBytes || 0) + (job.received || 0) : bytes
+  // A live rate only means something while the job is running and the last
+  // sample is recent: a stalled download must fall back to 0, not keep showing
+  // the speed it had before the socket stopped answering.
+  const speedFresh = Boolean(job && job.running && job.sampledAt && Date.now() - job.sampledAt < 5000)
   return {
     id: spec.id,
     name: spec.name,
@@ -230,6 +258,7 @@ export function modelStatus(root, id, { fs = {} } = {}) {
     files: done.length,
     fileCount: files.length,
     running: Boolean(job && job.running),
+    speed: speedFresh ? Math.round(job.speed) : 0,
     file: job && job.running ? job.file : null,
     error: job && job.error ? job.error : null,
   }
@@ -271,7 +300,7 @@ export async function startModelDownload(root, id, { fetchImpl = fetch, signal, 
     error.status = 409
     throw error
   }
-  const job = { running: true, file: null, fileBytes: 0, received: 0, error: null }
+  const job = { running: true, file: null, fileBytes: 0, received: 0, speed: 0, sampledAt: 0, sampledBytes: 0, error: null }
   downloads.set(key, job)
   const dir = modelDir(root, id)
   try {
@@ -285,6 +314,9 @@ export async function startModelDownload(root, id, { fetchImpl = fetch, signal, 
       mkdirSync(dirname(target), { recursive: true })
       job.file = file.path
       job.received = 0
+      job.speed = 0
+      job.sampledAt = 0
+      job.sampledBytes = 0
       // A `.part` left over from an older attempt may be short or long; the
       // downloader handles the 416 restart, so no extra bookkeeping is needed.
       const problems = []
@@ -299,7 +331,10 @@ export async function startModelDownload(root, id, { fetchImpl = fetch, signal, 
             retries,
             expectedBytes: file.size,
             onProgress: (progress) => {
-              job.received = Number(progress && progress.received) || 0
+              // The downloader reports every chunk; fold those samples into a
+              // smoothed rate so the row can show bytes/s instead of a percent
+              // that sits at 0 for the first few hundred megabytes.
+              sampleSpeed(job, Number(progress && progress.received) || 0)
             },
           })
           delivered = true

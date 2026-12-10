@@ -2,6 +2,16 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.17.2 — 2026-12-10
+
+- **本地模型下载行显示实时速度**（用户：「显示一下下载速度。」）：以前下载中只有百分比和文件名，32 GB 的文件在 150 KB/s 上百分比长时间是 0，看起来像卡死。现在行内追加 `· 157 KB/s` 这样的读数。
+  - `src/models.js` 的 `modelStatus()` 新增 `speed` 字段：下载期间用 `sampleSpeed()` 把 `onProgress` 的字节采样折成指数平均（60% 旧值 / 40% 新间隔，间隔不足 250 ms 只更新计数），完成为 0；**超过 5 秒没有新样本也回落 0**，避免连接半死时显示一个过时的速度；每切换一个文件重新计数。
+  - `client.js` 的模型行在 `row.running && row.speed > 0` 时追加 `bytesLabel(speed) + '/s'`（复用现有的字节格式化，不新增文案键）。
+  - 测试 541 → **542**：`test/models.test.js` 用带 300 ms 间隔的分块响应断言下载中 `speed > 0`、完成后 `speed === 0`；`test/client.test.js` 的下载行断言渲染出 `157 KB/s`。
+  - 文档：README 中英的「行内只保留…」与 `docs/FACTS.md` 的状态字段同步；顺手修正 README 中英仍写着「两行本地模型」的旧文案（3.17.0 加第三行时漏改）。
+  - `npm test` / `check:instructions` / `check:secrets` 全绿。
+
+
 ## 3.17.1 — 2026-12-10
 
 - **指令文件行数预算 400 → 200**（用户：「AGENTS.md为什么预算400行，我记得门禁是200行啊」→「修改至200行」）：`scripts/instructions.mjs` 的 `INSTRUCTION_MAX_LINES` 400 → **200**，`WARN_LINES` 250 → **160**（超过 160 行合法但会在 `test/instructions.test.js` 的「warnings 必须为空」断言里失败）。400 原本是 Claude Code 开始退化的点、200 是它给的目标，现在把目标直接当硬门禁；当前 AGENTS.md 130 行，仍在预算内。

@@ -251,6 +251,39 @@ test('a short body without a length is never renamed into place', async () => {
   }
 })
 
+test('a running download reports a live speed and drops it when idle', async () => {
+  const root = tempRoot()
+  const encoder = new TextEncoder()
+  const fetchImpl = () => Promise.resolve({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'content-length': '2048' }),
+    body: new ReadableStream({
+      async start(controller) {
+        controller.enqueue(encoder.encode('a'.repeat(1024)))
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        controller.enqueue(encoder.encode('b'.repeat(1024)))
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        controller.close()
+      },
+    }),
+  })
+  try {
+    const job = startModelDownload(root, 'flux2-klein-4b', { fetchImpl, files: [{ path: 'speed.bin', size: 2048 }] })
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    const live = modelStatus(root, 'flux2-klein-4b')
+    assert.equal(live.running, true)
+    assert.ok(live.speed > 0, `live speed was ${live.speed}`)
+    await job
+    // A finished job reports no rate at all, so the row cannot keep a stale one.
+    const done = modelStatus(root, 'flux2-klein-4b')
+    assert.equal(done.running, false)
+    assert.equal(done.speed, 0)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('one model downloads at a time and an unknown id is refused', async () => {
   const root = tempRoot()
   try {

@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.17.1'
+    const PLUGIN_VERSION = '3.17.2'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -7577,7 +7577,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
               onClick: function () { openModelFolder(def.id) },
             }),
           ]),
-          row && row.running && row.file ? h('p', { className: 'ct-note' }, t('modelsFetching') + t('sep') + row.file) : null,
+          row && row.running && row.file
+            ? h('p', { className: 'ct-note' }, t('modelsFetching') + t('sep') + row.file + (Number(row.speed) > 0 ? ' · ' + bytesLabel(row.speed) + '/s' : ''))
+            : null,
           row && row.error ? h('p', { className: 'ct-status', role: 'alert' }, row.error) : null,
           progress ? h('div', { className: 'ct-progress' }, h('span', { style: { width: (row.percent || 0) + '%' } })) : null)
       })

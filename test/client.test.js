@@ -1891,13 +1891,14 @@ test('the local model row keeps its buttons and reports bytes, progress and stat
   const loading = buttonOf(renderSection('components', {}), 'model:flux2-klein-4b')
   assert.ok(loading, 'the row waits for its status instead of vanishing')
   assert.equal(loading.props.disabled, true)
-  // A running download shows the bar and the file being fetched.
+  // A running download shows the bar, the file being fetched and its live rate.
   const running = renderSection('components', {
-    models: { ...payload, running: true, models: [{ ...model, running: true, state: 'partial', percent: 42, file: 'transformer/diffusion_pytorch_model.safetensors' }] },
+    models: { ...payload, running: true, models: [{ ...model, running: true, state: 'partial', percent: 42, speed: 157286, file: 'transformer/diffusion_pytorch_model.safetensors' }] },
   })
   const runningRow = running.find((node) => node.props['data-model'] === 'flux2-klein-4b')
   assert.equal(String(runningRow.props.className), 'ct-item ct-model')
   assert.match(deepText(runningRow), /modelsFetching/)
+  assert.match(deepText(runningRow), /157 KB\/s/)
   assert.ok(running.some((node) => String(node.props.className) === 'ct-progress'))
 })
 

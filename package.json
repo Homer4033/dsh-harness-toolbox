@@ -1,6 +1,6 @@
 {
   "name": "dsh-harness-toolbox",
-  "version": "3.17.1",
+  "version": "3.17.2",
   "private": false,
   "type": "module",
   "description": "A DeepSeek Harness workbench around five-tier context compaction: a live context vial above the composer, one palette that follows the host light/dark theme, a sidebar panel for tiers, rules, memory, usage, backups, managed components and local models (including a managed llama.cpp route), plus twelve agent tools for publishing, memory, web testing, Windows computer control and media.",
