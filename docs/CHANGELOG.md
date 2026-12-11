@@ -2,6 +2,19 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.18.0 — 2026-12-11
+
+- **本地 Qwen4 加入 DSH 模型选择器**（用户：「把本地qwen4加入可选择。」）：以前 `LOCAL_MODEL_ID` 死绑 DeepSeek 9B，Qwen4 只是下载行、模型菜单里看不到。现在 `src/local-model.js` 的 `LOCAL_MODELS` 是两个 spec，面板、运行时与注册都按 spec 走：
+  - **9B**：`local-llama`，`127.0.0.1:11435`，窗口仍随 `local.contextWindow`（默认 65536），保留 repeat 1.1 + DRY。
+  - **Qwen4-35B-A3B-Uncensored**：`local-qwen4`，`127.0.0.1:11436`，固定 32768 上下文，启动参数 `-c 32768 -ngl 99 --n-cpu-moe 99 -fa on -ctk q8_0 -ctv q8_0 --repeat-penalty 1.0 --no-context-shift`（专家在 CPU、KV 量化；100 轮角色扮演实测 0 复读，所以不套 9B 的 DRY）。
+  - **同一时间只跑一个**：8GB 显存装不下两台服务器，`local-start` 会先停掉另一个 runtime；两个 provider 仍同时注册，所以选择器里两个模型都在，切到未启动的那个会得到连接错误而不是静默失败。
+  - **注册与状态按 spec**：`ensureLocalRoute` / `removeLocalRoute` / `localRouteStatus` / `probeLocalChat` 都接受 spec，只写/只删 `providers['local-llama']` 或 `providers['local-qwen4']`；`mergeCompactionRoutes` 为两条本地路由各追加一条 headroom（9B 24,576、Qwen4 4,096）。
+  - 面板「模型和组件」页的「本地推理」段按 `local.models` 渲染两块，每块有独立的启动 / 停止 / 重新检测 / 测试对话 / 注册 / 移除注册，按钮 key 带模型 key（`localStart:qwen4` 等）。
+  - 测试 542 → **544**：`test/local-model.test.js` 钉住 Qwen4 的 provider / 端口 / 上下文 / 参数与 status；`test/local-registration.test.js` 钉住 Qwen4 profile 只写 `local-qwen4`、写后幂等；`test/client.test.js` 改为按 `local.models` 渲染并断言两块与独立按钮。
+  - 文档：AGENTS.md 事实来源与规则 30 同步（只写 `local-llama` / `local-qwen4` 两个键）、`docs/CONSTRAINTS.md` 第 30 条、README 中英、`docs/FACTS.md` 同步。
+  - **已知限制**：Qwen4 在这台 8GB / 16GB 机器上预填充约 46 tok/s，DSH 的 ~1.8 万 token 系统提示意味着首 token 可能等数分钟；`npm test` / `check:instructions` / `check:secrets` 全绿。
+
+
 ## 3.17.2 — 2026-12-10
 
 - **本地模型下载行显示实时速度**（用户：「显示一下下载速度。」）：以前下载中只有百分比和文件名，32 GB 的文件在 150 KB/s 上百分比长时间是 0，看起来像卡死。现在行内追加 `· 157 KB/s` 这样的读数。

@@ -1936,6 +1936,7 @@ test('the 8 GB DeepSeek GGUF is its own row with a single pinned file', () => {
 
 test('the local runtime block keeps start, stop and registration visible with their reasons', () => {
   const local = {
+    key: 'deepseek',
     provider: 'local-llama',
     modelId: 'deepseek-v4-pro-qwen3.5-9b-heretic',
     endpoint: 'http://127.0.0.1:11435/v1',
@@ -1951,56 +1952,66 @@ test('the local runtime block keeps start, stop and registration visible with th
     registered: false,
     models: [],
   }
-  const nodes = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: local },
+  const view = (patch = {}) => ({
+    models: { ok: true, models: [], running: false, local: { models: [{ ...local, ...patch }] } },
   })
+  const nodes = renderSection('components', view())
   // Both controls stay on the page; the stored state only decides which one is
   // available, and the unavailable one carries the reason.
-  assert.equal(buttonOf(nodes, 'localRegister').props.disabled, false)
-  assert.equal(buttonOf(nodes, 'localUnregister').props.disabled, true)
-  assert.equal(buttonOf(nodes, 'localUnregister').props.title, 'localModelUnregistered')
+  assert.equal(buttonOf(nodes, 'localRegister:deepseek').props.disabled, false)
+  assert.equal(buttonOf(nodes, 'localUnregister:deepseek').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'localUnregister:deepseek').props.title, 'localModelUnregistered')
   assert.equal(deepText(nodes.find((node) => node.props['data-local-registration'] === true)), 'localModelUnregistered')
 
-  const registered = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: { ...local, registered: true, models: ['deepseek-v4-pro-qwen3.5-9b-heretic'] } },
-  })
-  assert.equal(buttonOf(registered, 'localRegister').props.disabled, true)
-  assert.equal(buttonOf(registered, 'localRegister').props.title, 'localModelRegistered')
-  assert.equal(buttonOf(registered, 'localUnregister').props.disabled, false)
+  const registered = renderSection('components', view({ registered: true, models: ['deepseek-v4-pro-qwen3.5-9b-heretic'] }))
+  assert.equal(buttonOf(registered, 'localRegister:deepseek').props.disabled, true)
+  assert.equal(buttonOf(registered, 'localRegister:deepseek').props.title, 'localModelRegistered')
+  assert.equal(buttonOf(registered, 'localUnregister:deepseek').props.disabled, false)
   assert.match(deepText(registered.find((node) => node.props['data-local-registration'] === true)), /localModelRegistered/)
   assert.match(deepText(registered.find((node) => node.props['data-local-registration'] === true)), /deepseek-v4-pro-qwen3\.5-9b-heretic/)
   // The chat probe needs a served route; its reply and its failure are values
   // on the same card, not prose.
-  assert.equal(buttonOf(registered, 'localChat').props.disabled, false)
-  assert.equal(buttonOf(nodes, 'localChat').props.disabled, true)
-  assert.equal(buttonOf(nodes, 'localChat').props.title, 'localModelUnregistered')
+  assert.equal(buttonOf(registered, 'localChat:deepseek').props.disabled, false)
+  assert.equal(buttonOf(nodes, 'localChat:deepseek').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'localChat:deepseek').props.title, 'localModelUnregistered')
 
-  const chatted = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: { ...local, registered: true }, chat: { ok: true, ms: 1234, text: 'pong', error: '' } },
-  })
+  const chatted = renderSection('components', view({ registered: true, chat: { ok: true, ms: 1234, text: 'pong', error: '' } }))
   assert.equal(deepText(chatted.find((node) => node.props['data-local-chat'] === true)), 'pong')
 
-  const chatFailed = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: { ...local, registered: true }, chat: { ok: false, ms: 5, text: '', error: 'connection refused' } },
-  })
+  const chatFailed = renderSection('components', view({ registered: true, chat: { ok: false, ms: 5, text: '', error: 'connection refused' } }))
   assert.match(deepText(chatFailed.find((node) => node.props['data-local-chat-error'] === true)), /connection refused/)
 
   // A deployment with no settings service can never store the route.
-  const unsupported = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: { ...local, supported: false } },
-  })
-  assert.equal(buttonOf(unsupported, 'localRegister').props.disabled, true)
-  assert.equal(buttonOf(unsupported, 'localRegister').props.title, 'localModelNoSettings')
+  const unsupported = renderSection('components', view({ supported: false }))
+  assert.equal(buttonOf(unsupported, 'localRegister:deepseek').props.disabled, true)
+  assert.equal(buttonOf(unsupported, 'localRegister:deepseek').props.title, 'localModelNoSettings')
 
   // A failed registration is a visible error line, not a silent no-op.
-  const failed = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: { ...local, registrationError: 'the settings entry refused the profile' } },
+  const failed = renderSection('components', view({ registrationError: 'the settings entry refused the profile' }))
+  assert.match(deepText(failed.find((node) => node.props['data-local-model'] === 'deepseek')), /the settings entry refused the profile/)
+
+  // Two specs render two independent blocks, each with its own handles.
+  const both = renderSection('components', {
+    models: {
+      ok: true,
+      models: [],
+      running: false,
+      local: {
+        models: [
+          { ...local, name: 'DeepSeek local' },
+          { ...local, key: 'qwen4', provider: 'local-qwen4', modelId: 'qwen4-35b-a3b-uncensored', endpoint: 'http://127.0.0.1:11436/v1', name: 'Qwen4 local' },
+        ],
+      },
+    },
   })
-  assert.match(deepText(failed.find((node) => node.props['data-local-model'] === true)), /the settings entry refused the profile/)
+  assert.ok(both.some((node) => node.props['data-local-model'] === 'deepseek'))
+  assert.ok(both.some((node) => node.props['data-local-model'] === 'qwen4'))
+  assert.ok(buttonOf(both, 'localStart:qwen4'))
 })
 
 test('the local runtime block keeps start and stop visible with their reasons', () => {
   const local = {
+    key: 'deepseek',
     provider: 'local-llama',
     modelId: 'deepseek-v4-pro-qwen3.5-9b-heretic',
     endpoint: 'http://127.0.0.1:11435/v1',
@@ -2013,28 +2024,26 @@ test('the local runtime block keeps start and stop visible with their reasons', 
     error: '',
     log: '',
   }
-  const nodes = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: local },
+  const view = (patch = {}) => ({
+    models: { ok: true, models: [], running: false, local: { models: [{ ...local, ...patch }] } },
   })
-  assert.ok(nodes.some((node) => node.props['data-local-model'] === true), 'the runtime block renders')
-  assert.match(deepText(nodes.find((node) => node.props['data-local-model'] === true)), /local-llama/)
-  assert.match(deepText(nodes.find((node) => node.props['data-local-model'] === true)), /localModelContextsep32768/)
-  assert.equal(buttonOf(nodes, 'localStart').props.disabled, false)
-  assert.equal(buttonOf(nodes, 'localStop').props.disabled, true)
-  assert.ok(buttonOf(nodes, 'localProbe'))
+  const nodes = renderSection('components', view())
+  assert.ok(nodes.some((node) => node.props['data-local-model'] === 'deepseek'), 'the runtime block renders')
+  const text = deepText(nodes.find((node) => node.props['data-local-model'] === 'deepseek'))
+  assert.match(text, /local-llama/)
+  assert.match(text, /localModelContextsep32768/)
+  assert.equal(buttonOf(nodes, 'localStart:deepseek').props.disabled, false)
+  assert.equal(buttonOf(nodes, 'localStop:deepseek').props.disabled, true)
+  assert.ok(buttonOf(nodes, 'localProbe:deepseek'))
 
-  const running = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: { ...local, state: 'running', running: true, ready: true } },
-  })
-  assert.equal(buttonOf(running, 'localStart').props.disabled, true)
-  assert.equal(buttonOf(running, 'localStop').props.disabled, false)
+  const running = renderSection('components', view({ state: 'running', running: true, ready: true }))
+  assert.equal(buttonOf(running, 'localStart:deepseek').props.disabled, true)
+  assert.equal(buttonOf(running, 'localStop:deepseek').props.disabled, false)
 
-  const missing = renderSection('components', {
-    models: { ok: true, models: [], running: false, local: { ...local, binary: null, modelReady: false } },
-  })
-  assert.equal(buttonOf(missing, 'localStart').props.disabled, true)
-  assert.equal(buttonOf(missing, 'localStart').props.title, 'localModelNoBinary')
-  assert.equal(buttonOf(missing, 'localStop').props.disabled, true)
+  const missing = renderSection('components', view({ binary: null, modelReady: false }))
+  assert.equal(buttonOf(missing, 'localStart:deepseek').props.disabled, true)
+  assert.equal(buttonOf(missing, 'localStart:deepseek').props.title, 'localModelNoBinary')
+  assert.equal(buttonOf(missing, 'localStop:deepseek').props.disabled, true)
 })
 
 test('the components page is titled 模型和组件 in both languages', () => {

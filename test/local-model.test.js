@@ -16,6 +16,7 @@ import {
   LOCAL_MAX_TOKENS,
   LOCAL_MODEL_ALIAS,
   LOCAL_MODEL_ID,
+  LOCAL_MODELS,
   LOCAL_PORT,
   LOCAL_PROVIDER,
   LOCAL_REPEAT_LAST_N,
@@ -259,4 +260,36 @@ test('stopping an idle runtime is a no-op that reports stopped', async () => {
   const status = await runtime.stop(root)
   assert.equal(status.state, 'stopped')
   assert.equal(status.running, false)
+})
+
+test('the Qwen4 spec is its own route, port and launch profile', () => {
+  const qwen4 = LOCAL_MODELS.find((model) => model.key === 'qwen4')
+  assert.ok(qwen4, 'the spec list carries Qwen4 next to the 9B')
+  assert.equal(qwen4.provider, 'local-qwen4')
+  assert.equal(qwen4.modelId, 'qwen4-35b-a3b-uncensored-gguf')
+  assert.equal(qwen4.alias, 'qwen4-35b-a3b-uncensored')
+  assert.equal(qwen4.port, 11436)
+  assert.equal(qwen4.context, 32768)
+  const args = qwen4.args.join(' ')
+  assert.match(args, /--n-cpu-moe 99/)
+  assert.match(args, /-ctk q8_0/)
+  assert.match(args, /-fa on/)
+  // The 9B's repetition guard is model-specific and must not leak into Qwen4.
+  assert.equal(args.includes('--dry-multiplier'), false)
+  const runtime = new LocalModelRuntime({
+    spec: qwen4,
+    env: {},
+    platform: 'linux',
+    exists: () => true,
+    stat: () => ({ size: 32556794656 }),
+  })
+  assert.equal(runtime.context(), 32768)
+  const status = runtime.status('C:/root')
+  assert.equal(status.key, 'qwen4')
+  assert.equal(status.provider, 'local-qwen4')
+  assert.equal(status.modelId, 'qwen4-35b-a3b-uncensored')
+  assert.equal(status.endpoint, 'http://127.0.0.1:11436/v1')
+  assert.equal(status.port, 11436)
+  assert.equal(status.contextWindow, 32768)
+  assert.equal(status.modelReady, true)
 })

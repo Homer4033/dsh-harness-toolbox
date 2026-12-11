@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.17.2'
+    const PLUGIN_VERSION = '3.18.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -7129,7 +7129,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
 
       /** Start or stop the managed llama-server behind the local provider, or
        * add/remove its route in DSH's own model plane. */
-      function localAction(action) {
+      function localAction(action, modelKey) {
         if (modelsBusy) return
         setModelsBusy(true)
         setModelsMessage('')
@@ -7137,7 +7137,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action: action }),
+          body: JSON.stringify({ action: action, model: modelKey }),
         })
           .then(readJson)
           .then(function (body) {
@@ -7589,7 +7589,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       // settings service; this block starts the process that route points at.
       // Status always renders (loading or missing binary included) so the
       // buttons never appear and disappear.
-      const local = models && models.local ? models.local : null
+      const localModels = models && models.local && Array.isArray(models.local.models) ? models.local.models : []
+      const localBlockFor = function (local) {
+      const localKey = local && local.key ? local.key : 'local'
       const localRunning = Boolean(local && (local.state === 'running' || local.state === 'starting'))
       const localRegistered = Boolean(local && local.registered)
       const localStateText = !local
@@ -7622,9 +7624,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           ? t('localModelRegistered')
           : local.supported === false ? t('localModelNoSettings') : ''
       const localUnregisterTitle = !local ? t('loading') : local.registered ? '' : t('localModelUnregistered')
-      const localChat = models && models.chat ? models.chat : null
-      const localBlock = h('div', { className: 'ct-section', 'data-local-model': true, key: 'local-model' },
-        h('h4', { className: 'ct-list-head' }, t('localModelTitle')),
+      const localChat = local && local.chat ? local.chat : null
+      const localBlock = h('div', { className: 'ct-section', 'data-local-model': localKey, key: 'local-model:' + localKey },
+        h('p', { className: 'ct-note' }, local && local.name ? local.name : localKey),
         h('p', { className: 'ct-note' }, localStateText
           + (local && local.endpoint ? ' · ' + t('localModelEndpoint') + t('sep') + local.endpoint : '')
           + (local && local.contextWindow ? ' · ' + t('localModelContext') + t('sep') + String(local.contextWindow) : '')),
@@ -7645,37 +7647,40 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           : null,
         localLog ? h('p', { className: 'ct-note' }, localLog) : null,
         actionRow([
-          actionButton('localStart', local && local.state === 'starting' ? t('localModelStarting') : t('localModelStart'), {
+          actionButton('localStart:' + localKey, local && local.state === 'starting' ? t('localModelStarting') : t('localModelStart'), {
             disabled: modelsBusy || !local || localRunning || !local.binary || !local.modelReady,
             title: localStartTitle,
-            onClick: function () { localAction('local-start') },
+            onClick: function () { localAction('local-start', localKey) },
             primary: Boolean(local && !localRunning),
           }),
-          actionButton('localStop', t('localModelStop'), {
+          actionButton('localStop:' + localKey, t('localModelStop'), {
             disabled: modelsBusy || !local || !localRunning,
             title: localStopTitle,
-            onClick: function () { localAction('local-stop') },
+            onClick: function () { localAction('local-stop', localKey) },
           }),
-          actionButton('localProbe', t('probe'), {
+          actionButton('localProbe:' + localKey, t('probe'), {
             disabled: modelsBusy,
             onClick: function () { loadModels() },
           }),
-          actionButton('localChat', t('localModelChat'), {
+          actionButton('localChat:' + localKey, t('localModelChat'), {
             disabled: modelsBusy || !local || !localRegistered,
             title: !local ? t('loading') : localRegistered ? '' : t('localModelUnregistered'),
-            onClick: function () { localAction('local-chat') },
+            onClick: function () { localAction('local-chat', localKey) },
           }),
-          actionButton('localRegister', t('localModelRegister'), {
+          actionButton('localRegister:' + localKey, t('localModelRegister'), {
             disabled: modelsBusy || !local || localRegistered || local.supported === false,
             title: localRegisterTitle,
-            onClick: function () { localAction('local-register') },
+            onClick: function () { localAction('local-register', localKey) },
           }),
-          actionButton('localUnregister', t('localModelUnregister'), {
+          actionButton('localUnregister:' + localKey, t('localModelUnregister'), {
             disabled: modelsBusy || !local || !localRegistered,
             title: localUnregisterTitle,
-            onClick: function () { localAction('local-unregister') },
+            onClick: function () { localAction('local-unregister', localKey) },
           }),
         ]))
+      return localBlock
+      }
+      const localBlocks = localModels.map(localBlockFor)
 
       const componentsPanel = h('section', { className: 'ct-panel', key: 'components' },
         h('div', { className: 'ct-rules-head' },
@@ -7685,7 +7690,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         h('h4', { className: 'ct-list-head' }, t('modelsLabel')),
         h('div', { className: 'ct-list', 'data-models': true, key: 'model-list' }, modelNodes),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, modelsMessage),
-        localBlock,
+        h('h4', { className: 'ct-list-head' }, t('localModelTitle')),
+        ...localBlocks,
         h('div', { className: 'ct-section' }, pathBlock),
         h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, componentsMessage))
 

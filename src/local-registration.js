@@ -1,10 +1,6 @@
 import {
-  LOCAL_CONTEXT,
-  LOCAL_ENDPOINT,
-  LOCAL_MAX_TOKENS,
-  LOCAL_MODEL_ALIAS,
-  LOCAL_MODEL_NAME,
-  LOCAL_PROVIDER,
+  DEFAULT_LOCAL_MODEL,
+  LOCAL_MODELS,
   localCompactionHeadroom,
   normalizeLocalContext,
 } from './local-model.js'
@@ -69,17 +65,18 @@ export const LOCAL_THINKING_EFFORTS = { off: null, high: 'high' }
 export const LOCAL_DEFAULT_REASONING = 'off'
 
 /**
- * The one provider profile this plugin contributes. Kept as a function (not a
- * frozen constant) so a caller can never hand a shared object to the settings
- * writer, which mutates the section it is given.
+ * The provider profile this plugin contributes for one local model. Kept as a
+ * function (not a frozen constant) so a caller can never hand a shared object
+ * to the settings writer, which mutates the section it is given.
+ * @param spec - the local model spec ({@link LOCAL_MODELS}).
  * @param contextWindow - window the server will be started with.
- * @returns a fresh pi-ai provider profile for the local route.
+ * @returns a fresh pi-ai provider profile for that local route.
  */
-export function localProviderProfile(contextWindow = LOCAL_CONTEXT) {
+export function localProviderProfile(spec = DEFAULT_LOCAL_MODEL, contextWindow = spec.context) {
   return {
-    displayName: 'llama.cpp (local)',
+    displayName: spec.displayName,
     api: 'openai-completions',
-    baseURL: LOCAL_ENDPOINT,
+    baseURL: spec.endpoint,
     headers: { [LOCAL_AUTH_HEADER]: LOCAL_AUTH_VALUE },
     // Thinking is DSH's own reasoning control, not a plugin switch: the
     // profile declares a default level and the levels a session may pick, and
@@ -89,12 +86,12 @@ export function localProviderProfile(contextWindow = LOCAL_CONTEXT) {
     compat: { thinkingFormat: LOCAL_THINKING_FORMAT },
     models: [
       {
-        id: LOCAL_MODEL_ALIAS,
-        name: LOCAL_MODEL_NAME,
+        id: spec.alias,
+        name: spec.name,
         // The route advertises the same window the server is started with; a
         // mismatch makes DSH plan for capacity llama-server does not have.
-        contextWindow: normalizeLocalContext(contextWindow, LOCAL_CONTEXT),
-        maxTokens: LOCAL_MAX_TOKENS,
+        contextWindow: normalizeLocalContext(contextWindow, spec.context, spec.contextMin, spec.contextMax),
+        maxTokens: spec.maxTokens,
         reasoningEfforts: { ...LOCAL_THINKING_EFFORTS },
       },
     ],
@@ -106,39 +103,45 @@ function messageOf(error) {
 }
 
 /**
- * The compaction policy the local route needs so the official engine can fire.
+ * The compaction policy one local route needs so the official engine can fire.
  *
  * `dsh-compaction-basic` refuses a target whose window cannot fit its 65,536-token
  * headroom (`W − O − headroom` must stay positive), and that is exactly what a
  * local window is: 32,768 or even 65,536 tokens are smaller than the official
  * headroom, so automatic pressure compaction never runs for `llama-server`
  * (`TargetPressureConfigError`, one warning per target, then the turn continues
- * uncompressed). The local route therefore gets its own `modelPolicies` entry
+ * uncompressed). Each local route therefore gets its own `modelPolicies` entry
  * with a headroom derived from its window ({@link localCompactionHeadroom}).
  *
+ * @param spec - the local model spec.
  * @param localSettings - `settings.json`'s `local` section (may be undefined).
- * @returns `{ provider, model, headroomTokens }` for the local route.
+ * @returns `{ provider, model, headroomTokens }` for that route.
  */
-export function localCompactionPolicy(localSettings) {
-  const window = localSettings && localSettings.contextWindow
+export function localCompactionPolicy(localSettings, spec = DEFAULT_LOCAL_MODEL) {
+  // The 9B's window is the user setting; Qwen4 uses its own fixed default
+  // (its row is not adjustable yet, and 32,768 is what the panel starts).
+  const window = spec.key === 'deepseek'
+    ? (localSettings && localSettings.contextWindow)
+    : spec.context
   return {
-    provider: LOCAL_PROVIDER,
-    model: LOCAL_MODEL_ALIAS,
-    headroomTokens: localCompactionHeadroom(window),
+    provider: spec.provider,
+    model: spec.alias,
+    headroomTokens: localCompactionHeadroom(window, spec),
   }
 }
 
 /**
  * The route policies written into every compaction engine: the user's own
- * overrides plus the local route's automatic headroom. A user override for the
+ * overrides plus each local route's automatic headroom. A user override for a
  * local target always wins, so `compression_tiers` routeLines can still tune it
  * (and it is how the value was set by hand before 3.16.4).
  */
 export function mergeCompactionRoutes(routes, localSettings) {
   const list = Array.isArray(routes) ? routes : []
-  const local = localCompactionPolicy(localSettings)
-  if (list.some((route) => route && route.provider === local.provider && route.model === local.model)) return list
-  return [...list, local]
+  const additions = LOCAL_MODELS
+    .map((spec) => localCompactionPolicy(localSettings, spec))
+    .filter((policy) => !list.some((route) => route && route.provider === policy.provider && route.model === policy.model))
+  return additions.length > 0 ? [...list, ...additions] : list
 }
 
 /**
@@ -158,12 +161,13 @@ export function registeredProviders(llm) {
 }
 
 /**
- * Whether the local route already exists in DSH.
+ * Whether one local route already exists in DSH.
  * @param llm - the `llm` service.
- * @returns true when `local-llama` is a live provider.
+ * @param spec - the local model spec.
+ * @returns true when that spec's provider is live.
  */
-export function localRouteRegistered(llm) {
-  return registeredProviders(llm).includes(LOCAL_PROVIDER)
+export function localRouteRegistered(llm, spec = DEFAULT_LOCAL_MODEL) {
+  return registeredProviders(llm).includes(spec.provider)
 }
 
 /**
@@ -191,23 +195,24 @@ export function piAiNamespace(configEditor) {
  * that route answers with, and — when it serves none — which settings entry
  * would own it.
  * @param host - service reader for `llm`, `settings` and `configEditor`.
+ * @param spec - the local model spec.
  * @returns the registration state merged into the local model status.
  */
-export async function localRouteStatus(host) {
+export async function localRouteStatus(host, spec = DEFAULT_LOCAL_MODEL) {
   const llm = host.llm()
   const settings = host.settings()
   const settingsNs = piAiNamespace(host.configEditor())
-  const registered = localRouteRegistered(llm)
+  const registered = localRouteRegistered(llm, spec)
   let models = []
   let error = ''
   if (registered) {
     try {
-      const rows = await llm.listModels(LOCAL_PROVIDER)
+      const rows = await llm.listModels(spec.provider)
       models = (Array.isArray(rows) ? rows : [])
         .map((row) => row && row.id)
         .filter((id) => typeof id === 'string' && id.length > 0)
     } catch (failure) {
-      error = `DSH serves ${LOCAL_PROVIDER} but did not answer its model list: ${messageOf(failure)}`
+      error = `DSH serves ${spec.provider} but did not answer its model list: ${messageOf(failure)}`
     }
   }
   return {
@@ -227,12 +232,12 @@ export async function localRouteStatus(host) {
  * @param settingsNs - the pi-ai entry id.
  * @returns `{ contextWindow, thinking, maxTokens, defaultReasoning }`, or null when the profile cannot be read.
  */
-function storedRouteFacts(settings, settingsNs) {
+function storedRouteFacts(settings, settingsNs, spec = DEFAULT_LOCAL_MODEL) {
   if (!settings || typeof settings.describe !== 'function') return null
   try {
     const row = settings.describe().find((item) => item && item.ns === settingsNs)
     const providers = row && row.value ? row.value.providers : undefined
-    const profile = providers && typeof providers === 'object' ? providers[LOCAL_PROVIDER] : undefined
+    const profile = providers && typeof providers === 'object' ? providers[spec.provider] : undefined
     const models = profile && Array.isArray(profile.models) ? profile.models : []
     const first = models[0]
     if (!first || typeof first !== 'object') return null
@@ -253,12 +258,12 @@ function storedRouteFacts(settings, settingsNs) {
 }
 
 /** Window the local server would be started with, resolved safely. */
-function desiredContextWindow(contextWindow) {
-  return normalizeLocalContext(contextWindow, LOCAL_CONTEXT)
+function desiredContextWindow(spec, contextWindow) {
+  return normalizeLocalContext(contextWindow, spec.context, spec.contextMin, spec.contextMax)
 }
 
 /**
- * Add the local route to DSH when it is missing, or when the route's owned facts
+ * Add one local route to DSH when it is missing, or when the route's owned facts
  * no longer match this release: the advertised context window (3.16.1: a stale
  * window makes DSH plan for capacity llama-server does not have), the thinking
  * capability, the advertised output budget and the default reasoning level
@@ -270,17 +275,17 @@ function desiredContextWindow(contextWindow) {
  * merges one key into the pi-ai entry, so every other provider route and every
  * non-volatile field of that entry survives untouched.
  * @param host - service reader for `llm`, `settings` and `configEditor`.
- * @param options - `contextWindow` the server will be started with.
+ * @param options - the local model spec and the `contextWindow` it will start with.
  * @returns `{ registered, wrote, error, contextWindow }`; errors are reported, never thrown.
  */
-export async function ensureLocalRoute(host, { contextWindow = LOCAL_CONTEXT } = {}) {
+export async function ensureLocalRoute(host, { spec = DEFAULT_LOCAL_MODEL, contextWindow = spec.context } = {}) {
   const llm = host.llm()
   const settings = host.settings()
   const settingsNs = piAiNamespace(host.configEditor())
-  const window = desiredContextWindow(contextWindow)
-  const registered = localRouteRegistered(llm)
+  const window = desiredContextWindow(spec, contextWindow)
+  const registered = localRouteRegistered(llm, spec)
   if (registered) {
-    const stored = storedRouteFacts(settings, settingsNs)
+    const stored = storedRouteFacts(settings, settingsNs, spec)
     // Unreadable is not the same as wrong: leave a profile we cannot inspect.
     // Every owned fact matching means the profile this plugin wrote is current,
     // so a user's edits stay untouched until the next migration.
@@ -288,7 +293,7 @@ export async function ensureLocalRoute(host, { contextWindow = LOCAL_CONTEXT } =
       stored === null
       || (stored.contextWindow === window
         && stored.thinking
-        && stored.maxTokens === LOCAL_MAX_TOKENS
+        && stored.maxTokens === spec.maxTokens
         && stored.defaultReasoning === LOCAL_DEFAULT_REASONING)
     ) {
       return { registered: true, wrote: false, error: '', contextWindow: window }
@@ -303,36 +308,37 @@ export async function ensureLocalRoute(host, { contextWindow = LOCAL_CONTEXT } =
     }
   }
   try {
-    await settings.update(settingsNs, { providers: { [LOCAL_PROVIDER]: localProviderProfile(window) } })
+    await settings.update(settingsNs, { providers: { [spec.provider]: localProviderProfile(spec, window) } })
   } catch (failure) {
     return {
-      registered: localRouteRegistered(llm),
+      registered: localRouteRegistered(llm, spec),
       wrote: false,
-      error: `registering ${LOCAL_PROVIDER} failed: ${messageOf(failure)}`,
+      error: `registering ${spec.provider} failed: ${messageOf(failure)}`,
       contextWindow: window,
     }
   }
-  const served = localRouteRegistered(llm)
+  const served = localRouteRegistered(llm, spec)
   return {
     registered: served,
     wrote: true,
     // A successful write that left no route behind means the adapter rejected
     // the profile; the panel needs that, not a silent "saved".
-    error: served ? '' : `the ${settingsNs} entry accepted the profile but did not register ${LOCAL_PROVIDER}`,
+    error: served ? '' : `the ${settingsNs} entry accepted the profile but did not register ${spec.provider}`,
     contextWindow: window,
   }
 }
 
 /**
- * Remove the local route, leaving every other provider route in place.
+ * Remove one local route, leaving every other provider route in place.
  * `mutate` unsets one path instead of restating the section, so a profile the
  * user configured by hand keeps its other providers and any secret fields.
  * @param host - service reader for `llm`, `settings` and `configEditor`.
+ * @param options - the local model spec to remove.
  * @returns `{ registered, removed, error }`; errors are reported, never thrown.
  */
-export async function removeLocalRoute(host) {
+export async function removeLocalRoute(host, { spec = DEFAULT_LOCAL_MODEL } = {}) {
   const llm = host.llm()
-  if (!localRouteRegistered(llm)) return { registered: false, removed: false, error: '' }
+  if (!localRouteRegistered(llm, spec)) return { registered: false, removed: false, error: '' }
   const settings = host.settings()
   if (!settings || typeof settings.mutate !== 'function') {
     return {
@@ -343,11 +349,11 @@ export async function removeLocalRoute(host) {
   }
   const settingsNs = piAiNamespace(host.configEditor())
   try {
-    await settings.mutate(settingsNs, [{ op: 'unset', path: ['providers', LOCAL_PROVIDER] }])
+    await settings.mutate(settingsNs, [{ op: 'unset', path: ['providers', spec.provider] }])
   } catch (failure) {
-    return { registered: true, removed: false, error: `removing ${LOCAL_PROVIDER} failed: ${messageOf(failure)}` }
+    return { registered: true, removed: false, error: `removing ${spec.provider} failed: ${messageOf(failure)}` }
   }
-  const registered = localRouteRegistered(llm)
+  const registered = localRouteRegistered(llm, spec)
   if (!registered) {
     // Our removal can leave an empty `providers: {}` row in the profile patch.
     // Dropping the whole key lets the settings writer delete that row, but only
@@ -376,14 +382,14 @@ export const LOCAL_CHAT_PROMPT = 'ping'
  * that covers the whole chain — registration, pi-ai's client, the auth header,
  * the llama-server process — instead of the panel's own view of it.
  * @param host - service reader for `llm`, `settings` and `configEditor`.
- * @param options - prompt text and abort budget.
+ * @param options - the local model spec, prompt text and abort budget.
  * @returns `{ ok, text, ms, error }`; errors are reported, never thrown.
  */
-export async function probeLocalChat(host, { prompt = LOCAL_CHAT_PROMPT, timeoutMs = 120_000 } = {}) {
+export async function probeLocalChat(host, { spec = DEFAULT_LOCAL_MODEL, prompt = LOCAL_CHAT_PROMPT, timeoutMs = 120_000 } = {}) {
   const llm = host.llm()
   if (!llm || typeof llm.stream !== 'function') return { ok: false, text: '', ms: 0, error: 'the llm service is unavailable' }
-  if (!localRouteRegistered(llm)) {
-    return { ok: false, text: '', ms: 0, error: `DSH does not serve ${LOCAL_PROVIDER} yet` }
+  if (!localRouteRegistered(llm, spec)) {
+    return { ok: false, text: '', ms: 0, error: `DSH does not serve ${spec.provider} yet` }
   }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), Math.max(1_000, Number(timeoutMs) || 120_000))
@@ -393,10 +399,10 @@ export async function probeLocalChat(host, { prompt = LOCAL_CHAT_PROMPT, timeout
   let text = ''
   try {
     const stream = llm.stream({
-      provider: LOCAL_PROVIDER,
-      model: LOCAL_MODEL_ALIAS,
+      provider: spec.provider,
+      model: spec.alias,
       messages: [{ role: 'user', content: [{ type: 'text', text: typeof prompt === 'string' && prompt.trim() ? prompt : LOCAL_CHAT_PROMPT }] }],
-      maxTokens: LOCAL_MAX_TOKENS,
+      maxTokens: spec.maxTokens,
       temperature: 0,
       signal: controller.signal,
     })

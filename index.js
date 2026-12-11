@@ -13,7 +13,7 @@ import { ffmpegDownloadRunning, ffmpegStatus, prependFfmpegPath, startFfmpegDown
 import { COMPONENT_IDS, componentBinDirs, componentDownloadRunning, componentStatus, prependComponentPath, startComponentDownload } from './src/components.js'
 import { COMPONENT_ORDER, componentFolder, componentRows } from './src/component-rows.js'
 import { MODEL_IDS, modelDir, modelDownloadRunning, modelsStatus, startModelDownload } from './src/models.js'
-import { LOCAL_MODEL_ALIAS, LOCAL_MODEL_ID, LOCAL_PROVIDER, LocalModelRuntime, localCompactionHeadroom } from './src/local-model.js'
+import { DEFAULT_LOCAL_MODEL, LOCAL_MODELS, LocalModelRuntime, localCompactionHeadroom, localModelSpec } from './src/local-model.js'
 import { ensureLocalRoute, localRouteStatus, mergeCompactionRoutes, probeLocalChat, removeLocalRoute } from './src/local-registration.js'
 import { existingFolder, openFolder } from './src/open-folder.js'
 import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCommand } from './src/app-test.js'
@@ -489,14 +489,23 @@ export function apply(ctx) {
       return undefined
     }
   }
-  const localModel = new LocalModelRuntime({ trace, contextWindow: localContextNow })
-  // The headroom the compaction engine applies to the local route (its policy is
+  const localRuntimes = new Map(LOCAL_MODELS.map((spec) => [spec.key, new LocalModelRuntime({
+    trace,
+    spec,
+    // The 9B reads its window from settings on every start; Qwen4 uses the
+    // spec's fixed default until its row gets a setting of its own.
+    contextWindow: () => (spec.key === 'deepseek' ? localContextNow() : spec.context),
+  })]))
+  const localRuntimeOf = (spec) => localRuntimes.get(spec.key)
+  // The headroom the compaction engine applies to a local route (its policy is
   // written with the same number). The meter prices this route with it too, so
   // "tokens until automatic compaction" matches what will actually fire.
   const sessionHeadroom = (session) => {
     const target = routeTargetOf(session)
-    if (!target || target.provider !== LOCAL_PROVIDER || target.model !== LOCAL_MODEL_ALIAS) return undefined
-    return localCompactionHeadroom(localContextNow())
+    if (!target) return undefined
+    const spec = LOCAL_MODELS.find((model) => model.provider === target.provider && model.alias === target.model)
+    if (!spec) return undefined
+    return localCompactionHeadroom(spec.key === 'deepseek' ? localContextNow() : spec.context, spec)
   }
   // DSH's own model plane, read lazily: a deployment may mount no `llm` or no
   // `settings` service, and the panel must load either way. The route itself is
@@ -507,9 +516,12 @@ export function apply(ctx) {
     settings: () => safeGet(ctx, 'settings'),
     configEditor: () => safeGet(ctx, 'configEditor'),
   }
-  // Last registration failure, kept for the panel. Registration itself reports
-  // through the route payload, so this only remembers the automatic attempt.
-  const localRegistration = { busy: false, error: '', lastAttempt: 0 }
+  // Last registration failure, kept for the panel, per local model. Registration
+  // itself reports through the route payload, so this only remembers the
+  // automatic attempt.
+  const localRegistration = { busy: false, errors: {}, lastAttempt: 0 }
+  /** Last 「测试对话」 result per local model, shown on its own block. */
+  const localChatResults = {}
   const localAutoRegisterAllowed = () => {
     try {
       return readSettings(homeDir()).settings.local.autoRegister !== false
@@ -531,19 +543,24 @@ export function apply(ctx) {
     const now = Date.now()
     if (!force && now - localRegistration.lastAttempt < 60_000) return
     if (!localAutoRegisterAllowed()) return
-    try {
-      if (!localModel.status(toolsRoot()).modelReady) return
-    } catch {
-      return
-    }
     localRegistration.busy = true
     localRegistration.lastAttempt = now
     try {
-      const result = await ensureLocalRoute(localHost, { contextWindow: localContextNow() })
-      localRegistration.error = result.error || ''
-      if (result.wrote) trace('local-model:registered', result.registered ? 'served' : 'unserved')
+      for (const spec of LOCAL_MODELS) {
+        const runtime = localRuntimeOf(spec)
+        let ready = false
+        try {
+          ready = runtime.status(toolsRoot()).modelReady
+        } catch {
+          ready = false
+        }
+        if (!ready) continue
+        const result = await ensureLocalRoute(localHost, { spec, contextWindow: runtime.context() })
+        localRegistration.errors[spec.key] = result.error || ''
+        if (result.wrote) trace('local-model:registered', spec.key, result.registered ? 'served' : 'unserved')
+      }
     } catch (error) {
-      localRegistration.error = error instanceof Error ? error.message : String(error)
+      localRegistration.errors[LOCAL_MODELS[0].key] = error instanceof Error ? error.message : String(error)
     } finally {
       localRegistration.busy = false
     }
@@ -552,7 +569,7 @@ export function apply(ctx) {
     control.dispose()
     void webTester.dispose()
     void computer.dispose()
-    void localModel.dispose()
+    for (const runtime of localRuntimes.values()) void runtime.dispose()
     try {
       stopYtdlpDownload(toolsRoot())
     } catch {
@@ -2189,9 +2206,14 @@ export function apply(ctx) {
         const payload = async () => ({
           ...modelsStatus(root),
           local: {
-            ...localModel.status(root),
-            ...(await localRouteStatus(localHost)),
-            registrationError: localRegistration.error,
+            // One entry per local model spec: the panel renders a block for
+            // each, so a second model never means a second code path.
+            models: await Promise.all(LOCAL_MODELS.map(async (spec) => ({
+              ...localRuntimeOf(spec).status(root),
+              ...(await localRouteStatus(localHost, spec)),
+              registrationError: localRegistration.errors[spec.key] || '',
+              chat: localChatResults[spec.key] || null,
+            }))),
           },
         })
         if (req.method === 'GET') {
@@ -2206,31 +2228,46 @@ export function apply(ctx) {
           const body = await readBody(req)
           const action = typeof body.action === 'string' ? body.action : ''
           const id = typeof body.id === 'string' ? body.id : ''
+          // Local actions carry the model key; the first spec stays the default
+          // so an older panel write still targets the 9B.
+          const modelKey = typeof body.model === 'string' && body.model ? body.model : DEFAULT_LOCAL_MODEL.key
+          const localSpec = action.startsWith('local-') ? localModelSpec(modelKey) : null
+          if (action.startsWith('local-') && !localSpec) {
+            sendJson(res, 400, { error: `unknown local model: ${modelKey}` })
+            return
+          }
+          const localRoute = localSpec ? localRuntimeOf(localSpec) : null
           if (action === 'local-start') {
-            await localModel.start(root)
+            // Only one of these fits the shipped 8GB card: starting one stops
+            // the other, so the picker never shows two routes that cannot both
+            // hold their server.
+            for (const [key, other] of localRuntimes) {
+              if (key !== localSpec.key) await other.stop(root)
+            }
+            await localRoute.start(root)
             // Starting the server is the moment the model becomes usable, so
             // the route is ensured here as well as at load.
-            const registration = await ensureLocalRoute(localHost, { contextWindow: localContextNow() })
-            localRegistration.error = registration.error || ''
+            const registration = await ensureLocalRoute(localHost, { spec: localSpec, contextWindow: localRoute.context() })
+            localRegistration.errors[localSpec.key] = registration.error || ''
             sendJson(res, 200, { ok: true, ...(await payload()) })
             return
           }
           if (action === 'local-stop') {
-            await localModel.stop(root)
+            await localRoute.stop(root)
             sendJson(res, 200, { ok: true, ...(await payload()) })
             return
           }
           if (action === 'local-register') {
-            const registration = await ensureLocalRoute(localHost, { contextWindow: localContextNow() })
-            localRegistration.error = registration.error || ''
+            const registration = await ensureLocalRoute(localHost, { spec: localSpec, contextWindow: localRoute.context() })
+            localRegistration.errors[localSpec.key] = registration.error || ''
             writeSettings(homeDir(), { settings: { local: { autoRegister: true } } })
             if (registration.error) throw httpError(502, registration.error)
             sendJson(res, 200, { ok: true, ...(await payload()) })
             return
           }
           if (action === 'local-unregister') {
-            const removal = await removeLocalRoute(localHost)
-            localRegistration.error = removal.error || ''
+            const removal = await removeLocalRoute(localHost, { spec: localSpec })
+            localRegistration.errors[localSpec.key] = removal.error || ''
             // A deliberate removal outlives the next start; the button below
             // is how it comes back.
             if (!removal.error) writeSettings(homeDir(), { settings: { local: { autoRegister: false } } })
@@ -2245,10 +2282,11 @@ export function apply(ctx) {
           if (action === 'local-chat') {
             // One real call through `ctx.llm`: the only check that covers the
             // registered route end to end.
-            const chat = await probeLocalChat(localHost, {
+            localChatResults[localSpec.key] = await probeLocalChat(localHost, {
+              spec: localSpec,
               prompt: typeof body.prompt === 'string' ? body.prompt : undefined,
             })
-            sendJson(res, 200, { ok: true, chat, ...(await payload()) })
+            sendJson(res, 200, { ok: true, ...(await payload()) })
             return
           }
           if (action === 'open') {

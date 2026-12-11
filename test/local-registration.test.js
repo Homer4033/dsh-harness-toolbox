@@ -25,6 +25,7 @@ import {
   LOCAL_MAX_TOKENS,
   LOCAL_MODEL_ALIAS,
   LOCAL_MODEL_NAME,
+  LOCAL_MODELS,
   LOCAL_PROVIDER,
 } from '../src/local-model.js'
 
@@ -61,7 +62,7 @@ function fakeSettings(llm, { failUpdate = false, failMutate = false, register = 
       if (failUpdate) throw new Error('the profile patch is read-only')
       const section = sections.get(ns) || {}
       sections.set(ns, { ...section, providers: { ...(section.providers || {}), ...(patch.providers || {}) } })
-      if (register) llm.register(LOCAL_PROVIDER)
+      if (register) for (const id of Object.keys(patch.providers || {})) llm.register(id)
     },
     mutate: async (ns, ops) => {
       calls.push(['mutate', ns, ops])
@@ -120,15 +121,17 @@ test('the local route carries the headroom the compaction engine needs', () => {
   assert.equal(localCompactionPolicy({ contextWindow: 32768 }).headroomTokens, 4096)
   assert.equal(localCompactionPolicy({ contextWindow: 131072 }).headroomTokens, 24576)
   assert.equal(localCompactionPolicy(undefined).headroomTokens, 24576)
-  // User overrides come first and the local one is appended last; a user entry
-  // for the local target wins, so `compression_tiers` routeLines still tunes it.
+  // User overrides come first and the local ones are appended last; a user
+  // entry for a local target wins, so `compression_tiers` routeLines still
+  // tunes it. Since 3.18.0 there are two local routes (9B and Qwen4).
+  const qwen4 = { provider: 'local-qwen4', model: 'qwen4-35b-a3b-uncensored', headroomTokens: 4096 }
   const user = { provider: 'deepseek', model: 'flash', headroomTokens: 32768 }
-  assert.deepEqual(mergeCompactionRoutes([user], { contextWindow: 65536 }), [user, policy])
-  assert.deepEqual(mergeCompactionRoutes([], undefined), [localCompactionPolicy(undefined)])
+  assert.deepEqual(mergeCompactionRoutes([user], { contextWindow: 65536 }), [user, policy, qwen4])
+  assert.deepEqual(mergeCompactionRoutes([], undefined), [localCompactionPolicy(undefined), qwen4])
   const tuned = { provider: LOCAL_PROVIDER, model: LOCAL_MODEL_ALIAS, headroomTokens: 8192 }
-  assert.deepEqual(mergeCompactionRoutes([tuned], { contextWindow: 65536 }), [tuned])
+  assert.deepEqual(mergeCompactionRoutes([tuned], { contextWindow: 65536 }), [tuned, qwen4])
   // Junk routes are not a crash: the merged list just drops them.
-  assert.deepEqual(mergeCompactionRoutes('nope', { contextWindow: 65536 }), [policy])
+  assert.deepEqual(mergeCompactionRoutes('nope', { contextWindow: 65536 }), [policy, qwen4])
 })
 
 test('route reads survive a missing or broken llm service', () => {
@@ -189,6 +192,24 @@ test('registering writes one provider profile and is idempotent', async () => {
   // edited that profile.
   const again = await ensureLocalRoute(hostFor({ llm, settings }))
   assert.deepEqual(again, { registered: true, wrote: false, error: '', contextWindow: LOCAL_CONTEXT })
+  assert.equal(settings.calls.length, 1)
+})
+
+test('the Qwen4 spec registers its own provider, port and window', async () => {
+  const llm = fakeLlm()
+  const settings = fakeSettings(llm)
+  const qwen4 = LOCAL_MODELS.find((model) => model.key === 'qwen4')
+  const first = await ensureLocalRoute(hostFor({ llm, settings }), { spec: qwen4 })
+  assert.deepEqual(first, { registered: true, wrote: true, error: '', contextWindow: 32768 })
+  const write = settings.calls[0]
+  assert.equal(write[0], 'update')
+  assert.deepEqual(Object.keys(write[2].providers), ['local-qwen4'])
+  assert.equal(write[2].providers['local-qwen4'].baseURL, 'http://127.0.0.1:11436/v1')
+  assert.equal(write[2].providers['local-qwen4'].models[0].id, 'qwen4-35b-a3b-uncensored')
+  assert.equal(write[2].providers['local-qwen4'].models[0].contextWindow, 32768)
+  // Idempotent for the same spec, and the 9B route is not touched.
+  const again = await ensureLocalRoute(hostFor({ llm, settings }), { spec: qwen4 })
+  assert.equal(again.wrote, false)
   assert.equal(settings.calls.length, 1)
 })
 
