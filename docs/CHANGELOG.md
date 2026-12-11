@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.18.1 — 2026-12-11
+
+- **3.18.0 的文档补充版**（用户：「文档整理」→「发一个 3.18.1」）：npm 上 staged 的 3.18.0 tarball 是在文档整理前打出来的，包内 README / DETAIL / UI 还是单模型措辞。本版代码与 3.18.0 相同，只把文档补进包里：
+  - README 中英的亮点句与「本地推理」段按两个 provider 重写（`local-llama` 11435 / 65536、`local-qwen4` 11436 / 32768 / `--n-cpu-moe 99`、同一时间只跑一个）；「自动注册」改为写 `providers['local-llama']` / `providers['local-qwen4']` 两个键；删掉过时的「8 GB 实测 8192 上下文」引用，换成 100 轮 11.6 s/轮、prefill 46 tok/s 的真实数字。
+  - `docs/DETAIL.md` / `docs/DETAIL.zh.md` 的「本地模型真能选」、`docs/UI.md` 的本地推理段同步（`.ct-section[data-local-model=<key>]`，每个 `LOCAL_MODELS` spec 一段）。
+  - **无代码、无测试变化**：544 条仍全绿；`check:instructions`（AGENTS.md 29,999/32,768 字节、564 链接）/ `check:secrets` 全绿。
+  - 建议：npm 上把 3.18.0 的 stage 一并 reject，只 approve 3.18.1。
+
+
 ## 3.18.0 — 2026-12-11
 
 - **本地 Qwen4 加入 DSH 模型选择器**（用户：「把本地qwen4加入可选择。」）：以前 `LOCAL_MODEL_ID` 死绑 DeepSeek 9B，Qwen4 只是下载行、模型菜单里看不到。现在 `src/local-model.js` 的 `LOCAL_MODELS` 是两个 spec，面板、运行时与注册都按 spec 走：
