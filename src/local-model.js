@@ -123,6 +123,9 @@ export const LOCAL_MODELS = [
     contextMin: LOCAL_CONTEXT_MIN,
     contextMax: LOCAL_CONTEXT_MAX,
     maxTokens: LOCAL_MAX_TOKENS,
+    // pi-ai defaults to a 300s stream idle timeout; a cold 18k-token prompt on
+    // this 9B fits, Qwen4 needs the bigger budget below.
+    streamIdleMs: 600000,
     args: [
       '--repeat-penalty', String(LOCAL_REPEAT_PENALTY),
       '--repeat-last-n', String(LOCAL_REPEAT_LAST_N),
@@ -147,6 +150,11 @@ export const LOCAL_MODELS = [
     contextMin: QWEN4_CONTEXT_MIN,
     contextMax: QWEN4_CONTEXT_MAX,
     maxTokens: LOCAL_MAX_TOKENS,
+    // Measured prefill on the 8GB/16GB host: ~46 tok/s, so DSH's ~18k system
+    // prompt takes ~6.5 minutes before the first token — above pi-ai's 300s
+    // default idle timeout. 15 minutes leaves room for a cold load plus that
+    // prefill without making a real hang wait forever.
+    streamIdleMs: 900000,
     args: [
       '--n-cpu-moe', '99',
       '-fa', 'on',
@@ -480,3 +488,4 @@ export class LocalModelRuntime {
     }
   }
 }
+

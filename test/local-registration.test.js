@@ -88,6 +88,7 @@ test('the local profile is a keyless OpenAI-compatible route on the panel endpoi
   assert.equal(profile.displayName, 'llama.cpp (local)')
   assert.equal(profile.api, 'openai-completions')
   assert.equal(profile.baseURL, LOCAL_ENDPOINT)
+  assert.equal(profile.streamIdleTimeoutMs, 600000)
   // A keyless profile is refused by pi-ai's OpenAI client, so the placeholder
   // header is load-bearing rather than decoration.
   assert.deepEqual(profile.headers, { authorization: LOCAL_AUTH_VALUE })
@@ -207,6 +208,7 @@ test('the Qwen4 spec registers its own provider, port and window', async () => {
   assert.equal(write[2].providers['local-qwen4'].baseURL, 'http://127.0.0.1:11436/v1')
   assert.equal(write[2].providers['local-qwen4'].models[0].id, 'qwen4-35b-a3b-uncensored')
   assert.equal(write[2].providers['local-qwen4'].models[0].contextWindow, 32768)
+  assert.equal(write[2].providers['local-qwen4'].streamIdleTimeoutMs, 900000)
   // Idempotent for the same spec, and the 9B route is not touched.
   const again = await ensureLocalRoute(hostFor({ llm, settings }), { spec: qwen4 })
   assert.equal(again.wrote, false)
@@ -407,3 +409,4 @@ test('a failed or empty chat probe is reported, never thrown', async () => {
   assert.equal(none.ok, false)
   assert.match(none.error, /llm service is unavailable/)
 })
+

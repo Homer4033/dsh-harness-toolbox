@@ -78,6 +78,10 @@ export function localProviderProfile(spec = DEFAULT_LOCAL_MODEL, contextWindow =
     api: 'openai-completions',
     baseURL: spec.endpoint,
     headers: { [LOCAL_AUTH_HEADER]: LOCAL_AUTH_VALUE },
+    // pi-ai's per-stream idle budget: a cold local prefill can spend minutes
+    // before the first token (Qwen4 on a CPU-expert host), and the 300s default
+    // would turn that into a spurious TIMEOUT.
+    streamIdleTimeoutMs: spec.streamIdleMs,
     // Thinking is DSH's own reasoning control, not a plugin switch: the
     // profile declares a default level and the levels a session may pick, and
     // the format below maps that pick onto enable_thinking. 3.16.11 defaults to
@@ -243,6 +247,7 @@ function storedRouteFacts(settings, settingsNs, spec = DEFAULT_LOCAL_MODEL) {
     if (!first || typeof first !== 'object') return null
     const window = Number(first.contextWindow)
     const maxTokens = Number(first.maxTokens)
+    const streamIdleTimeoutMs = Number(profile && profile.streamIdleTimeoutMs)
     const efforts = first.reasoningEfforts
     const thinking = Boolean(profile && profile.compat && profile.compat.thinkingFormat === LOCAL_THINKING_FORMAT)
       && Boolean(efforts && typeof efforts === 'object' && !Array.isArray(efforts) && Object.keys(efforts).length > 0)
@@ -250,6 +255,7 @@ function storedRouteFacts(settings, settingsNs, spec = DEFAULT_LOCAL_MODEL) {
       contextWindow: Number.isFinite(window) && window > 0 ? window : null,
       thinking,
       maxTokens: Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : null,
+      streamIdleTimeoutMs: Number.isFinite(streamIdleTimeoutMs) && streamIdleTimeoutMs > 0 ? streamIdleTimeoutMs : null,
       defaultReasoning: typeof profile.reasoning === 'string' ? profile.reasoning : null,
     }
   } catch {
@@ -294,6 +300,7 @@ export async function ensureLocalRoute(host, { spec = DEFAULT_LOCAL_MODEL, conte
       || (stored.contextWindow === window
         && stored.thinking
         && stored.maxTokens === spec.maxTokens
+        && stored.streamIdleTimeoutMs === spec.streamIdleMs
         && stored.defaultReasoning === LOCAL_DEFAULT_REASONING)
     ) {
       return { registered: true, wrote: false, error: '', contextWindow: window }

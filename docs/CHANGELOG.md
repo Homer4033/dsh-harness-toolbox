@@ -2,6 +2,13 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.18.2 — 2026-12-11
+
+- **本地路由按模型放宽 pi-ai 流空闲超时**（用户实测：Qwen4 在 DSH 里报 `pi-ai stream idle timeout after 300000ms`，重试约 20 分钟）：Qwen4 在这台 8GB/16GB 机器上预填充约 46 tok/s，DSH 的 ~1.8 万 token 系统提示意味着首 token 约 6.5 分钟，超过 pi-ai 默认的 300 秒，请求于是在首个 token 前被判超时并反复重试。现在 provider profile 带 `streamIdleTimeoutMs`：9B **600,000**、Qwen4 **900,000**（来源是 `LOCAL_MODELS` 的 `streamIdleMs`）；`ensureLocalRoute` 把它列进自有事实，存量 profile 会重写一次。
+  - **它不是加速**：Qwen4 在 DSH 里的首 token 仍要 6–7 分钟；要真正可用需要减系统提示（18k → ≤10k）或加内存 / 换更大显存。9B 路由本来就在 5 分钟内，超时翻倍只是留余量。
+  - 测试 544 仍全绿（`test/local-registration.test.js` 新增两条 `streamIdleTimeoutMs` 断言）。
+
+
 ## 3.18.1 — 2026-12-11
 
 - **3.18.0 的文档补充版**（用户：「文档整理」→「发一个 3.18.1」）：npm 上 staged 的 3.18.0 tarball 是在文档整理前打出来的，包内 README / DETAIL / UI 还是单模型措辞。本版代码与 3.18.0 相同，只把文档补进包里：
