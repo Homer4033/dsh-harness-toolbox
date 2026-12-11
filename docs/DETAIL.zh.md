@@ -22,7 +22,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 - **档位落到引擎里**：选一档，`compression_tiers` 把它同步进所有已挂载的预设压缩引擎并留档，不重启；每档都保留官方自动压力压缩。
 - **占用看得见**：输入框上方的小试管按官方阈值公式显示占用、阈值与余量，点开还能读到系统 / 工具 / 对话的三段构成。
 - **没有读数时不摆假数字**：新会话在第一条消息之前拿不到 `contextPressure`，试管整支不出现，聊天区中间放一块只读本机会话缓存的本机用量看板。
-- **本地模型真能选**：「模型和组件」页托管 `llama-server`（`127.0.0.1:11435`、8192 上下文、`-ngl 99`、`--jinja`），并往官方 `llm-pi-ai` 条目里注册一个 `local-llama` provider，模型随即出现在 DSH 自己的模型选择器里；「测试对话」走官方 `ctx.llm.stream`，确认选了能聊。移除注册之后不再偷偷写回。
+- **本地模型真能选**：「模型和组件」页托管 `llama-server`（9B 在 `127.0.0.1:11435`、65536 上下文；Qwen4 在 11436、32768、`--n-cpu-moe 99`；同一时间只跑一个），并往官方 `llm-pi-ai` 条目里注册 `local-llama` / `local-qwen4` 两个 provider，模型随即出现在 DSH 自己的模型选择器里；「测试对话」走官方 `ctx.llm.stream`，确认选了能聊。移除注册之后不再偷偷写回。
 - **规则只有一份**：全局规则是 `<DSH home>/AGENTS.md`，工作区规则只占各工作区 `AGENTS.md` 开头一个受管块；插件不复制、不缓存，智能体没有改写它们的工具。
 
 ## 三个界面
@@ -111,3 +111,4 @@ DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版�
 - 备份是本机快照，不是同步：不压缩、不上传、不调模型；只备注册表、会话日志、逐轮副本、热力图投影缓存、全局规则与插件设置，不备凭据、profile、Chrome 或工作区文件；恢复必须在 DSH 关闭时把文件复制回去。
 - 已知边界：托管源（gh / git / ffmpeg / Python）只有 Windows；推理滑块只在当前模型真的暴露两档以上时出现；本地模型不内置权重、不校验哈希（目前是 FLUX.2 [klein] 4B、DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic 的 GGUF Q4_K_M 与 Qwen4-35B-A3B-Uncensored 的 GGUF IQ4_XS）。完整清单见 [README](../README.md#兼容性与限制)。
 - 许可 **GPL-3.0-only**（2.0.0 起，因为移植了上游 GPL 代码；1.10.3 及更早是 MIT）。二次开发须保留 [`LICENSE`](../LICENSE)、[`NOTICE`](../NOTICE) 与 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 的署名链。截图由离线渲染舞台运行本仓库前端源码生成，示例内容为虚构。
+

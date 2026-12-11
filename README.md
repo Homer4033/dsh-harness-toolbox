@@ -75,7 +75,7 @@
 - **看见的上下文与摸得到的推理档**：输入框上方的小试管实时显示占用——液面就是 `已用 / 窗口`，刻度线是对应的压缩阈值；点开能读到已用、窗口、压缩阈值、保留原文、距阈值，以及系统 / 工具 / 对话三段构成。官方模型菜单里则多一条推理滑块，直接改当前会话的推理等级。
 - **空白会话中间是一块本机用量看板**：第一条消息之前拿不到上下文读数，于是浮起一张卡——照上游 Studio 的 bento 双栏排：左栏「活跃轨迹」（标题行 + 26 周 × 7 天满宽网格 + 发丝线 + 大号总量），右栏「模型用量」（每个模型一条 5px 轨道、百分比与会话数），卡底放仓库胶囊；宿主的问候语与输入卡这一整块同时被推到底部，看板**留在原处**。数据来自宿主自己写的会话缓存（只读、不复制），发第一条消息后整块让位给试管。
 - **本地模型单独一个文件夹**：「模型和组件」页能一键下载三个模型——**FLUX.2 [klein] 4B** 的蒸馏 4 步版本（`black-forest-labs/FLUX.2-klein-4B`，18 个 diffusers 文件、约 15.98 GB）、**DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic** 的 GGUF Q4_K_M（`mradermacher/....-GGUF`，单个文件、约 5.78 GB，8 GB 显存可加载）和 **Qwen4-35B-A3B-Uncensored** 的 GGUF IQ4_XS（`benthecarman/...-GGUF`，单个文件、约 30.3 GiB，含 20.5B Engram，需 32 GB 内存与 MoE 专家卸载，8 GB 显存单独装不下），都装在下载根下单独的 `models/` 目录里，和六套组件分开放；断点续传，只有完整文件才落盘。
-- **本地模型真的进 DSH 的模型选择器**：面板托管 `llama-server`（`127.0.0.1:11435`、65536 上下文、`-ngl 99`、`--jinja`），并往官方 `llm-pi-ai` 条目里注册一个 `local-llama` provider——不是第二条 pi-ai 实例，也不改宿主别的行；「测试对话」走官方 `ctx.llm.stream`，确认选择器里能选、选了能聊。GGUF 完整时才注册，「移除注册」之后也不再偷偷写回。
+- **本地模型真的进 DSH 的模型选择器**：面板托管 `llama-server`（9B 在 `127.0.0.1:11435`、65536 上下文；Qwen4 在 11436、32768、`--n-cpu-moe 99`，同一时间只跑一个），并往官方 `llm-pi-ai` 条目里注册 `local-llama` / `local-qwen4` 两个 provider——不是第二条 pi-ai 实例，也不改宿主别的行；「测试对话」走官方 `ctx.llm.stream`，确认选择器里能选、选了能聊。GGUF 完整时才注册，「移除注册」之后也不再偷偷写回。
 - **一套配色，深色深空黑曜、浅色白昼冷晶，跟着 DSH 走**：外观页在 2.8.2 取消，没有「跟随宿主」，也不用再挑皮肤——插件按 DSH 的深色 / 浅色自动选：深色用深空黑曜（近黑石板 + 靛蓝 accent），浅色用白昼冷晶（取自上游 Obsidian Prism 的白：#F4F7FB 画布、#FFF 卡片、#2563EB accent）。侧栏、消息气泡、输入框、菜单、卡片与代码块一起换，不只是插件自己的面板。
 - **主题美术也一起搬，而且常开**：光换 token 宿主表面还是平的，所以还会画一层美术——16px 圆角的烟熏用户气泡、引用块左侧 accent 竖条、84% 宽的发丝分隔线、6px 细滚动条、输入卡顶部光泽；配色只决定这层用哪套 token 画。
 - **对话区底光已取消**：3.15.0 起美术层不再往对话区画任何背景渐变，宿主自己的平面原样保留；canvas 地平线渲染器与后来的静态底光都不再加回。
@@ -334,14 +334,14 @@ FLUX 只取 diffusers 最小集（transformer、两段文本编码器、VAE、to
 
 3.18.0 起这一段按 `LOCAL_MODELS` 渲染两块：DeepSeek 9B（`local-llama`，11435）与 Qwen4（`local-qwen4`，11436、固定 32768、`--n-cpu-moe 99`、KV q8、不加 DRY），每块有自己的六个按钮。8GB 显存装不下两台服务，**启动一块会先停掉另一块**；两个 provider 同时注册，所以模型菜单里两个都能选。
 
-- **服务归插件托管**：启动后插件在 `127.0.0.1:11435` 上拉起 `llama-server`（`-c <窗口>`、`-ngl 99`、`--alias deepseek-v4-pro-qwen3.5-9b-heretic`、`--jinja`、`--repeat-penalty 1.1`、`--repeat-last-n 256`、`--no-context-shift`），等到 `/v1/models` 报出这个别名才算就绪；停止、卸载插件或关掉面板都会结束它，不留孤儿进程。二进制不随包分发，从 PATH 找 `llama-server`（例如 `winget install llama.cpp`），找不到就在面板里写明，不替你下 ~200MB 的运行时。
+- **服务归插件托管**：启动后插件按 spec 在 `127.0.0.1:11435`（9B）或 `11436`（Qwen4）上拉起 `llama-server`——9B 带 `-c <窗口>`、`-ngl 99`、`--alias deepseek-v4-pro-qwen3.5-9b-heretic`、`--repeat-penalty 1.1` 等；Qwen4 带 `-c 32768`、`--n-cpu-moe 99`、`-fa on`、`-ctk/-ctv q8_0`、`--repeat-penalty 1.0`——等到 `/v1/models` 报出对应别名才算就绪；停止、卸载插件或关掉面板都会结束它，不留孤儿进程。二进制不随包分发，从 PATH 找 `llama-server`（例如 `winget install llama.cpp`），找不到就在面板里写明，不替你下 ~200MB 的运行时。
 - **上下文默认 64k，可调**：3.16.0 的 8192 连一次请求都装不下（DSH 的 system prompt + 工具 schema 就有 17,900 tokens，llama-server 直接回 `exceed_context_size_error`）；3.16.1 的默认 32768 又太小——官方压缩器要留 65,536 的输出余量，窗口比它还小就干脆拒绝这条路由，自动压缩一次都不会发生。3.16.4 起默认 `-c 65536`，旧配置里的 32768 读到时按「未设置」迁到 65536，其它值原样保留。要改就编辑 `settings.json` 的 `local.contextWindow`（8192–131072），然后**重新启动本地服务**（`-c` 是进程级参数），面板状态行会显示当前窗口，注册的路由窗口会跟着同步。这台 8 GB 卡的实测：32k 能加载、16k tokens 的提示 12.3 秒处理完；64k 也能加载（KV 溢出到内存、更慢）。
 - **本地模型也会压缩，不再聊久复读**：官方 `dsh-compaction-basic` 的阈值是 `min(窗口 × 档位比例, 窗口 − 输出预留 − 65,536)`，而本地窗口小于这个 65,536 余量时它会直接拒绝该路由（`TargetPressureConfigError`，只警告一次），所以以前用本地模型时上下文只会一路涨到窗口上限、靠 llama-server 截断历史，模型于是开始复读。现在插件给引擎写一条本地专用的 `modelPolicies` 余量（随窗口 4,096–24,576；65,536 窗口下标准档在 **32,768 tokens** 触发、保留约 9,175——输出预留 3.16.11 起是 8,192），`[context]` 行按同一口径报告，你也可以用 `compression_tiers` 的 `routeLines` 覆盖它。启动参数另加 `--repeat-penalty 1.1` / `--repeat-last-n 256`，外加 DRY 采样（`--dry-multiplier 0.4` / `--dry-base 1.75` / `--dry-allowed-length 3` / `--dry-penalty-last-n 1024`）压住成句复读，并用 `--no-context-shift` 禁止服务端静默丢历史——超窗应该报错给 DSH 处理，而不是让模型看到没有 system prompt 的残片。改完这些要**重启本地服务**才生效。
-- **自动注册**：DSH 的 provider 路由就是官方 `llm-pi-ai` 条目的配置，所以注册走官方设置服务、只写 `providers['local-llama']` 一个键——不装第二个 `llm-pi-ai` 实例（每个实例都声明完整 catalog 目录，第二个必撞 `DUPLICATE_DIRECTORY`），也不改宿主别的行。具备三个条件（GGUF 完整、`settings.json` 的 `local.autoRegister` 不为 `false`、距上次尝试超过 60 秒）时，打开这一页就会自动注册，模型随即出现在 DSH 的模型选择器里；「移除注册」把它置为 false，下次启动也不会偷偷写回。
+- **自动注册**：DSH 的 provider 路由就是官方 `llm-pi-ai` 条目的配置，所以注册走官方设置服务、只写 `providers['local-llama']` / `providers['local-qwen4']` 两个键（每个本地模型一个 provider）——不装第二个 `llm-pi-ai` 实例（每个实例都声明完整 catalog 目录，第二个必撞 `DUPLICATE_DIRECTORY`），也不改宿主别的行。具备三个条件（GGUF 完整、`settings.json` 的 `local.autoRegister` 不为 `false`、距上次尝试超过 60 秒）时，打开这一页就会自动注册，两个模型随即出现在 DSH 的模型选择器里；「移除注册」把它置为 false，下次启动也不会偷偷写回。
 - **思考开关就是 DSH 的推理档**：模型菜单里那行推理等级（也是插件滑块的位置）对本地模型只给 **Off / High** 两档——Off 会把 `enable_thinking: false` 发进 llama.cpp 的 chat template，实测「2+2」从 29 tokens 降到 2 tokens 且不再产出 `reasoning_content`；High 恢复思考。**3.16.11 起默认是 Off**：开思考的多轮对话从第 3 轮起会在 thinking 里反复自我规划，预算打满后直接返回空内容，关思考的 7 轮闲聊零重复；想用推理在菜单里选 High 即可。没有另做面板开关，也不需要重启服务。
 - **测试对话**走官方 `ctx.llm.stream`，也就是真的从 DSH 的模型面走一遍 pi-ai → llama-server，回一段文本或一条错误，用来确认「选择器里能选、选了能聊」，而不是另开一条 `/v1/chat/completions` 直连冒充。
 
-> 8 GB 显卡上的实测：`-ngl 99` + 8192 上下文能装下这个 Q4_K_M，冷启动到第一段回复约 10 秒；上下文再往上加就要看显存了。
+> 8 GB 显卡上的实测：9B 用 `-ngl 99` + 65536 上下文能装下；Qwen4 用 `-c 32768 --n-cpu-moe 99` 也能跑（100 轮角色扮演平均 11.6 s/轮），但预填充只有约 46 tok/s，DSH 的 1.8 万 token 系统提示意味着首 token 要等几分钟。同一时间只能启动一个本地服务。
 
 ### 输入框上方那一行
 
@@ -595,3 +595,4 @@ dsh-harness-toolbox/
 ```
 
 文档冲突时优先级：**[AGENTS.md](AGENTS.md) > README.md > locale 文案**。UI 相关问题先读 [docs/UI.md](docs/UI.md)。
+
