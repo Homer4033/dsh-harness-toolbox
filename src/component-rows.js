@@ -14,7 +14,7 @@ import { existingFolder } from './open-folder.js'
  */
 
 /** Render order of the component panel. */
-export const COMPONENT_ORDER = ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp']
+export const COMPONENT_ORDER = ['gh', 'git', 'ffmpeg', 'python', 'uv', 'comfyui', 'comfy-mcp']
 
 /**
  * The shared row shape:

@@ -15,15 +15,15 @@
 
 面板挂在左侧栏的「压缩分档」上，一次只显示一页，顺序固定：**档位 / 记忆 / 规则 / 模型和组件 / GitHub / 电脑 / 备份**。七页的入口永远都在导航里——数据空着时页面照样渲染，只是把状态写在卡片里（例如没有注册工作区时，规则页那张卡照旧存在并写「目前无工作区」）。
 
-| 分页 | 做什么 | 唯一事实来源 |
-| :--- | :--- | :--- |
-| **档位** | 五个按钮，点一下写入所有已挂载的预设压缩引擎 | [`src/levels.js`](../src/levels.js) 的 `COMPRESSION` |
-| **记忆** | 所选工作区记忆库的状态、索引预算、承诺与漂移，以及三个维护动作（含提案审批） | 该工作区的 `<项目>/memory/`（`entries.jsonl` / `quarantine.jsonl` / `proposals.jsonl` / `touches.jsonl` + 生成的 `MEMORY.md`） |
-| **规则** | 全局规则整份编辑；下半张卡编辑所选工作区的补充规则（插到它 `AGENTS.md` 开头） | `<DSH home>/AGENTS.md`、`<DSH home>/storages/workspace.json` + 各工作区 `AGENTS.md` |
-| **模型和组件** | 六套组件的状态、下载、重新检测与下载根目录，以及三行本地模型与本地推理 | [`src/components.js`](../src/components.js) 的 `COMPONENTS`、[`src/models.js`](../src/models.js) 的 `MODELS` |
-| **GitHub** | 账号、token scope、设备码登录、网络体检 | `gh` 自己的存储（插件不读凭据） |
-| **电脑** | 桌面 worker / Web 测试状态、控制租约、急停与最近审计 | [`src/control.js`](../src/control.js) 的租约与 stop 文件 |
-| **备份** | 每轮增量会话副本（默认保留 50 轮）+ 手动整树快照：目录、保留份数、上次结果 | [`src/backup.js`](../src/backup.js)、`settings.json` 的 `backup` |
+  分页   做什么   唯一事实来源  
+  :---   :---   :---  
+  **档位**   五个按钮，点一下写入所有已挂载的预设压缩引擎   [`src/levels.js`](../src/levels.js) 的 `COMPRESSION`  
+  **记忆**   所选工作区记忆库的状态、索引预算、承诺与漂移，以及三个维护动作（含提案审批）   该工作区的 `<项目>/memory/`（`entries.jsonl` / `quarantine.jsonl` / `proposals.jsonl` / `touches.jsonl` + 生成的 `MEMORY.md`）  
+  **规则**   全局规则整份编辑；下半张卡编辑所选工作区的补充规则（插到它 `AGENTS.md` 开头）   `<DSH home>/AGENTS.md`、`<DSH home>/storages/workspace.json` + 各工作区 `AGENTS.md`  
+  **模型和组件**   六套组件的状态、下载、重新检测与下载根目录，以及三行本地模型与本地推理   [`src/components.js`](../src/components.js) 的 `COMPONENTS`、[`src/models.js`](../src/models.js) 的 `MODELS`  
+  **GitHub**   账号、token scope、设备码登录、网络体检   `gh` 自己的存储（插件不读凭据）  
+  **电脑**   桌面 worker / Web 测试状态、控制租约、急停与最近审计   [`src/control.js`](../src/control.js) 的租约与 stop 文件  
+  **备份**   每轮增量会话副本（默认保留 50 轮）+ 手动整树快照：目录、保留份数、上次结果   [`src/backup.js`](../src/backup.js)、`settings.json` 的 `backup`  
 
 所有动作按钮都常显：条件不满足时渲染成置灰并用 `title` 写原因，不会整块消失。面板宽度 ≤ 720px 时导航条变横向并换行。模型和组件页的两段列表见 [MODELS.md](MODELS.md) 与 [COMPONENTS.md](COMPONENTS.md)。
 
@@ -57,13 +57,13 @@
 
 DSH 的工作区与会话都只存在 `<DSH home>` 一处，目录被删就什么都没有了。「备份」页把**恢复会话真正需要的那几样**复制到 DSH home 之外，默认 `%USERPROFILE%\Documents\dsh-harness-backups`。3.12.0 起每完成一轮就增量复制这一条会话日志（默认每会话保留最近 50 轮），整树快照改为手动「立即备份」：
 
-| 内容 | 路径（相对 `<DSH home>`） | 缺省时 |
-| :--- | :--- | :--- |
-| 工作区注册表 | `storages/workspace.json` | 没有可备份的会话时跳过本轮 |
-| 会话日志 | `sessions/<工作区>/<会话>/session.v4.jsonl[.zstd]`（跳过符号链接） | — |
-| 会话投影缓存 | `storages/session_projcache/sessions/*.json` | — |
-| 全局规则 | `AGENTS.md` | 记一条「跳过」 |
-| 插件设置 | `compression-tiers/settings.json` | 记一条「跳过」 |
+  内容   路径（相对 `<DSH home>`）   缺省时  
+  :---   :---   :---  
+  工作区注册表   `storages/workspace.json`   没有可备份的会话时跳过本轮  
+  会话日志   `sessions/<工作区>/<会话>/session.v4.jsonl[.zstd]`（跳过符号链接）   —  
+  会话投影缓存   `storages/session_projcache/sessions/*.json`   —  
+  全局规则   `AGENTS.md`   记一条「跳过」  
+  插件设置   `compression-tiers/settings.json`   记一条「跳过」  
 
 每完成一轮，宿主在 `turn/end` 后约 500ms 把该会话日志复制到 `<备份根>/turns/<工作区>/<会话>/<时间>-turn-<轮次>.jsonl[.zstd]`，每会话只保留最近 **50** 轮（1–200 可调）；复制时比较前后大小与 mtime，仍在增长就重试，最后仍变则标 `live: true`。手动「立即备份」写一个 `backup-YYYYMMDD-HHmmss/` 目录（先写 `.staging-*` 再整目录改名），里面 `manifest.json` 记录来源 home、插件版本、文件数、字节数与每个文件的 `sha256` / `mtime` / `live`；默认保留最近 **7** 份（1–30 可调），轮转只删「名字匹配且 manifest 合法」的目录。不压缩、不上传、不调模型。
 

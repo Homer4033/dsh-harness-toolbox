@@ -41,17 +41,19 @@ function versionRun() {
   })
 }
 
-test('git and Python are compiled components; ComfyUI and its MCP server are source trees', () => {
-  assert.deepEqual(COMPONENT_IDS, ['git', 'python', 'comfyui', 'comfy-mcp'])
+test('git, Python and uv are compiled components; ComfyUI and its MCP server are source trees', () => {
+  assert.deepEqual(COMPONENT_IDS, ['git', 'python', 'uv', 'comfyui', 'comfy-mcp'])
   assert.equal(componentSpec('git').name, 'git')
   assert.equal(componentSpec('python').name, 'Python')
+  assert.equal(componentSpec('uv').name, 'uv')
   assert.equal(componentSpec('comfyui').name, 'ComfyUI')
   assert.equal(componentSpec('comfy-mcp').name, 'ComfyUI MCP')
   assert.equal(componentSpec('nope'), null)
-  assert.deepEqual(Object.keys(COMPONENTS).sort(), ['comfy-mcp', 'comfyui', 'git', 'python'])
-  // All four install below the shared download root, in their own directory.
+  assert.deepEqual(Object.keys(COMPONENTS).sort(), ['comfy-mcp', 'comfyui', 'git', 'python', 'uv'])
+  // All five install below the shared download root, in their own directory.
   assert.equal(componentRoot('D:/tools', 'git'), join('D:/tools', 'git'))
   assert.equal(componentRoot('D:/tools', 'python'), join('D:/tools', 'python'))
+  assert.equal(componentRoot('D:/tools', 'uv'), join('D:/tools', 'uv'))
   assert.equal(componentRoot('D:/tools', 'comfyui'), join('D:/tools', 'comfyui'))
   assert.equal(componentRoot('D:/tools', 'comfy-mcp'), join('D:/tools', 'comfy-mcp'))
 })
@@ -75,6 +77,16 @@ test('the pinned release assets are the official per-platform archives', () => {
   assert.match(python.url, /cpython-3\.11\.18%2B20261110-x86_64-pc-windows-msvc-install_only\.tar\.gz$/)
   assert.match(python.url, /^https:\/\/github\.com\/astral-sh\/python-build-standalone\/releases\/download\/20261110\//)
   assert.equal(componentAsset('python', 'win32', 'arm64'), null)
+
+  // uv ships one flat zip per Windows architecture; both unpack to `uv.exe`.
+  const uv = componentAsset('uv', 'win32', 'x64')
+  assert.equal(uv.file, 'uv-x86_64-pc-windows-msvc.zip')
+  assert.equal(uv.kind, 'zip')
+  assert.equal(uv.url, 'https://github.com/astral-sh/uv/releases/download/0.13.14/uv-x86_64-pc-windows-msvc.zip')
+  assert.equal(componentAsset('uv', 'win32', 'arm64').file, 'uv-aarch64-pc-windows-msvc.zip')
+  // No Linux / macOS managed build, like the other compiled components.
+  assert.equal(componentAsset('uv', 'linux', 'x64'), null)
+  assert.equal(componentAsset('uv', 'darwin', 'arm64'), null)
 })
 
 test('the source trees are Git archives, the same bytes on every platform', () => {
@@ -112,6 +124,21 @@ test('a source tree is checked by its marker and puts nothing on PATH', () => {
   assert.equal(prependComponentPath('D:/tools', 'comfyui', 'win32'), false)
 })
 
+test('uv is a flat Windows zip that lands on PATH like the other compiled tools', async () => {
+  const root = tempDir()
+  try {
+    assert.equal(componentEntryPath(root, 'uv'), join(root, 'uv', 'uv.exe'))
+    // No managed build off Windows: the row reports it, it does not offer a URL.
+    const status = await componentStatus(root, 'uv', { platform: 'linux', arch: 'x64', envPath: '', run: versionRun() })
+    assert.equal(status.supported, false)
+    assert.equal(status.state, 'missing')
+    assert.equal(status.version, '0.13.14', 'the pin stays visible')
+    assert.equal(status.url, null)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('the Git-archive wrapper directory is dropped, an unexpected layout is not', () => {
   const dir = tempDir()
   try {
@@ -137,6 +164,7 @@ test('the Git-archive wrapper directory is dropped, an unexpected layout is not'
 test('each component knows its binary and the directories that go on PATH', () => {
   assert.equal(componentBinaryPath('D:/tools', 'git'), join('D:/tools', 'git', 'cmd', 'git.exe'))
   assert.equal(componentBinaryPath('D:/tools', 'python'), join('D:/tools', 'python', 'python.exe'))
+  assert.equal(componentBinaryPath('D:/tools', 'uv'), join('D:/tools', 'uv', 'uv.exe'))
   assert.equal(componentBinaryPath('D:/tools', 'nope'), null)
   assert.deepEqual(componentBinDirs('D:/tools', 'git'), [join('D:/tools', 'git', 'cmd')])
   // Python keeps the interpreter and its console scripts in two directories.
@@ -144,6 +172,8 @@ test('each component knows its binary and the directories that go on PATH', () =
     join('D:/tools', 'python'),
     join('D:/tools', 'python', 'Scripts'),
   ])
+  // uv's zip is flat: the install root is the only PATH directory.
+  assert.deepEqual(componentBinDirs('D:/tools', 'uv'), [join('D:/tools', 'uv')])
   assert.deepEqual(componentBinDirs('D:/tools', 'nope'), [])
 })
 
@@ -162,6 +192,8 @@ test('systemComponentFile looks on PATH without running anything', () => {
 test('parseComponentVersion reads the version line of each component', () => {
   assert.equal(parseComponentVersion('git', 'git version 2.56.1.windows.1\n'), '2.56.1.windows.1')
   assert.equal(parseComponentVersion('python', 'Python 3.11.18\n'), '3.11.18')
+  assert.equal(parseComponentVersion('uv', 'uv 0.13.14 (4cfccfe 2026-12-10)\n'), '0.13.14')
+  assert.equal(parseComponentVersion('uv', 'uvx 0.13.14\n'), null, 'uvx alone is not the pinned binary line')
   assert.equal(parseComponentVersion('python', 'garbage'), null)
   assert.equal(parseComponentVersion('nope', 'git version 1.0'), null)
 })

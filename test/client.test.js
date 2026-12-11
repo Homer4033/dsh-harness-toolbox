@@ -263,7 +263,7 @@ const ROOT = {
   defaultPath: 'C:/dsh/compression-tiers',
   isDefault: true,
   components: [],
-  running: { gh: false, git: false, ffmpeg: false, python: false },
+  running: { gh: false, git: false, ffmpeg: false, python: false, uv: false },
 }
 
 const componentRow = (id, state, extra) => ({
@@ -271,6 +271,7 @@ const componentRow = (id, state, extra) => ({
   name: id === 'gh'
     ? 'GitHub CLI'
     : id === 'python' ? 'Python'
+    : id === 'uv' ? 'uv'
     : id === 'comfyui' ? 'ComfyUI'
     : id === 'comfy-mcp' ? 'ComfyUI MCP'
     : id,
@@ -278,6 +279,7 @@ const componentRow = (id, state, extra) => ({
     ? '2.76.2'
     : id === 'git' ? '2.56.1'
     : id === 'python' ? '3.11.18'
+    : id === 'uv' ? '0.13.14'
     : id === 'comfyui' ? '0.46.0'
     : id === 'comfy-mcp' ? 'commit 6c43880'
     : null,
@@ -722,6 +724,7 @@ test('the component panel renders one row per managed component', () => {
       ],
     }),
     componentRow('python', 'installed', { path: root + '/python/python.exe', toolVersion: '3.11.18', folder: root + '/python' }),
+    componentRow('uv', 'installed', { path: root + '/uv/uv.exe', toolVersion: '0.13.14', folder: root + '/uv' }),
     componentRow('comfyui', 'installed', { path: root + '/comfyui', folder: root + '/comfyui' }),
     componentRow('comfy-mcp', 'installed', { path: root + '/comfy-mcp', folder: root + '/comfy-mcp' }),
   ]
@@ -736,6 +739,7 @@ test('the component panel renders one row per managed component', () => {
     'git',
     'ffmpeg / ffprobe',
     'Python',
+    'uv',
     'ComfyUI',
     'ComfyUI MCP',
     'FLUX.2 [klein] 4B',
@@ -743,7 +747,7 @@ test('the component panel renders one row per managed component', () => {
     'Qwen4-35B-A3B-Uncensored',
   ])
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-item')
-  assert.equal(items.length, 6, 'six list rows instead of six cards')
+  assert.equal(items.length, 7, 'seven list rows instead of seven cards')
   assert.equal(nodes.filter((node) => Boolean(node.props['data-model'])).length, 3, 'three local model rows')
   assert.match(deepText(items[0]), /downloadDone/)
   assert.match(deepText(items[0]), /v2\.76\.2/)
@@ -757,13 +761,13 @@ test('the component panel renders one row per managed component', () => {
   assert.match(deepText(items[2]), /toolsManaged v7\.1\.1/)
   assert.equal(/ffprobe\.exe/.test(deepText(items[2])), false, 'the per-binary path is gone too')
   // A source tree shows its tag with a `v`, a commit pin without one.
-  assert.match(deepText(items[4]), /downloadDone/)
-  assert.match(deepText(items[4]), /v0\.46\.0/)
   assert.match(deepText(items[5]), /downloadDone/)
-  assert.match(deepText(items[5]), /commit 6c43880/)
+  assert.match(deepText(items[5]), /v0\.46\.0/)
+  assert.match(deepText(items[6]), /downloadDone/)
+  assert.match(deepText(items[6]), /commit 6c43880/)
   // An installed component is done: the button is disabled but still rendered,
   // and the open-folder button is enabled because the folder is there.
-  for (const id of ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp']) {
+  for (const id of ['gh', 'git', 'ffmpeg', 'python', 'uv', 'comfyui', 'comfy-mcp']) {
     const download = buttonOf(nodes, `download:${id}`)
     assert.ok(download, `download:${id} is rendered`)
     assert.equal(download.props.disabled, true)
@@ -778,7 +782,7 @@ test('the component panel renders one row per managed component', () => {
 })
 
 test('the components and the model are one list, not one card per item', () => {
-  const rows = ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp'].map((id) => componentRow(id, 'missing'))
+  const rows = ['gh', 'git', 'ffmpeg', 'python', 'uv', 'comfyui', 'comfy-mcp'].map((id) => componentRow(id, 'missing'))
   const nodes = renderSection('components', { components: componentsPayload(rows) })
   // The page owns the only card; the two groups are lists of rows inside it.
   assert.equal(nodes.filter((node) => hasClass(node, 'ct-panel')).length, 1, 'one card for the whole page')
@@ -791,7 +795,7 @@ test('the components and the model are one list, not one card per item', () => {
   const heads = nodes.filter((node) => node.type === 'h4' && hasClass(node, 'ct-list-head')).map((node) => textOf(node))
   assert.deepEqual(heads, ['componentsListLabel', 'modelsLabel', 'localModelTitle'])
   const items = nodes.filter((node) => hasClass(node, 'ct-item'))
-  assert.equal(items.length, 9, 'six components and three models, one line each')
+  assert.equal(items.length, 10, 'seven components and three models, one line each')
   for (const item of items) {
     assert.ok(item.props['data-component'] || item.props['data-model'], 'every line has a stable handle')
     const children = Array.isArray(item.props.children) ? item.props.children.flat(Infinity) : []
@@ -843,7 +847,7 @@ test('a row with no binary at all says it once instead of repeating the state', 
 })
 
 test('every component row obeys one button standard', () => {
-  const ids = ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp']
+  const ids = ['gh', 'git', 'ffmpeg', 'python', 'uv', 'comfyui', 'comfy-mcp']
   const missing = componentsPayload(ids.map((id) => componentRow(id, 'missing')))
   const nodes = renderSection('components', { components: missing })
   for (const id of ids) {
@@ -922,8 +926,8 @@ test('a failed download keeps its error and offers a retry', () => {
 test('the component buttons wait for the payload instead of vanishing', () => {
   const nodes = renderSection('components')
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-item')
-  assert.equal(items.length, 6, 'all six list rows render before the fetch resolves')
-  for (const id of ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp']) {
+  assert.equal(items.length, 7, 'all seven list rows render before the fetch resolves')
+  for (const id of ['gh', 'git', 'ffmpeg', 'python', 'uv', 'comfyui', 'comfy-mcp']) {
     const download = buttonOf(nodes, `download:${id}`)
     assert.ok(download, `download:${id} is rendered while loading`)
     assert.equal(download.props.disabled, true)

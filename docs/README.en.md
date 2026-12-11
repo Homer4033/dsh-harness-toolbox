@@ -6,16 +6,16 @@
 
 **Five compression tiers and a full workbench for DeepSeek Harness**
 
-Five tiers · context vial · local usage board · local models and six managed components · rules / memory / backup / publishing · twelve agent tools
+Five tiers · context vial · local usage board · local models and seven managed components · rules / memory / backup / publishing · twelve agent tools
 
 [**简体中文**](../README.md) | [**English**](README.en.md) · [**Docs index**](INDEX.md) · [**Changelog**](CHANGELOG.md) · [**Issues**](https://github.com/Homer4033/dsh-harness-toolbox/issues) · [**npm**](https://www.npmjs.com/package/dsh-harness-toolbox) · [**Plugin details**](DETAIL.md)
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.18.3-0f172a?style=flat-square" alt="Version 3.18.3" />
+  <img src="https://img.shields.io/badge/Version-3.19.0-0f172a?style=flat-square" alt="Version 3.19.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-544%20passing-16a34a?style=flat-square" alt="544 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-545%20passing-16a34a?style=flat-square" alt="545 tests passing" />
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="../NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -43,7 +43,7 @@ Five tiers · context vial · local usage board · local models and six managed 
 
 ## Why use it
 
-DSH ships its own context compression, rules, memory and tools, but every piece has to be configured by hand and you cannot see when the context is being rewritten. This plugin gathers them into one panel and adds what the official surface does not have: five tiers that apply with one click, a visible context vial and local usage, local models inside the model picker, one managed root for six components, a session trash and local backups.
+DSH ships its own context compression, rules, memory and tools, but every piece has to be configured by hand and you cannot see when the context is being rewritten. This plugin gathers them into one panel and adds what the official surface does not have: five tiers that apply with one click, a visible context vial and local usage, local models inside the model picker, one managed root for seven components, a session trash and local backups.
 
 - It does not change the host's compression algorithm and never touches the `compaction-basic` row on the host plane; it works only through official slots, official projections and the preset isolation domain.
 - The panel uses only official theme tokens and its own controls and does not import the host's client packages; dropdowns, menus and buttons are all drawn by the plugin.
@@ -53,7 +53,7 @@ DSH ships its own context compression, rules, memory and tools, but every piece 
 
 Requires **Node.js `^24.22.3 || >=26.13.1`** and a DSH runtime between **`0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive)** (`engines` in `package.json`; the loader rejects incompatible versions with it).
 
-1. In DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (to pin the version, write `dsh-harness-toolbox@3.18.3`);
+1. In DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (to pin the version, write `dsh-harness-toolbox@3.19.0`);
 2. After installation, open a new session → the **Compression tiers** panel appears in the sidebar;
 3. The panel's first page is the five tier buttons; pick one.
 
@@ -69,7 +69,7 @@ You can also ask the agent in a session to install this package with `plugin_man
 - **Context you can see**: the vial above the input shows occupancy in real time — the liquid level is `used / window`, the ticks are the compaction threshold; opening it lists the three-part split and the distance to the threshold, and the official model menu gains one reasoning slider. See [interface overview](INTERFACE.md).
 - **A local usage board for blank sessions**: before the first message it floats a 26-week activity trail and model usage; the data is read-only from the session cache the host writes itself.
 - **Local models in DSH's model picker**: three rows of GGUF / diffusers downloads plus a managed `llama-server`, registering the `local-llama` and `local-qwen4` providers; "Test chat" goes through the official `ctx.llm.stream`. See [local models](MODELS.md).
-- **Six components, one root**: GitHub CLI, git, ffmpeg / ffprobe, Python detection or managed download; ComfyUI and ComfyUI MCP are two source trees. Resumable downloads, self-check before atomic replacement, rollback on failure, and the whole root can be migrated. See [six managed components](COMPONENTS.md).
+- **Seven components, one root**: GitHub CLI, git, ffmpeg / ffprobe, Python and uv — PATH detection or managed download; ComfyUI and ComfyUI MCP are two source trees. Resumable downloads, self-check before atomic replacement, rollback on failure, and the whole root can be migrated. See [seven managed components](COMPONENTS.md).
 - **Rules exist once**: global rules go to `<DSH home>/AGENTS.md`; workspace rules are the managed block at the top of each workspace root's `AGENTS.md`; the plugin never copies or caches them.
 - **Project memory and proposal-first tidying**: four memory tools + an index budget + `memory_dream`, which only produces proposals decided one by one by a human or AI. See [usage](USAGE.md).
 - **Backup, export and trash**: incremental per-turn session copies + a manual full-tree snapshot (kept outside the DSH home), importable-bundle export, and two-step session deletion. See [usage](USAGE.md).

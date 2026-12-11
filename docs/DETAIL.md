@@ -2,7 +2,7 @@
 
 > DSH plugin `dsh-harness-toolbox` · version **3.18.3** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
-Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and two local models, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
+Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, seven managed components and three local models, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
 
 ## Table of contents
 
@@ -36,7 +36,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
 **The panel: glass shell, seven pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, three buttons at each row's trailing edge (download, re-check, open folder), no path printed on the row, progress and errors spanning it.
 
 <p align="center">
-  <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, six components and the local models in one card list" />
+  <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, seven components and the local models in one card list" />
 </p>
 
 **The usage board of a blank session** — it only appears when the host flags the session as blank (`session.blank`): a 26-week activity trail on the left, model usage on the right, the repository pill in the footer. The host's greeting and input card are shifted to the bottom and the board floats 16px above them. A session with history never draws it.

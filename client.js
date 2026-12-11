@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.18.3'
+    const PLUGIN_VERSION = '3.19.0'
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -325,6 +325,7 @@ const CONTROL_API = '/compression-tiers/api/control'
       { id: 'git', name: 'git' },
       { id: 'ffmpeg', name: 'ffmpeg' },
       { id: 'python', name: 'Python' },
+      { id: 'uv', name: 'uv' },
       { id: 'comfyui', name: 'ComfyUI' },
       { id: 'comfy-mcp', name: 'ComfyUI MCP' },
     ]
@@ -1753,7 +1754,7 @@ const CONTROL_API = '/compression-tiers/api/control'
 /* Components and local models share one list. The page owns the only card
    (the only card on the page), so every managed item is a flat .ct-item line separated by a
    hairline and never by a surface of its own; the trailing edge of the line
-   carries the buttons (download / re-check / open folder). Six components plus
+   carries the buttons (download / re-check / open folder). Seven components plus
    the model therefore read as a list instead of a stack of mini cards. */
 .ct-list {
   display: grid;

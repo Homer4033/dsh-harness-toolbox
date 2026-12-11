@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.19.0 — 2026-12-11
+
+- **托管组件新增 uv**（用户：「UV 加入组件下载。」）：uv 是 Astral 的 Python 包管理器，装解释器与依赖时比 pip / venv 快得多。现在它是「模型和组件」页的第七行，和其它组件同一张卡片、同一套按钮：
+  - `src/components.js` 的 `COMPONENTS` 新增 `uv`：钉 `astral-sh/uv` 的 `0.13.14`，Windows x64 / arm64 各一个官方 release zip（`uv-x86_64-pc-windows-msvc.zip` / `uv-aarch64-pc-windows-msvc.zip`），归档是平铺的 `uv.exe` / `uvx.exe`，装到 `<toolsPath>/uv`，只把该目录插到本进程 PATH；`uv --version` 自检通过才原子替换，失败回滚。
+  - `COMPONENT_ORDER` 与 `TOOL_DIRS` 同步加 `uv`（面板第七行、下载根迁移第七个目录），`client.js` 的固定行清单也加一行，状态还没读回来时整行照旧渲染、按钮置灰。
+  - locale 描述与 README / DETAIL / `/docs` 的「六套」全部改为「七套」；`docs/COMPONENTS.md` 补 uv 的来源、平铺 zip 与 PATH 形状。
+  - 测试 544 → **545**：`test/components.test.js` 钉住 uv 的资产 URL / 文件名 / 二进制 / PATH 目录 / 版本行解析与非 Windows 无托管构建；`test/component-rows.test.js` 与 `test/client.test.js` 的行顺序、行数与按钮断言改为七行。
+  - `check:instructions`（AGENTS.md 29,921/32,768 字节）/ `check:secrets` 全绿。
+
 ## 3.18.3 — 2026-12-11
 
 - **文档按主题拆页，README 收回入口职责**（用户：「文档怎么乱乱的、看看别人编的文档。D:\DSH工作区\视觉小说」→「开始」）：参考项目的 README 只有 81 行、docs 索引带阅读路线与文档规范，而本仓库 README 有 594 行、40+ 个标题，把安装、使用、五档、组件、技术细节、限制、许可、开发全塞在一页。本版只动文档，代码与测试不变：

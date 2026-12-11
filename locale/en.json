@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Compression tiers & workbench",
-    "description": "Five-tier context compression plus a workbench: the vial above the composer shows live context usage and its split, one palette follows the host light/dark theme, and the sidebar \"Compression tiers\" panel switches tiers for every preset engine at once without a restart. The same panel edits global and workspace rules, manages project memory, shows usage and local backups, starts and registers a local llama.cpp model, and downloads six managed components plus two local models. Twelve tools cover publishing, memory, web testing, Windows computer control and media (video / subtitles / audio).",
+    "description": "Five-tier context compression plus a workbench: the vial above the composer shows live context usage and its split, one palette follows the host light/dark theme, and the sidebar \"Compression tiers\" panel switches tiers for every preset engine at once without a restart. The same panel edits global and workspace rules, manages project memory, shows usage and local backups, starts and registers a local llama.cpp model, and downloads seven managed components plus three local models. Twelve tools cover publishing, memory, web testing, Windows computer control and media (video / subtitles / audio).",
     "detail": "docs/DETAIL.md"
   }
 }

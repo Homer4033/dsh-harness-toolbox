@@ -5,8 +5,8 @@ import { downloadWithResume, extractArchive, runCommand } from './gh.js'
 import { moveIntoPlace } from './swap.js'
 
 /**
- * Managed components beyond `gh` and ffmpeg: two compiled tools (git, Python)
- * and two source trees (ComfyUI, its official MCP server).
+ * Managed components beyond `gh` and ffmpeg: three compiled tools (git, Python,
+ * uv) and two source trees (ComfyUI, its official MCP server).
  *
  * Every one installs a whole extracted tree below the shared download root, next
  * to `<root>/gh` and `<root>/ffmpeg`, so one configured `toolsPath` covers all of
@@ -14,6 +14,7 @@ import { moveIntoPlace } from './swap.js'
  *
  *   <root>/git        MinGit zip        binary <root>/git/cmd/git.exe
  *   <root>/python     python-build-*    binary <root>/python/python.exe
+ *   <root>/uv         uv release zip    binary <root>/uv/uv.exe
  *   <root>/comfyui    GitHub archive    marker <root>/comfyui/main.py
  *   <root>/comfy-mcp  GitHub archive    marker <root>/comfy-mcp/pyproject.toml
  *
@@ -34,6 +35,12 @@ const PYTHON_VERSION = '3.11.18'
 const PYTHON_TAG = '20261110'
 const PYTHON_RELEASE = `https://github.com/astral-sh/python-build-standalone/releases/download/${PYTHON_TAG}`
 const PYTHON_ASSET = `cpython-${PYTHON_VERSION}+${PYTHON_TAG}-x86_64-pc-windows-msvc-install_only.tar.gz`
+
+// uv (Astral's Python package manager) ships one flat zip per platform that
+// holds `uv.exe` and `uvx.exe`; it is a standalone Rust binary, so there is no
+// runtime for it to install into.
+const UV_VERSION = '0.13.14'
+const UV_RELEASE = `https://github.com/astral-sh/uv/releases/download/${UV_VERSION}`
 
 // Source trees, pinned by Git ref. ComfyUI publishes releases (the tag below) and
 // the official MCP server does not, so it is pinned to a commit: a branch name
@@ -85,6 +92,22 @@ export const COMPONENTS = {
     binDirs: ['.', 'Scripts'],
     args: ['--version'],
     versionPattern: /Python (\d+\.\d+\.\d+)/i,
+  },
+  uv: {
+    id: 'uv',
+    name: 'uv',
+    version: UV_VERSION,
+    source: 'https://github.com/astral-sh/uv',
+    assets: {
+      'win32-x64': { url: `${UV_RELEASE}/uv-x86_64-pc-windows-msvc.zip`, file: 'uv-x86_64-pc-windows-msvc.zip', kind: 'zip', archiveTree: true },
+      'win32-arm64': { url: `${UV_RELEASE}/uv-aarch64-pc-windows-msvc.zip`, file: 'uv-aarch64-pc-windows-msvc.zip', kind: 'zip', archiveTree: true },
+    },
+    // The release zip is flat (`uv.exe`, `uvx.exe` at its root); `archiveTree`
+    // only strips a wrapper if a future archive happens to nest one.
+    binary: 'uv.exe',
+    binDirs: ['.'],
+    args: ['--version'],
+    versionPattern: /uv (\d+\.\d+\.\d+)/i,
   },
   comfyui: {
     id: 'comfyui',

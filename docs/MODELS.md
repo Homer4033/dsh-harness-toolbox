@@ -1,6 +1,6 @@
 # 本地模型与托管推理
 
-> 「模型和组件」页下半段：三行可下载的本地模型，以及由插件托管的 `llama-server` 与它在 DSH 模型选择器里注册的两条路由。唯一来源是 [`src/models.js`](../src/models.js) 的 `MODELS` / `MODEL_ENDPOINTS` 与 [`src/local-model.js`](../src/local-model.js) 的 `LOCAL_MODELS`。
+> 「模型六组件」页下半段：三行可下载的本地模型，以及由插件托管的 `llama-server` 与它在 DSH 模型选择器里注册的两条路由。唯一来源是 [`src/models.js`](../src/models.js) 的 `MODELS` / `MODEL_ENDPOINTS` 与 [`src/local-model.js`](../src/local-model.js) 的 `LOCAL_MODELS`。
 
 ## 目录
 
@@ -23,7 +23,7 @@
 | **DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic**（GGUF Q4_K_M） | [`mradermacher/…-GGUF`](https://huggingface.co/mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF)，Apache-2.0；ModelScope 无镜像 | 1 个 GGUF，约 **5.78 GB**，适合 8 GB 显存 | `<下载根>/models/deepseek-v4-pro-qwen3.5-9b-heretic-gguf` |
 | **Qwen4-35B-A3B-Uncensored**（GGUF IQ4_XS） | [`benthecarman/…-GGUF`](https://huggingface.co/benthecarman/Qwen4-35B-A3B-uncensored-GGUF)，Apache-2.0；ModelScope 无镜像 | 1 个 GGUF，约 **30.3 GiB**（含 20.5B Engram），需 32 GB 内存 | `<下载根>/models/qwen4-35b-a3b-uncensored-gguf` |
 
-三行都装在下载根下单独的 `models/` 目录里，和六套组件（[COMPONENTS.md](COMPONENTS.md)）分开放。下载逐文件走 HTTP Range 续传，失败留下的 `.part` 下次接着下，只有完整文件才改名落盘——所以状态只有「未安装 / 下了一部分 / 已安装」三种。面板那一行显示进度与实时速度；接口是 `GET/POST /compression-tiers/api/models`，同一时间只允许一个下载任务，下载中再点返回 409。
+三行都装在下载根下单独的 `models/` 目录里，六六套组件（[COMPONENTS.md](COMPONENTS.md)）分开放。下载逐文件走 HTTP Range 续传，失败留下的 `.part` 下次接着下，只有完整文件才改名落盘——所以状态只有「未安装 / 下了一部分 / 已安装」三种。面板那一行显示进度与实时速度；接口是 `GET/POST /compression-tiers/api/models`，同一时间只允许一个下载任务，下载中再点返回 409。
 
 ## 每个模型取什么
 

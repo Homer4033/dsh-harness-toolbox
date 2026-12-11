@@ -2,7 +2,7 @@
 
 > DSH 插件 `dsh-harness-toolbox` · 版本 **3.18.3** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
-五档上下文压缩，加上一整套围着它的工作台：输入框上方的上下文试管、空白会话的本机用量看板、六套托管组件与两个本地模型、一套跟着 DSH 深浅自动切换的配色、全局与工作区规则、项目记忆、按会话绑定的仓库发布，以及一份放在 DSH 之外的本机会话快照。
+五档上下文压缩，加上一整套围着它的工作台：输入框上方的上下文试管、空白会话的本机用量看板、七套托管组件与三个本地模型、一套跟着 DSH 深浅自动切换的配色、全局与工作区规则、项目记忆、按会话绑定的仓库发布，以及一份放在 DSH 之外的本机会话快照。
 
 ## 目录
 
@@ -36,7 +36,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 **面板：玻璃外壳 + 七个分页**——面板挂在左侧栏的「压缩分档」上，一次只显示一页。所有动作按钮常显：条件不满足时置灰并用 `title` 写原因，不会整块消失。下图是「模型和组件」页：一张卡片里两段列表，行尾三个按钮，行内不显示路径，进度与错误横跨整行。
 
 <p align="center">
-  <img src="screenshots/panel.png" width="100%" alt="「模型和组件」页：左侧分页导航，六套组件与两个本地模型在同一张卡片的列表里" />
+  <img src="screenshots/panel.png" width="100%" alt="「模型和组件」页：左侧分页导航，七套组件与两个本地模型在同一张卡片的列表里" />
 </p>
 
 **空白会话的本机用量看板**——只在宿主把会话标成空白时出现（`session.blank`）：左栏 26 周活跃轨迹，右栏模型用量，卡底放仓库胶囊；宿主的问候语与输入卡整块被推到底部，看板浮在它们上方 16px。有消息的会话永远不画这块板。
@@ -52,7 +52,7 @@ DSH 自己已经有五档压缩与自动压力压缩，但没有一个地方把�
 | **档位** | 五个按钮：`gentle` / `light` / `standard` / `aggressive` / `max`，选一个即写入所有已挂载引擎 |
 | **记忆** | 所选工作区 <项目>/memory/ 的状态、索引预算、承诺、漂移与提案；两个常显动作：重新检测 / 生成提案（索引由宿主在读取时自动补齐：缺失或落后于条目文件就重建，手写文件不动），提案段逐条接受 / 驳回；做梦区三个动作：启用·停用 / 保存计划 / 立即提案 |
 | **规则** | 上半张卡编辑全局 `AGENTS.md`（整份）；下半张卡编辑所选工作区 `AGENTS.md` 开头那个受管块，块下面的正文原样保留、面板不显示 |
-| **模型和组件** | GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP 六行，加 FLUX.2 [klein] 4B、DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic（GGUF Q4_K_M）与 Qwen4-35B-A3B-Uncensored（GGUF IQ4_XS）三行本地模型；下面一行是共用的下载根目录 |
+| **模型和组件** | GitHub CLI / git / ffmpeg+ffprobe / Python / uv / ComfyUI / ComfyUI MCP 七行，加 FLUX.2 [klein] 4B、DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic（GGUF Q4_K_M）与 Qwen4-35B-A3B-Uncensored（GGUF IQ4_XS）三行本地模型；下面一行是共用的下载根目录 |
 | **GitHub** | 账号与 token scope、`gh` 设备码登录、网络体检；插件不读、不存凭据 |
 | **电脑** | 桌面 worker 与 Web 测试状态、控制租约、急停与最近审计 |
 | **备份** | 每轮增量会话副本（默认每会话 50 轮）+ 手动整树快照：目录、两档保留数、上次结果；五个常显动作 |

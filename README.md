@@ -6,16 +6,16 @@
 
 **为 DeepSeek Harness 打造的五档上下文压缩与综合工作台**
 
-五档压缩 · 上下文试管 · 本机用量看板 · 本地模型与六套托管组件 · 规则 / 记忆 / 备份 / 发布 · 十二个智能体工具
+五档压缩 · 上下文试管 · 本机用量看板 · 本地模型与七套托管组件 · 规则 / 记忆 / 备份 / 发布 · 十二个智能体工具
 
 [**简体中文**](README.md) | [**English**](docs/README.en.md) · [**文档索引**](docs/INDEX.md) · [**更新日志**](docs/CHANGELOG.md) · [**问题反馈**](https://github.com/Homer4033/dsh-harness-toolbox/issues) · [**npm 包**](https://www.npmjs.com/package/dsh-harness-toolbox) · [**插件详情**](docs/DETAIL.zh.md)
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.18.3-0f172a?style=flat-square" alt="Version 3.18.3" />
+  <img src="https://img.shields.io/badge/Version-3.19.0-0f172a?style=flat-square" alt="Version 3.19.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.3.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-544%20passing-16a34a?style=flat-square" alt="544 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-545%20passing-16a34a?style=flat-square" alt="545 tests passing" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -43,7 +43,7 @@
 
 ## 为什么用它
 
-DSH 自带一套上下文压缩、规则、记忆与工具面，但每次都要手写配置、也看不见上下文在什么时候被改写。本插件把这些收进一个面板，并补上官方没有的几块：能点一下生效的五档压缩、看得见的上下文试管与本机用量、本地模型进模型选择器、六套组件一个托管根目录、会话回收站与本机备份。
+DSH 自带一套上下文压缩、规则、记忆与工具面，但每次都要手写配置、也看不见上下文在什么时候被改写。本插件把这些收进一个面板，并补上官方没有的几块：能点一下生效的五档压缩、看得见的上下文试管与本机用量、本地模型进模型选择器、七套组件一个托管根目录、会话回收站与本机备份。
 
 - 不改宿主的压缩算法，也不碰宿主平面上的 `compaction-basic` 行，只通过官方 slot、官方投影与预设隔离域工作。
 - 面板只用官方主题 token 与自有控件，不引入 Host 的 Client 包；下拉、菜单、按钮全部自绘。
@@ -53,7 +53,7 @@ DSH 自带一套上下文压缩、规则、记忆与工具面，但每次都要�
 
 要求 **Node.js `^24.22.3 || >=26.13.1`**、DSH 运行时在 **`0.2.2-rc.3`（含）到 `0.3.0`（不含）** 之间（`package.json` 的 `engines` 声明，加载器据此拒绝不兼容版本）。
 
-1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.18.3`）；
+1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.19.0`）；
 2. 安装完成后打开新会话 → 左侧栏出现 **压缩分档** 面板；
 3. 面板第一页就是五个档位按钮，选一个即可。
 
@@ -71,7 +71,7 @@ DSH 自带一套上下文压缩、规则、记忆与工具面，但每次都要�
 - **看得见的上下文**：输入框上方的试管实时显示占用，液面是 `已用 / 窗口`，刻度是压缩阈值；点开能读三段构成与距阈值，官方模型菜单里还多一条推理滑块。见 [界面总览](docs/INTERFACE.md)。
 - **空白会话的本机用量看板**：第一条消息之前浮起 26 周活跃轨迹与模型用量，数据只读宿主自己写的会话缓存。
 - **本地模型进 DSH 的模型选择器**：三行 GGUF / diffusers 下载 + 托管的 `llama-server`，注册 `local-llama` 与 `local-qwen4` 两个 provider，「测试对话」走官方 `ctx.llm.stream`。见 [本地模型](docs/MODELS.md)。
-- **六套组件一个根目录**：GitHub CLI、git、ffmpeg / ffprobe、Python 检测或托管下载，ComfyUI 与 ComfyUI MCP 是两棵源码树；断点续传、自检后原子替换、失败回滚，整个根目录可迁移。见 [六套托管组件](docs/COMPONENTS.md)。
+- **七套组件一个根目录**：GitHub CLI、git、ffmpeg / ffprobe、Python 与 uv 都能检测系统 PATH 副本或下载托管版，ComfyUI 与 ComfyUI MCP 是两棵源码树；断点续传、自检后原子替换、失败回滚，整个根目录可迁移。见 [七套托管组件](docs/COMPONENTS.md)。
 - **规则只有一份**：全局规则写 `<DSH home>/AGENTS.md`，工作区规则写各工作区根目录那份 `AGENTS.md` 里开头一个受管块，插件不复制、不缓存。
 - **项目记忆与提案制整理**：四个记忆工具 + 索引预算 + `memory_dream` 只产提案、由人或 AI 逐条决定。见 [使用](docs/USAGE.md#记忆)。
 - **备份、导出与回收站**：每轮增量会话副本 + 手动整树快照（放在 DSH home 之外）、可导入包导出、两步删除会话。见 [使用](docs/USAGE.md)。
@@ -104,7 +104,7 @@ dsh-harness-toolbox/
 | [使用](docs/USAGE.md) | 面板七个分页、规则、记忆、备份与导出、回收站 |
 | [五档参数](docs/LEVELS.md) | 五档数值、阈值公式、预设同步、本地路由余量 |
 | [本地模型与托管推理](docs/MODELS.md) | 三行模型、下载端点、两个本地 provider、超时与思考档 |
-| [六套托管组件](docs/COMPONENTS.md) | 组件来源与版本、安装规则、下载根迁移 |
+| [七套托管组件](docs/COMPONENTS.md) | 组件来源与版本、安装规则、下载根迁移 |
 | [界面总览](docs/INTERFACE.md) | 试管、dock 行、用量看板、推理滑块、皮肤与美术 |
 | [十二个智能体工具](docs/TOOLS.md) | 工具一览与各条控制面的边界 |
 | [兼容性与限制](docs/COMPAT.md) | 运行环境、平台边界、网络与恢复口径 |

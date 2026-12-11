@@ -1,6 +1,6 @@
-# 六套托管组件
+# 七套托管组件
 
-> 「模型和组件」页上半段那张列表里的六套组件：来源、安装规则、下载根迁移与边界。唯一来源是 [`src/components.js`](../src/components.js) 的 `COMPONENTS` 与 [`src/component-rows.js`](../src/component-rows.js) 的 `COMPONENT_ORDER`。
+> 「模型和组件」页上半段那张列表里的七套组件：来源、安装规则、下载根迁移与边界。唯一来源是 [`src/components.js`](../src/components.js) 的 `COMPONENTS` 与 [`src/component-rows.js`](../src/component-rows.js) 的 `COMPONENT_ORDER`。
 
 ## 目录
 
@@ -13,7 +13,7 @@
 
 ## 组件清单
 
-六套托管组件装在同一个可配置根目录下。前四套是可执行程序：能识别系统 PATH 里的副本，托管副本优先，并插到本进程 PATH 最前（不写系统环境变量）。后两套是源码树，没有可执行文件，也就没有 PATH 那一段。
+七套托管组件装在同一个可配置根目录下。前五套是可执行程序：能识别系统 PATH 里的副本，托管副本优先，并插到本进程 PATH 最前（不写系统环境变量）；其中 uv 是单个静态二进制，装好就是一个目录里的 `uv.exe`。后两套是源码树，没有可执行文件，也就没有 PATH 那一段。
 
 | 组件 | 托管源 | 位置 | PATH 目录 |
 | :--- | :--- | :--- | :--- |
@@ -21,6 +21,7 @@
 | git | MinGit，钉 `2.56.1` | `<root>/git` | `<root>/git/cmd` |
 | ffmpeg / ffprobe | gyan.dev essentials（浮动 release） | `<root>/ffmpeg` | `<root>/ffmpeg/bin` |
 | Python | python-build-standalone，钉 `3.11.18+20261110` | `<root>/python` | `<root>/python`、`<root>/python/Scripts` |
+| uv | `astral-sh/uv` release，钉 `0.13.14` | `<root>/uv` | `<root>/uv` |
 | ComfyUI | `Comfy-Org/ComfyUI` 仓库归档，钉 tag `v0.46.0` | `<root>/comfyui` | 无 |
 | ComfyUI MCP | `Comfy-Org/comfy-mcp` 仓库归档，钉 commit `6c43880` | `<root>/comfy-mcp` | 无 |
 
@@ -33,6 +34,7 @@
 - **替换**：经 `src/swap.js` 的 `moveIntoPlace()`（`rename` 重试退避 → 复制兜底），不裸 `renameSync` 到安装目录。
 - **归档复用**：已下载完的归档下一次重试直接复用，不再白下第二遍；只有完整下载才落成归档，解压不出二进制或暂存自检失败时先删掉归档再抛错。
 - **zip 解压**：先 `tar -xf`，Windows 兜底 `Expand-Archive`，两边 stderr 一起报。
+- **uv 是平铺的单个 zip**：解压后 `uv.exe` / `uvx.exe` 就在归档根，`<root>/uv` 是唯一 PATH 目录；静态 Rust 二进制，不需要 Python 运行时（`uv python install` 自己下解释器），`uv --version` 自检通过才算装好。
 
 ## 源码树只负责下载
 
@@ -46,12 +48,12 @@ ComfyUI 与 ComfyUI MCP 装完是两棵可以直接查看、自行接管依赖�
 
 - 只接受绝对路径，非法 / 相对路径回落默认（写库归一为空串）；
 - 迁移前完整预检：目标已有同名组件即拒绝，任一组件正在下载返回 409；
-- 六套组件要么全搬要么不动；跨卷 `EXDEV` 复制后删除，**复制中途失败或删源失败必须回滚目标、保留源**；
+- 七套组件要么全搬要么不动；跨卷 `EXDEV` 复制后删除，**复制中途失败或删源失败必须回滚目标、保留源**；
 - 成功才写库，失败保留旧值；迁移后换掉本进程 PATH 里的旧目录。
 
 ## 接口
 
-- `GET/POST /compression-tiers/api/components`：读六行状态 / `{id, action:'download'}` / `{id, action:'open'}`。
+- `GET/POST /compression-tiers/api/components`：读七行状态 / `{id, action:'download'}` / `{id, action:'open'}`。
 - `GET/POST /compression-tiers/api/tools`：读目录状态 / `{action:'migrate', path}`。
 
 ## 边界

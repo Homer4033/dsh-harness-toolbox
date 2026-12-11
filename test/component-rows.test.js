@@ -36,10 +36,10 @@ function ghStatus(overrides) {
 
 function managedStatus(id, overrides) {
   const source = id === 'comfyui' || id === 'comfy-mcp'
-  const version = id === 'python' ? '3.11.18' : id === 'comfyui' ? '0.46.0' : id === 'comfy-mcp' ? 'commit 6c43880' : '2.56.1'
+  const version = id === 'python' ? '3.11.18' : id === 'uv' ? '0.13.14' : id === 'comfyui' ? '0.46.0' : id === 'comfy-mcp' ? 'commit 6c43880' : '2.56.1'
   return {
     id,
-    name: id === 'python' ? 'Python' : id === 'comfyui' ? 'ComfyUI' : id === 'comfy-mcp' ? 'ComfyUI MCP' : 'git',
+    name: id === 'python' ? 'Python' : id === 'uv' ? 'uv' : id === 'comfyui' ? 'ComfyUI' : id === 'comfy-mcp' ? 'ComfyUI MCP' : 'git',
     version,
     state: 'installed',
     supported: true,
@@ -49,9 +49,10 @@ function managedStatus(id, overrides) {
     // A source tree reports its install root; a compiled component its binary.
     binaryPath: source
       ? join(ROOT, id)
-      : id === 'python' ? join(ROOT, 'python', 'python.exe') : join(ROOT, 'git', 'cmd', 'git.exe'),
+      : id === 'python' ? join(ROOT, 'python', 'python.exe')
+        : id === 'uv' ? join(ROOT, 'uv', 'uv.exe') : join(ROOT, 'git', 'cmd', 'git.exe'),
     sourceKind: 'managed',
-    toolVersion: source ? null : id === 'python' ? '3.11.18' : '2.56.1.windows.1',
+    toolVersion: source ? null : id === 'python' ? '3.11.18' : id === 'uv' ? '0.13.14' : '2.56.1.windows.1',
     received: 0,
     total: null,
     percent: null,
@@ -75,17 +76,18 @@ function ffmpegStatus(overrides) {
   }
 }
 
-test('the panel order is GitHub CLI, git, ffmpeg, Python and the two source trees', () => {
-  assert.deepEqual(COMPONENT_ORDER, ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp'])
+test('the panel order is GitHub CLI, git, ffmpeg, Python, uv and the two source trees', () => {
+  assert.deepEqual(COMPONENT_ORDER, ['gh', 'git', 'ffmpeg', 'python', 'uv', 'comfyui', 'comfy-mcp'])
   const rows = componentRows(ROOT, {
     gh: ghStatus({ id: 'gh' }),
     git: managedStatus('git'),
     ffmpeg: ffmpegStatus(),
     python: managedStatus('python'),
+    uv: managedStatus('uv'),
     comfyui: managedStatus('comfyui'),
     'comfy-mcp': managedStatus('comfy-mcp'),
   })
-  assert.deepEqual(rows.map((row) => row.id), ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp'])
+  assert.deepEqual(rows.map((row) => row.id), ['gh', 'git', 'ffmpeg', 'python', 'uv', 'comfyui', 'comfy-mcp'])
   // A status the host could not read simply drops its row.
   assert.deepEqual(componentRows(ROOT, { gh: ghStatus() }).map((row) => row.id), ['gh'])
 })

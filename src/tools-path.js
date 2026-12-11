@@ -7,17 +7,18 @@ import { isAbsolute, join, normalize, resolve, sep } from 'node:path'
  * `gh` and ffmpeg used to be two hardcoded directories inside the DSH home.
  * They now share `<toolsPath>`: `gh` installs into `<toolsPath>/gh`, ffmpeg into
  * `<toolsPath>/ffmpeg`, git into `<toolsPath>/git`, Python into
- * `<toolsPath>/python`, and the two source trees into `<toolsPath>/comfyui` and
- * `<toolsPath>/comfy-mcp`. The setting lives in `settings.json` as `toolsPath`;
- * empty means the default `<DSH home>/compression-tiers`, which is exactly where
- * earlier versions put `gh` and ffmpeg, so upgrading moves nothing.
+ * `<toolsPath>/python`, uv into `<toolsPath>/uv`, and the two source trees into
+ * `<toolsPath>/comfyui` and `<toolsPath>/comfy-mcp`. The setting lives in
+ * `settings.json` as `toolsPath`; empty means the default
+ * `<DSH home>/compression-tiers`, which is exactly where earlier versions put
+ * `gh` and ffmpeg, so upgrading moves nothing.
  *
  * `toolsPath` is the only place a managed binary's location comes from; nothing
  * else may hardcode a user-visible install directory.
  */
 
 /** Subdirectories of the root, one per managed component. */
-export const TOOL_DIRS = ['gh', 'git', 'ffmpeg', 'python', 'comfyui', 'comfy-mcp']
+export const TOOL_DIRS = ['gh', 'git', 'ffmpeg', 'python', 'uv', 'comfyui', 'comfy-mcp']
 
 /** Local diffusion models get their own folder, never mixed with the tools. */
 export const MODELS_DIR = 'models'
