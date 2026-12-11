@@ -120,10 +120,8 @@
 
 ## 分页索引
 
-- [docs/FACTS.md](docs/FACTS.md)：事实来源全文（唯一来源、阈值公式、皮肤、记忆、许可、控制、备份、Web / 桌面、回收站）。
-- [docs/CONSTRAINTS.md](docs/CONSTRAINTS.md)：工程约束第 1–30 条全文（每条的完整表述、边界与例外）。
-- [docs/VERIFY.md](docs/VERIFY.md)：验证要求全文（逐条断言点、临时目录约束、live 用例口径）。
-- [docs/MEDIA.md](docs/MEDIA.md)：媒体工具全文（取帧、字幕、转写与边界）。
-- [docs/INDEX.md](docs/INDEX.md)：仓库文档索引（README、UI、WEB-COMPUTER、MEDIA、BACKUP、SESSION-PURGE、HISTORY、locale、test）。
-- [docs/CHANGELOG.md](docs/CHANGELOG.md)：逐版本变更记录与本文件不再保留的版本历史。
-- [docs/HISTORY.md](docs/HISTORY.md)：1.0 – 2.10.1 的逐条变更归档。
+- 契约分页：[FACTS](docs/FACTS.md) · [CONSTRAINTS](docs/CONSTRAINTS.md) · [VERIFY](docs/VERIFY.md)。
+- 使用分页：[USAGE](docs/USAGE.md) · [LEVELS](docs/LEVELS.md) · [MODELS](docs/MODELS.md) · [COMPONENTS](docs/COMPONENTS.md) · [UPGRADE](docs/UPGRADE.md) · [COMPAT](docs/COMPAT.md) · [INTERFACE](docs/INTERFACE.md) · [TOOLS](docs/TOOLS.md)。
+- 规范与记录：[UI](docs/UI.md) · [WEB-COMPUTER](docs/WEB-COMPUTER.md) · [MEDIA](docs/MEDIA.md) · [BACKUP](docs/BACKUP.md) · [SESSION-PURGE](docs/SESSION-PURGE.md) · [CHANGELOG](docs/CHANGELOG.md) · [HISTORY](docs/HISTORY.md) · [INDEX](docs/INDEX.md)。
+
+每个分页的内容、阅读顺序与文档规范见 [docs/INDEX.md](docs/INDEX.md#文档清单)。

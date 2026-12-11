@@ -1,6 +1,6 @@
 # 压缩分档与综合工作台
 
-> DSH 插件 `dsh-harness-toolbox` · 版本 **3.16.10** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH 插件 `dsh-harness-toolbox` · 版本 **3.18.3** · `GPL-3.0-only` · [仓库](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 五档上下文压缩，加上一整套围着它的工作台：输入框上方的上下文试管、空白会话的本机用量看板、六套托管组件与两个本地模型、一套跟着 DSH 深浅自动切换的配色、全局与工作区规则、项目记忆、按会话绑定的仓库发布，以及一份放在 DSH 之外的本机会话快照。
 
@@ -101,7 +101,7 @@ DSH 只能归档会话、不能删除。删除是**会话级动作**：会话「
 
 ## 安装
 
-DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.16.10`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js `^24.22.3 || >=26.13.1`、DSH 运行时 `0.2.2-rc.3`（含）到 `0.3.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
+DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.18.3`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js `^24.22.3 || >=26.13.1`、DSH 运行时 `0.2.2-rc.3`（含）到 `0.3.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
 
 ## 边界与许可
 
@@ -109,6 +109,6 @@ DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版�
 - 托管组件装在可配置的下载根目录下，只把 `bin` 目录插到本进程 PATH 最前，不写系统环境变量；ComfyUI 与 ComfyUI MCP 只下载源码树，不建 venv、不装依赖、不启动服务。
 - 没有仓库列表，也没有推送按钮：多仓库由智能体在各自会话里调用 `github_push`。
 - 备份是本机快照，不是同步：不压缩、不上传、不调模型；只备注册表、会话日志、逐轮副本、热力图投影缓存、全局规则与插件设置，不备凭据、profile、Chrome 或工作区文件；恢复必须在 DSH 关闭时把文件复制回去。
-- 已知边界：托管源（gh / git / ffmpeg / Python）只有 Windows；推理滑块只在当前模型真的暴露两档以上时出现；本地模型不内置权重、不校验哈希（目前是 FLUX.2 [klein] 4B、DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic 的 GGUF Q4_K_M 与 Qwen4-35B-A3B-Uncensored 的 GGUF IQ4_XS）。完整清单见 [README](../README.md#兼容性与限制)。
+- 已知边界：托管源（gh / git / ffmpeg / Python）只有 Windows；推理滑块只在当前模型真的暴露两档以上时出现；本地模型不内置权重、不校验哈希（目前是 FLUX.2 [klein] 4B、DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic 的 GGUF Q4_K_M 与 Qwen4-35B-A3B-Uncensored 的 GGUF IQ4_XS）。完整清单见 [兼容性与限制](COMPAT.md)。
 - 许可 **GPL-3.0-only**（2.0.0 起，因为移植了上游 GPL 代码；1.10.3 及更早是 MIT）。二次开发须保留 [`LICENSE`](../LICENSE)、[`NOTICE`](../NOTICE) 与 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 的署名链。截图由离线渲染舞台运行本仓库前端源码生成，示例内容为虚构。
 

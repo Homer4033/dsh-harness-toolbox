@@ -1,6 +1,6 @@
 # Compression tiers & workbench
 
-> DSH plugin `dsh-harness-toolbox` · version **3.16.10** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
+> DSH plugin `dsh-harness-toolbox` · version **3.18.3** · `GPL-3.0-only` · [repository](https://github.com/Homer4033/dsh-harness-toolbox) · [npm](https://www.npmjs.com/package/dsh-harness-toolbox)
 
 Five context compression tiers plus the workbench around them: a context vial above the input, a local usage board for blank sessions, six managed components and two local models, one palette that follows the host theme, global and per-workspace rules, project memory, per-session repository publishing, and local session snapshots kept outside the DSH home.
 
@@ -101,7 +101,7 @@ DSH can archive a session but never delete it. Deletion is a **session action**:
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.16.10`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.18.3`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.3.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 
@@ -109,6 +109,6 @@ DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `ds
 - Managed components live under a configurable download root and only have their `bin` directories prepended to this process's PATH — the system environment is never written. ComfyUI and ComfyUI MCP only download source trees: no venv, no dependencies, no service.
 - There is no repository list and no push button: multiple repositories are handled by the agent calling `github_push` in each session.
 - Backups are local snapshots, not sync: nothing is compressed, uploaded or model-processed, and only the registry, transcripts, per-turn copies, the heatmap projection cache, global rules and this plugin's settings are covered — no credentials, profiles, Chrome or workspace files. Restoring means copying the files back while DSH is closed.
-- Known limits: the managed sources (gh / git / ffmpeg / Python) are Windows-only; the reasoning slider only appears when the current model really exposes two or more levels; the local models (FLUX.2 [klein] 4B, the DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic GGUF Q4_K_M and the Qwen4-35B-A3B-Uncensored GGUF IQ4_XS) ship no weights and verify no hashes. The full list is in the [README](README.en.md#compatibility-and-limits).
+- Known limits: the managed sources (gh / git / ffmpeg / Python) are Windows-only; the reasoning slider only appears when the current model really exposes two or more levels; the local models (FLUX.2 [klein] 4B, the DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic GGUF Q4_K_M and the Qwen4-35B-A3B-Uncensored GGUF IQ4_XS) ship no weights and verify no hashes. The full list is in [compatibility and limits](COMPAT.md).
 - Licensed **GPL-3.0-only** (since 2.0.0, because it ports upstream GPL code; 1.10.3 and older were MIT). Forks must keep the attribution chain in [`LICENSE`](../LICENSE), [`NOTICE`](../NOTICE) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). The screenshots are produced by the offline render stage running this repository's own front-end source; their content is invented.
 

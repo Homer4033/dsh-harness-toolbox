@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.18.3 — 2026-12-11
+
+- **文档按主题拆页，README 收回入口职责**（用户：「文档怎么乱乱的、看看别人编的文档。D:\DSH工作区\视觉小说」→「开始」）：参考项目的 README 只有 81 行、docs 索引带阅读路线与文档规范，而本仓库 README 有 594 行、40+ 个标题，把安装、使用、五档、组件、技术细节、限制、许可、开发全塞在一页。本版只动文档，代码与测试不变：
+  - README 594 → 127 行：只留一句话简介、目录、快速开始、当前功能（10 条）、目录结构、文档入口表、工程约束、许可与致谢；三张预览图与实现细节迁到新分页。
+  - 新增八个分页（每页一个主题、带 `## 目录`）：[USAGE.md](USAGE.md)（七个分页 / 规则 / 记忆 / 备份与导出 / 回收站）、[LEVELS.md](LEVELS.md)、[MODELS.md](MODELS.md)（三行模型 + 两个本地 provider + 流式超时）、[COMPONENTS.md](COMPONENTS.md)、[INTERFACE.md](INTERFACE.md)（试管 / dock 行 / 看板 / 滑块 / 皮肤 / 美术）、[TOOLS.md](TOOLS.md)、[COMPAT.md](COMPAT.md)、[UPGRADE.md](UPGRADE.md)。
+  - [INDEX.md](INDEX.md) 改成阅读路线 + 文档清单表格 + 文档规范 + 维护规则 + 仓库根文件；`AGENTS.md` 的「分页索引」改为三组紧凑指针（29,999 → 29,889 字节），新分页全部挂上锚点。
+  - `docs/DETAIL.md` / `docs/DETAIL.zh.md` 的「已知边界」链到新的 COMPAT.md，不再指向 README 上已不存在的锚点。
+  - 无代码变化：`npm test` 544 条仍全绿；`check:instructions`（26 个 markdown、683 链接、21 个 docs 分页）/ `check:secrets` 全绿。
+
 ## 3.18.2 — 2026-12-11
 
 - **本地路由按模型放宽 pi-ai 流空闲超时**（用户实测：Qwen4 在 DSH 里报 `pi-ai stream idle timeout after 300000ms`，重试约 20 分钟）：Qwen4 在这台 8GB/16GB 机器上预填充约 46 tok/s，DSH 的 ~1.8 万 token 系统提示意味着首 token 约 6.5 分钟，超过 pi-ai 默认的 300 秒，请求于是在首个 token 前被判超时并反复重试。现在 provider profile 带 `streamIdleTimeoutMs`：9B **600,000**、Qwen4 **900,000**（来源是 `LOCAL_MODELS` 的 `streamIdleMs`）；`ensureLocalRoute` 把它列进自有事实，存量 profile 会重写一次。
