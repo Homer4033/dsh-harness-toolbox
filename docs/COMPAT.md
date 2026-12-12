@@ -21,7 +21,7 @@
 ## 运行环境
 
 - Node.js `^24.22.3 || >=26.13.1`（桌面版自带 24.22.3，手装环境与 DSH 自身的 Node 要求一致）。
-- DSH 运行时 `>=0.2.2-rc.3 <0.3.0`，写在 `package.json` 的 `engines.dsh`，加载器据此拒绝不兼容版本。
+- DSH 运行时 `>=0.2.2-rc.3 <0.4.0`，写在 `package.json` 的 `engines.dsh`，加载器据此拒绝不兼容版本。0.3.0 这条线（`0.3.0-alpha.1`、`0.3.0-rc.1` 与正式版）都在范围内；DSH 用 `includePrerelease: true` 求值（`@deepseek-ai/dsh-app-boot`），范围里写的是发行线而不是某个预发布串。
 - 桌面控制只有 Windows；Linux / macOS 上面板与其它工具照常，电脑页显示不可用。
 
 ## 档位与窗口

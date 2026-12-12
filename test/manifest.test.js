@@ -40,6 +40,17 @@ test('the patch inserts this bundle by its package name', () => {
   assert.match(patch, new RegExp(`name: ${manifest.name}`))
 })
 
+test('the runtime range covers the DSH 0.3.0 line and stops at 0.4.0', () => {
+  // DSH evaluates `engines.dsh` through semver with `includePrerelease: true`
+  // (`@deepseek-ai/dsh-app-boot`), so the range must name the 0.3.0 release
+  // line, not only its stable spelling: 0.2.2-rc.3 and 0.2.2-rc.5 (still
+  // installed today), 0.3.0-alpha.1 and 0.3.0-rc.1 all satisfy it, and the
+  // 0.4.0 release line is refused. `engines.node` tracks DSH 0.3.0's own
+  // requirement.
+  assert.equal(manifest.engines.dsh, '>=0.2.2-rc.3 <0.4.0')
+  assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
+})
+
 test('both locales carry display metadata and a real detail document', () => {
   for (const [locale, detail, contents] of [
     ['en', 'docs/DETAIL.md', '## Table of contents'],

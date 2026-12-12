@@ -2,6 +2,18 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.20.0 — 2026-12-12
+
+- **适配 DSH 0.3.0**（用户：「DeepSeek Harness 官方发布 v0.3.0-alpha，插件适配到该版本」→「插件适配好，上传到github、通过npm发布」）：从 npm 取了 `@deepseek-ai/dsh@0.3.0-rc.1`（与 `0.3.0-alpha.1` 对照）以及实际接触到的 tools / system-prompt / host-webserver / home-paths / session / session-store / session-persistence / session-projection / agent / agent-preset-registry / compaction / llm / settings / config-editor / attachment / working-directory / workspace / client-connection / api-session-controller / speech-to-text / app-boot 包，按 `docs/upgrade-guide/` 里 `v0.2.2-rc.5` → `v0.3.0-alpha.1` 的五节指南逐条核对。结论：**宿主面没有会抛错的变化，只有一处能力被移走**。
+  - **版本门**：`engines.dsh` 从 `>=0.2.2-rc.3 <0.3.0` 放宽为 `>=0.2.2-rc.3 <0.4.0`。DSH 用 `semver.satisfies(..., { includePrerelease: true })` 求值（`@deepseek-ai/dsh-app-boot`），旧范围其实只挡住 `0.3.0` 正式版、挡不住 alpha / rc；新范围把 0.3.0 整条线（`0.3.0-alpha.1`、`0.3.0-rc.1`、`0.3.0`）都放进来，同时继续接受 `0.2.2-rc.3` ~ `0.2.2-rc.5`。
+  - **唯一的退化与修法**：0.3.0 删掉了 `sessionProjectionCache.cachedSnapshot()` / `cachedPredecessorTitle()`（指南 `v0.2.3-alpha.4/projection-cache-cached-snapshot-options`）。回收站的 `restoredProjections()` 改为先读 `ctx.sessionProjections.getProjectionsFromCache(header, ['title','sessionListMetadata'])`，读不到再按 `{ acceptLowerFormatVersion: true }` 只回读 `title`，都拿不到才回落旧的 cache face（`v0.2.2` 只有它）；两条路径都 fail-soft，恢复仍只 rename + 重挂 + 发 `api-session/added`。新增 `projectionBlock()` 统一两边回包的形状。
+  - **核对过、不用改的**：`defineTool()` 与 `ctx.tools.register(tool)`（第二个参数 `{ when }` 被删，本插件从没用过）、`ctx.systemPrompt.section()`、`webServer.register({ kind: 'exact' })`、`connection.admit()`（0.3.0 只剩它，`src/http.js` 的双路径早就兼容）、`agentPresets` 的预设结构、`session/event` 与 `api-session/added|removed` 负载、`attachments.saveImage()`、`speechToText.resolve()/transcribe()`、`llm.listProviders()/stream()`、`settings.update()`、`workingDirectory.get()`、会话日志仍是 `session.v4.jsonl`（格式版本 4）。
+  - **客户端不用改**：`client.js` 从共享模块表拿 React（没有自带 React 18，也没用到 React 19 删掉的 API），新增的 `[data-slot-item]` / `[data-slot-factory]` / `[data-slot-children]` 包裹层都在 `.ct-page` 之外，皮肤走 `theme.overrideTokens` 服务而不是私有 `hooks.theme`，六个槽位一个都没被移除。
+- **顺手修：主动压缩的摘要一直没记上**。`compaction/summary` 的 `data.summary` 是 `ContentBlock[]`（0.2.2 与 0.3.0 都一样），3.11.6 却按字符串读，于是「上次压缩摘要」永远是空的。新增 `summaryText()`：拼 `type: 'text'` 的块、跳过图片等非文本块、兼容旧日志里的字符串。
+- 测试 545 → **549**：`test/session-purge.test.js` 新增两条（0.3.0 走 projection registry 并回读 lower-format、0.2.2 没有 registry 时回落 cache），`test/manifest.test.js` 新增一条钉住 `engines.dsh` / `engines.node`，`test/manual-compact.test.js` 的摘要用例改成真实 `ContentBlock[]` 形状并补 `summaryText()` 的解析断言。
+- 文档：AGENTS.md 的事实来源、`docs/FACTS.md`、`docs/COMPAT.md`、`docs/VERIFY.md`、README 中英（版本号、DSH 徽章、要求句、安装示例）、`docs/DETAIL.md` / `docs/DETAIL.zh.md` 同步。
+- `npm test` 549 条、`check:instructions`、`check:secrets` 全绿；npm 发布 3.20.0、GitHub tag `v3.20.0`。
+
 ## 3.19.0 — 2026-12-11
 
 - **托管组件新增 uv**（用户：「UV 加入组件下载。」）：uv 是 Astral 的 Python 包管理器，装解释器与依赖时比 pip / venv 快得多。现在它是「模型和组件」页的第七行，和其它组件同一张卡片、同一套按钮：

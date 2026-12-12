@@ -35,6 +35,7 @@ function makePurger(home, options = {}) {
   const pinCalls = []
   const cacheDeletes = []
   const storeDetaches = []
+  const projectionCalls = []
   const workspace = {
     id: 'ws1',
     path: 'D:\\demo',
@@ -112,6 +113,25 @@ function makePurger(home, options = {}) {
       return (options.headers || []).map((header) => ({ header }))
     },
   })
+  // DSH 0.3.0 moved the zero-I/O projection read onto `sessionProjections`;
+  // `projections: false` reproduces a 0.2.2 host that only has the cache face.
+  if (options.projections !== false) {
+    services.set('sessionProjections', {
+      getProjectionsFromCache(header, keys, readOptions) {
+        projectionCalls.push({
+          id: header.id,
+          keys: Array.isArray(keys) ? [...keys] : [],
+          lowerFormat: readOptions?.acceptLowerFormatVersion === true,
+        })
+        if (!options.titles || typeof options.titles[header.id] !== 'string') return undefined
+        const onlyLower = Array.isArray(options.onlyLowerFormat) && options.onlyLowerFormat.includes(header.id)
+        if (onlyLower && readOptions?.acceptLowerFormatVersion !== true) return undefined
+        const values = {}
+        for (const key of keys || []) if (key === 'title') values.title = options.titles[header.id]
+        return { asOfSeq: 7, values }
+      },
+    })
+  }
   const base = {
     get(name) {
       return services.get(name)
@@ -149,6 +169,7 @@ function makePurger(home, options = {}) {
     pinCalls,
     cacheDeletes,
     storeDetaches,
+    projectionCalls,
   }
 }
 
@@ -349,6 +370,50 @@ test('restore puts the directory back, re-attaches the workspace and announces t
     assert.equal(added.payload.sessionId, 'alpha')
     assert.equal(added.payload.cwd, 'D:\\demo')
     assert.equal(added.payload.running, false)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('a binned row reads the projection registry first, then the lower-format probe (DSH 0.3.0)', async () => {
+  const home = makeHome()
+  try {
+    const root = join(home, 'sessions')
+    makeSession(root, 'binned', { cwd: 'D:\\demo' })
+    const binned = join(home, 'compression-tiers', 'session-trash', PROJECT, 'binned')
+    mkdirSync(binned, { recursive: true })
+    writeFileSync(join(binned, 'session.v4.jsonl'), `${JSON.stringify({ id: 'binned', cwd: 'D:\\demo', createdAt: 1 })}\n`)
+    const world = makePurger(home, {
+      headers: headersOf([{ id: 'binned' }]),
+      titles: { binned: 'Binned title' },
+      onlyLowerFormat: ['binned'],
+    })
+    const payload = await world.purger.list()
+    assert.equal(payload.pending[0].title, 'Binned title')
+    // Current format first, then `acceptLowerFormatVersion` for the title row.
+    assert.deepEqual(world.projectionCalls.map((call) => call.lowerFormat), [false, true])
+    assert.deepEqual(world.projectionCalls[1].keys, ['title'])
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('a 0.2.2 host without the projection registry still reads the cache face', async () => {
+  const home = makeHome()
+  try {
+    const root = join(home, 'sessions')
+    makeSession(root, 'binned', { cwd: 'D:\\demo' })
+    const binned = join(home, 'compression-tiers', 'session-trash', PROJECT, 'binned')
+    mkdirSync(binned, { recursive: true })
+    writeFileSync(join(binned, 'session.v4.jsonl'), `${JSON.stringify({ id: 'binned', cwd: 'D:\\demo', createdAt: 1 })}\n`)
+    const world = makePurger(home, {
+      headers: headersOf([{ id: 'binned' }]),
+      titles: { binned: 'Binned title' },
+      projections: false,
+    })
+    const payload = await world.purger.list()
+    assert.equal(payload.pending[0].title, 'Binned title')
+    assert.equal(world.projectionCalls.length, 0)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

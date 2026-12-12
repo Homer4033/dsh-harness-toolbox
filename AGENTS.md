@@ -31,7 +31,7 @@
 - 会话发布目标：`settings.json` 的 `sessionRepos`（会话 id → `owner/name`），`github_push` 把它变成 `<url>.git` 作为 `target`，无绑定回落 `github.remote`。
 - 音视频托管源：`src/ffmpeg.js` 的 `SOURCES`；源码树与 git / Python 托管源：`src/components.js` 的 `COMPONENTS`（ComfyUI tag `v0.46.0`、MCP commit `6c43880`、MinGit `2.56.1`、Python `3.11.18+20261110`、uv `0.13.14`，资产键 `any` 的源码树不分平台）。
 - 组件行：`src/component-rows.js` 的 `COMPONENT_ORDER` 与三个 mapper；面板不得自行拼装组件状态、版本或路径。
-- 运行时兼容：`package.json` 的 `engines.dsh`（当前 `>=0.2.2-rc.3 <0.3.0`）。
+- 运行时兼容：`package.json` 的 `engines.dsh`（当前 `>=0.2.2-rc.3 <0.4.0`）。
 - 插件显示名：`locale/zh.json` / `locale/en.json` 的 `meta.title` + `client.js` 两个 `DICTIONARIES` 的 `title` + README H1 / 三处 `alt` + `package.json` description，六处同步；**包名、加载器 id、槽位 id、状态目录 `<DSH home>/compression-tiers` 与工具名一律不动**。
 - 官方阈值公式：`floor(min(W × thresholdRatio, W − O − 65,536))`，逐字保留 `(W − O) × retainRatio`。
 - 皮肤：`client.js` 的 `SKIN_FAMILIES.cool`（深色深空黑曜、浅色白昼冷晶）与 `SKIN_PALETTES`（只有 `auto`）；没有 `appearance` 字段，旧配置读时丢弃、不写回。

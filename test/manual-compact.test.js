@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attachCompactQueue, COMPACT_TOOL_NAME, resolveCompaction } from '../src/manual-compact.js'
+import { attachCompactQueue, COMPACT_TOOL_NAME, resolveCompaction, summaryText } from '../src/manual-compact.js'
 
 /**
  * A context whose `session/event` subscription can be fired by hand, plus an
@@ -175,11 +175,21 @@ test('the compaction summary is captured and handed to the panel record', async 
   h.turnEnds()
   await waitFor(() => h.calls.compact === 1, 'the compaction call')
   h.fire({ type: 'compaction/start', data: { turn: null } })
-  h.fire({ type: 'compaction/summary', data: { summary: '  distilled summary  ' } })
+  // The event carries `data.summary: ContentBlock[]`, not a string.
+  h.fire({ type: 'compaction/summary', data: { summary: [{ type: 'text', text: '  distilled summary  ' }] } })
   h.fire({ type: 'compaction/end', data: { turn: null } })
   gate.resolve({ shadowedSeqs: [1, 2], shadowedTokenCount: 42 })
   await waitFor(() => finished.length === 1, 'the finished record')
   assert.equal(finished[0].ok, true)
   assert.equal(finished[0].summary, '  distilled summary  ')
   assert.equal(finished[0].tokens, 42)
+})
+
+test('a summary payload is read from its text blocks, and a plain string still works', () => {
+  assert.equal(summaryText([{ type: 'text', text: 'one' }, { type: 'text', text: 'two' }]), 'one\ntwo')
+  // Images carry no prose; a summary without text contributes nothing.
+  assert.equal(summaryText([{ type: 'image', mediaType: 'image/png' }, { type: 'text', text: 'kept' }]), 'kept')
+  assert.equal(summaryText([{ type: 'image', mediaType: 'image/png' }]), '')
+  assert.equal(summaryText('plain'), 'plain')
+  assert.equal(summaryText(undefined), '')
 })

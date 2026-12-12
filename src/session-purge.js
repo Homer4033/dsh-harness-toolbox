@@ -200,6 +200,19 @@ export async function removeSpillDirectories(sessionId) {
 }
 
 /**
+ * Normalize one zero-I/O projection read to `{ kind, asOfSeq, values }`.
+ *
+ * DSH 0.2.2's `sessionProjectionCache.cachedSnapshot()` and 0.3.0's
+ * `sessionProjections.getProjectionsFromCache()` answer the same shape; an empty
+ * or malformed block becomes `undefined` so the caller announces no hint.
+ */
+function projectionBlock(block) {
+  if (block === undefined || block === null || typeof block.values !== 'object' || block.values === null) return undefined
+  if (Object.keys(block.values).length === 0) return undefined
+  return { kind: 'cached', asOfSeq: block.asOfSeq, values: block.values }
+}
+
+/**
  * The purge operation, owned by the plugin context.
  *
  * `ctx` is the Cordis-like context the plugin runs in: collaborators are
@@ -571,18 +584,35 @@ export class SessionPurger {
   }
 
   /**
-   * The listing projections of one session, read-only, through the cache's own
-   * `cachedSnapshot` face and two known keys. Every failure is `undefined`.
+   * The listing projections of one session, read-only.
+   *
+   * DSH 0.3.0 moves the zero-I/O read onto `sessionProjections` and drops the
+   * cache's `cachedSnapshot` / `cachedPredecessorTitle` faces (upgrade guide
+   * `v0.2.3-alpha.4/projection-cache-cached-snapshot-options`), while 0.2.2 only
+   * has the cache. Probe the projection registry first — current format, then
+   * `acceptLowerFormatVersion` for the `title` row — and fall back to the cache.
+   * Both faces answer the same `{ asOfSeq, values }` block; every failure is
+   * `undefined`, so a restored row simply announces no projection hint.
    */
   restoredProjections(header) {
     try {
+      const projections = this.service('sessionProjections')
+      if (projections !== undefined && typeof projections.getProjectionsFromCache === 'function') {
+        let block
+        try {
+          block = projections.getProjectionsFromCache(header, ['title', 'sessionListMetadata'])
+            ?? projections.getProjectionsFromCache(header, ['title'], { acceptLowerFormatVersion: true })
+        } catch {
+          // A registry that cannot answer must not hide the cache face below.
+          block = undefined
+        }
+        const restored = projectionBlock(block)
+        if (restored !== undefined) return restored
+      }
       const cache = this.service('sessionProjectionCache')
       if (cache === undefined || typeof cache.cachedSnapshot !== 'function') return undefined
-      const block = cache.cachedSnapshot(header, ['title', 'sessionListMetadata'])
-        ?? (typeof cache.cachedPredecessorTitle === 'function' ? cache.cachedPredecessorTitle(header) : undefined)
-      if (block === undefined || typeof block.values !== 'object' || block.values === null) return undefined
-      if (Object.keys(block.values).length === 0) return undefined
-      return { kind: 'cached', asOfSeq: block.asOfSeq, values: block.values }
+      return projectionBlock(cache.cachedSnapshot(header, ['title', 'sessionListMetadata'])
+        ?? (typeof cache.cachedPredecessorTitle === 'function' ? cache.cachedPredecessorTitle(header) : undefined))
     } catch {
       return undefined
     }

@@ -26,6 +26,25 @@ const QUEUE_TTL_MS = 10 * 60_000
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/**
+ * The text of one `compaction/summary` payload.
+ *
+ * `data.summary` is a `ContentBlock[]` in DSH 0.2.2 and 0.3.0 (a single text
+ * block in practice, because the official engine summarizes into text), so a
+ * plain string is only the defensive shape older logs may carry. Non-text
+ * blocks carry no summary prose and are skipped; multiple text blocks are
+ * joined with one newline.
+ */
+export function summaryText(summary) {
+  if (typeof summary === 'string') return summary
+  if (!Array.isArray(summary)) return ''
+  const parts = []
+  for (const block of summary) {
+    if (block && block.type === 'text' && typeof block.text === 'string') parts.push(block.text)
+  }
+  return parts.join('\n')
+}
+
 function safeGet(ctx, name) {
   if (!ctx || typeof ctx.get !== 'function') return undefined
   try {
@@ -148,8 +167,9 @@ export function attachCompactQueue(ctx, deps) {
       }
       if (job.state === 'running' && event.type === 'compaction/summary') {
         // The summary is written before `compaction/end`; keep the text so the
-        // panel can show what the last proactive compaction produced.
-        const summary = event.data && typeof event.data.summary === 'string' ? event.data.summary : ''
+        // panel can show what the last proactive compaction produced. The event
+        // carries `data.summary: ContentBlock[]`, not a string.
+        const summary = summaryText(event.data && event.data.summary)
         if (summary.trim() !== '') job.summary = summary
         return
       }
