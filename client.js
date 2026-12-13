@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.21.0'
+    const PLUGIN_VERSION = '3.22.0'
     // Desktop control is frozen (3.21.0): the official Computer Use bundle owns
     // it now, so the panel keeps no computer page and the host registers no
     // `computer_use` tool. The page component stays in this file so thawing is
@@ -689,6 +689,13 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlRelease: '释放',
         controlReleaseHint: '只让出当前租约，不记为人工停止（下一个动作会重新取得）',
         backupTitle: '本地备份',
+        backupAutoTitle: '自动快照',
+        backupAutoOn: '自动快照已开',
+        backupAutoOff: '自动快照已关',
+        backupAutoEnable: '开启自动快照',
+        backupAutoDisable: '关闭自动快照',
+        backupAutoHours: '间隔（小时）',
+        backupAutoNext: '下次自动',
         backupTurnsOn: '每轮备份已开',
         backupTurnsOff: '每轮备份已关',
         backupTurnsEnable: '开启每轮备份',
@@ -1062,6 +1069,13 @@ const CONTROL_API = '/compression-tiers/api/control'
         controlRelease: 'Release',
         controlReleaseHint: 'Give up the current lease only; the next action takes a new one',
         backupTitle: 'Local backups',
+        backupAutoTitle: 'Automatic snapshot',
+        backupAutoOn: 'Automatic snapshot on',
+        backupAutoOff: 'Automatic snapshot off',
+        backupAutoEnable: 'Turn on automatic snapshot',
+        backupAutoDisable: 'Turn off automatic snapshot',
+        backupAutoHours: 'Interval (hours)',
+        backupAutoNext: 'Next automatic',
         backupTurnsOn: 'Per-turn backup on',
         backupTurnsOff: 'Per-turn backup off',
         backupTurnsEnable: 'Turn on per-turn backup',
@@ -5682,15 +5696,18 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
 
     /**
      * Local backups of the workspace registry and the session logs. The page
-     * owns its own polling: the snapshot is taken by the host, and only the
-     * `running` flag needs watching. Every action button stays rendered and
-     * explains itself when the scheduler is busy or the platform cannot open a
-     * folder; the state lines are values, paths and the last result only.
+     * owns its own polling: the snapshot is taken by the host (on the automatic
+     * clock or on demand), and only the `running` flag needs watching. Every
+     * action button stays rendered and explains itself when a run is busy or
+     * the platform cannot open a folder; the state lines are values, paths and
+     * the last result only.
      */
     function BackupPage(props) {
       const t = props.t
       const [payload, setPayload] = React.useState(null)
       const [turnsEnabled, setTurnsEnabled] = React.useState(true)
+      const [autoEnabled, setAutoEnabled] = React.useState(true)
+      const [autoHoursDraft, setAutoHoursDraft] = React.useState('24')
       const [pathDraft, setPathDraft] = React.useState('')
       const [keepDraft, setKeepDraft] = React.useState('7')
       const [turnsKeepDraft, setTurnsKeepDraft] = React.useState('50')
@@ -5703,9 +5720,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
       const storage = backup && typeof backup.storage === 'string' ? backup.storage : ''
       const sqlite = storage === 'sqlite'
       const turns = backup && backup.turns ? backup.turns : null
+      const auto = backup && backup.auto ? backup.auto : null
       const limits = backup && backup.limits
         ? backup.limits
-        : { minKeep: 1, maxKeep: 30, minTurnKeep: 1, maxTurnKeep: 200 }
+        : { minKeep: 1, maxKeep: 30, minAutoHours: 1, maxAutoHours: 168, minTurnKeep: 1, maxTurnKeep: 200 }
 
       React.useEffect(function () {
         mounted.current = true
@@ -5724,6 +5742,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         const state = body && body.backup ? body.backup : null
         if (state && state.running !== true && syncDraft !== false) {
           setTurnsEnabled(state.turns && state.turns.enabled === true)
+          setAutoEnabled(state.auto && state.auto.enabled === true)
+          setAutoHoursDraft(String(state.auto && state.auto.intervalHours !== undefined ? state.auto.intervalHours : 24))
           setPathDraft(typeof state.path === 'string' ? state.path : '')
           setKeepDraft(String(state.keep))
           setTurnsKeepDraft(String(state.turns && state.turns.keep !== undefined ? state.turns.keep : 50))
@@ -5808,6 +5828,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           action: 'save',
           path: pathDraft,
           keep: Number(keepDraft),
+          autoEnabled: autoEnabled,
+          autoHours: Number(autoHoursDraft),
           turnsEnabled: turnsEnabled,
           turnsKeep: Number(turnsKeepDraft),
         }, t('backupSaved'))
@@ -5844,15 +5866,23 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         setMessage('')
       }
 
+      function toggleAuto() {
+        setAutoEnabled(function (value) { return !value })
+        setMessage('')
+      }
+
       const dirty = Boolean(backup) && (
         Boolean(backup.turns && backup.turns.enabled === true) !== turnsEnabled
+        || Boolean(backup.auto && backup.auto.enabled === true) !== autoEnabled
+        || String(backup.auto && backup.auto.intervalHours) !== autoHoursDraft
         || String(backup.path || '') !== pathDraft.trim()
         || String(backup.keep) !== keepDraft
         || String(backup.turns && backup.turns.keep) !== turnsKeepDraft
       )
       const statusText = !backup
         ? t('loading')
-        : (turns && turns.enabled ? t('backupTurnsOn') : t('backupTurnsOff'))
+        : (auto && auto.enabled ? t('backupAutoOn') : t('backupAutoOff'))
+          + ' · ' + (turns && turns.enabled ? t('backupTurnsOn') : t('backupTurnsOff'))
       const rootText = backup
         ? t('backupRoot') + t('sep') + backup.root + (backup.path ? '' : ' · ' + t('backupPathDefault'))
         : ''
@@ -5860,6 +5890,13 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         ? t('backupKeep') + t('sep') + backup.keep
           + ' · ' + t('backupLast') + t('sep') + (backup.lastRunAt ? timeLabel(backup.lastRunAt) : t('backupNever'))
           + (running ? ' · ' + t('backupRunning') : '')
+        : ''
+      const autoText = backup
+        ? t('backupAutoTitle') + t('sep') + (auto && auto.enabled ? t('backupAutoOn') : t('backupAutoOff'))
+          + ' · ' + t('backupAutoHours') + t('sep') + (auto ? auto.intervalHours : '—')
+          + (backup.nextRunAt && auto && auto.enabled
+            ? ' · ' + t('backupAutoNext') + t('sep') + timeLabel(backup.nextRunAt)
+            : '')
         : ''
       const turnReport = turns && turns.lastReport ? turns.lastReport : null
       const turnsText = backup
@@ -5903,6 +5940,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
           h('p', { className: 'ct-note', role: 'status' }, statusText)),
         rootText ? h('p', { className: 'ct-note' }, rootText) : null,
         snapshotText ? h('p', { className: 'ct-note' }, snapshotText) : null,
+        autoText ? h('p', { className: 'ct-note' }, autoText) : null,
         turnsText ? h('p', { className: 'ct-note' }, turnsText) : null,
         sqlite ? h('p', { className: 'ct-note ct-note--error', role: 'status' }, t('backupSqliteNote')) : null,
         reportText ? h('p', { className: 'ct-note' }, reportText) : null,
@@ -5929,6 +5967,17 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             onChange: function (event) { setKeepDraft(event.target.value) },
           })),
         h('label', { className: 'ct-field' },
+          h('span', null, t('backupAutoHours')),
+          h('input', {
+            className: 'ct-input',
+            type: 'number',
+            min: String(limits.minAutoHours),
+            max: String(limits.maxAutoHours),
+            value: autoHoursDraft,
+            disabled: busy,
+            onChange: function (event) { setAutoHoursDraft(event.target.value) },
+          })),
+        h('label', { className: 'ct-field' },
           h('span', null, t('backupTurnsKeep')),
           h('input', {
             className: 'ct-input',
@@ -5940,6 +5989,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
             onChange: function (event) { setTurnsKeepDraft(event.target.value) },
           })),
         actionRow([
+          actionButton('backupAutoToggle', autoEnabled ? t('backupAutoDisable') : t('backupAutoEnable'), {
+            disabled: busy,
+            onClick: toggleAuto,
+          }),
           actionButton('backupTurnsToggle', turnsEnabled ? t('backupTurnsDisable') : t('backupTurnsEnable'), {
             disabled: busy,
             onClick: toggle,

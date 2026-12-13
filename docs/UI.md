@@ -281,11 +281,12 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 
 ## 本地备份页
 
-- 导航第七项 `backup`（中「备份」/ 英 `Backups`），页内一张 `.ct-panel[data-backup]`：标题行（标题 + 每轮备份状态）→ 目录 `.ct-note` → 快照保留 / 上次快照 `.ct-note` → 每轮备份状态 `.ct-note` → 上次结果 `.ct-note` → 三个 `.ct-field`（备份目录文本、快照保留份数、每轮保留轮数）→ 动作行 → `快照` `.ct-list` → `.ct-status`。
-- 页面只放值、路径与结果：目录、上次快照时间、每轮备份最后时间与错误、上次快照结果（成功 / 失败、文件数、字节数、清理数、错误数）。**不写教学段、原理段或操作步骤**（第 15 条），空目录就用输入框的 `placeholder` 显示默认目录，并在状态行追加「默认目录」。
+- 导航第六项 `backup`（中「备份」/ 英 `Backups`），页内一张 `.ct-panel[data-backup]`：标题行（标题 + 自动快照状态 + 每轮备份状态）→ 目录 `.ct-note` → 快照保留 / 上次快照 `.ct-note` → 自动快照状态 `.ct-note`（开关、间隔、下次时间）→ 每轮备份状态 `.ct-note` → 上次结果 `.ct-note` → 四个 `.ct-field`（备份目录文本、快照保留份数、自动快照间隔、每轮保留轮数）→ 动作行 → `快照` `.ct-list` → `.ct-status`。
+- 页面只放值、路径与结果：目录、上次快照时间、自动快照开关 / 间隔 / 下次时间、每轮备份最后时间与错误、上次快照结果（成功 / 失败、文件数、字节数、清理数、错误数）。**不写教学段、原理段或操作步骤**（第 15 条），空目录就用输入框的 `placeholder` 显示默认目录，并在状态行追加「默认目录」。
 - **SQLite 会话存储（3.11.6）**：`backup.storage === 'sqlite'` 时，目录行下面多一条 `.ct-note--error`（`backupSqliteNote`）说明快照不含会话日志；`backupExport` 置灰，`title` 写 `backupExportSqlite`。其余动作与按钮照常常显；`storage` 为 `jsonl` 或缺失时不渲染这条注记。
-- 五个动作按钮常显：`backupTurnsToggle`（开启·关闭每轮备份）、`backupSave`（干净时置灰，`title` 写「没有未保存的更改」）、`backupRun`（主操作，正在拍快照时置灰并写「正在备份…」）、`backupOpen`（平台不能打开目录时置灰并写原因）、`backupExport`（SQLite 存储时置灰并写原因）。全部经 `actionButton()` / `actionRow()`。
-- **每轮增量（3.12.0）**：`turn/end` 后宿主只复制该会话日志到 `<备份根>/turns/...`，同时把新会话热力图的投影缓存镜像到 `<备份根>/heatmap/sessions/`；面板只显示上次时间 / 错误与「开启·关闭」按钮；没有时间间隔、没有「下次」。
+- 六个动作按钮常显：`backupAutoToggle`（开启·关闭自动快照）、`backupTurnsToggle`（开启·关闭每轮备份）、`backupSave`（干净时置灰，`title` 写「没有未保存的更改」）、`backupRun`（主操作，正在拍快照时置灰并写「正在备份…」）、`backupOpen`（平台不能打开目录时置灰并写原因）、`backupExport`（SQLite 存储时置灰并写原因）。全部经 `actionButton()` / `actionRow()`。
+- **自动快照（3.22.0）**：间隔输入框是 1–168 小时的数字框，旁边是「开启·关闭自动快照」按钮；状态行显示开关、间隔与下一次自动时间（`nextRunAt`，从未跑过时省略）。开关与间隔都走 `backupSave` 保存（`autoEnabled` / `autoHours`），面板不直接改。
+- **每轮增量（3.12.0）**：`turn/end` 后宿主只复制该会话日志到 `<备份根>/turns/...`，同时把新会话热力图的投影缓存镜像到 `<备份根>/heatmap/sessions/`；面板只显示上次时间 / 错误与「开启·关闭」按钮，没有间隔与「下次」——间隔只属于完整快照。
 - 快照列表复用 `.ct-list` + `.ct-item`：行首是快照名（`.ct-item-name`，`data-snapshot` 供测试定位）、`live` 标记（`.ct-item-pin`）与「N 个文件 · N 个错误」（`.ct-item-state`），行内 `.ct-item-path` 写创建时间 · 大小 · 插件版本。没有快照时写「还没有快照」；最多画前 20 行，避免一份异常长的历史把页面撑爆。
 - 数据只走 `GET/POST /compression-tiers/api/backup`：GET 返回 `backup` 状态与 `snapshots`，POST 只接受 `save` / `run` / `open`；`run` 回 202，页面在 `running` 为真时每 1.5 秒静默刷新，结束后自动停。目录必须是 DSH home 之外的绝对路径，面板把接口的 400 原文显示在状态行里。
 - `backupExport`（「导出可导入包」）：按需把会话导出成 chat.deepseek.com 导出格式 v3 的 ZIP，落在备份根 `import/`；`title` 必须写明「可移植副本、不是恢复路径」。运行中与其它动作一样置灰。
@@ -425,7 +426,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 卡片仍是 20px 圆角、同一套玻璃配方；导航栏比卡片低一层。
 - [ ] 导航栏 `sticky` 的 `top` 是 0，导航栏顶部与第一张卡片同一水平线；`.ct-page` 有 `scrollbar-gutter: stable`，切分页时外壳不会横向挪动。
 - [ ] 导航里**没有第六个分页**（电脑页 3.21.0 冻结），`pages` 里也不构建它；解冻后才检查页面本身（`computerSave` 一个动作按钮、状态三条 + 错误注记、审计行四列）。浮层固定在右下角、active/stopped 两种按钮，不占 dock 行，冻结后仍然如此。
-- [ ] 备份页：第七个分页在导航里，页面只有值 / 路径 / 结果，没有教学段；五个动作按钮常显（保存干净时置灰、拍快照时禁用「立即备份」「打开」与「导出可导入包」并写原因、平台不支持打开目录时禁用「打开」、SQLite 会话存储时禁用导出并写原因），快照列表为空时写「还没有快照」；每轮备份只显示开关与保留轮数，没有间隔 / 下次。SQLite 时另有一条 `.ct-note--error` 说明快照不含会话日志。
+- [ ] 备份页：第六个分页在导航里，页面只有值 / 路径 / 结果，没有教学段；六个动作按钮常显（保存干净时置灰、拍快照时禁用「立即备份」「打开」与「导出可导入包」并写原因、平台不支持打开目录时禁用「打开」、SQLite 会话存储时禁用导出并写原因），快照列表为空时写「还没有快照」；自动快照有开关、1–168 小时间隔与下次时间，每轮备份只显示开关与保留轮数（没有间隔 / 下次）。SQLite 时另有一条 `.ct-note--error` 说明快照不含会话日志。
 - [ ] 档位卡片里有上次压缩摘要时是默认收起的 `details.ct-compact-summary`（只有正文、没有教学段）；上次压缩失败或没有摘要时不渲染。
 - [ ] 会话回收站：浮层里只有待删除与孤儿两段，没有任何仍在 DSH 里的会话（它们只从会话「…」菜单删）；SQLite 存储时孤儿的 `删除会话` / `恢复` 置灰并写原因，另有一条 `.ct-note--error`；清空与刷新照常。
 - [ ] 所有动作按钮常显，禁用时有 `title`。
@@ -449,4 +450,3 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 对话区不画底光：样式表里没有 `[data-conversation-region='chat']` 的 `background-image`、没有 composer 的 `::before` 复制层、没有 `--ct-glow-height` / `measureGlow` / `watchGlow`，也没有 canvas、背景关键帧或动画。
 - [ ] `npm test` 通过（`test/client.test.js` 覆盖外壳、导航、分页、玻璃变量、授权范围行、规则页两张卡、单一皮肤的 token 与旧 `appearance` 丢弃、试管、热力图、模型行、备份页与自绘下拉；`test/usage-heatmap.test.js` 覆盖四桶求和、26 周对齐与强度分档；`test/workspace-rules.test.js` 覆盖受管块的读写；`test/backup.test.js` 覆盖源清单、manifest、轮转与报告上限；`test/vendor.test.js` 覆盖移植模块与 GPL 文件）。
 - [ ] 视觉效果无法在真实窗口确认时，交付说明写「渲染未验证」。
-

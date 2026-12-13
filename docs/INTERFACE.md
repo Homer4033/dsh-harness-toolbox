@@ -19,7 +19,7 @@
 | 画面 | 文件 |
 | :--- | :--- |
 | 对话：上下文试管与输入框上方那一行 | [`docs/screenshots/hero.png`](screenshots/hero.png) |
-| 面板：玻璃外壳 + 七个分页 | [`docs/screenshots/panel.png`](screenshots/panel.png) |
+| 面板：玻璃外壳 + 六个分页 | [`docs/screenshots/panel.png`](screenshots/panel.png) |
 | 空白会话：本机用量看板 | [`docs/screenshots/heat.png`](screenshots/heat.png) |
 
 ## 上下文试管与输入框上方那一行

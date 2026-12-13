@@ -243,6 +243,8 @@ test('local backup settings keep the per-turn state and reject a directory insid
     const fresh = readSettings(home)
     assert.equal(fresh.settings.backup.path, '')
     assert.equal(fresh.settings.backup.keep, 7)
+    assert.equal(fresh.settings.backup.auto.enabled, true)
+    assert.equal(fresh.settings.backup.auto.intervalHours, 24)
     assert.equal(fresh.settings.backup.turns.enabled, true)
     assert.equal(fresh.settings.backup.turns.keep, 50)
     assert.equal(fresh.settings.backup.lastRunAt, null)
@@ -256,6 +258,7 @@ test('local backup settings keep the per-turn state and reject a directory insid
         backup: {
           path: outside,
           keep: 99,
+          auto: { enabled: false, intervalHours: 0 },
           turns: { enabled: false, keep: 999, lastAt: '2026-11-29T02:00:00.000Z' },
           lastRunAt: '2026-11-29T02:00:00.000Z',
           lastReport: { ok: true, ranAt: '2026-11-29T02:00:00.000Z', files: 3, bytes: 10, errors: [], removed: [] },
@@ -264,6 +267,8 @@ test('local backup settings keep the per-turn state and reject a directory insid
     })
     assert.equal(saved.settings.backup.path, outside)
     assert.equal(saved.settings.backup.keep, 30)
+    assert.equal(saved.settings.backup.auto.enabled, false)
+    assert.equal(saved.settings.backup.auto.intervalHours, 1)
     assert.equal(saved.settings.backup.turns.enabled, false)
     assert.equal(saved.settings.backup.turns.keep, 200)
     assert.equal(saved.settings.backup.turns.lastAt, '2026-11-29T02:00:00.000Z')
@@ -286,6 +291,7 @@ test('local backup settings keep the per-turn state and reject a directory insid
     assert.equal(legacy.settings.level, 'max')
     assert.equal(legacy.settings.backup.turns.enabled, true)
     assert.equal(legacy.settings.backup.keep, 7)
+    assert.equal(legacy.settings.backup.auto.enabled, true)
 
     // The old interval schedule fields are dropped on read.
     writeFileSync(settingsPaths(home).settings, JSON.stringify({ backup: { enabled: false, intervalHours: 2 } }))
@@ -293,6 +299,10 @@ test('local backup settings keep the per-turn state and reject a directory insid
     assert.equal('enabled' in oldSchedule.settings.backup, false)
     assert.equal('intervalHours' in oldSchedule.settings.backup, false)
     assert.equal(oldSchedule.settings.backup.turns.enabled, true)
+    // The 3.12.0 removal does not resurrect the old top-level fields; the
+    // 3.22.0 schedule lives in `auto` and starts on.
+    assert.equal(oldSchedule.settings.backup.auto.enabled, true)
+    assert.equal(oldSchedule.settings.backup.auto.intervalHours, 24)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

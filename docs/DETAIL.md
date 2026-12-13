@@ -8,7 +8,7 @@ Five context compression tiers plus the workbench around them: a context vial ab
 
 - [What it is](#what-it-is)
 - [Three screens](#three-screens)
-- [Seven pages](#seven-pages)
+- [Six pages](#six-pages)
 - [Twelve tools](#twelve-tools)
 - [Local backups](#local-backups)
 - [Session trash](#session-trash)
@@ -33,7 +33,7 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
   <img src="screenshots/hero.png" width="100%" alt="The context vial popover and the repository pill above the input, obsidian palette" />
 </p>
 
-**The panel: glass shell, seven pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, three buttons at each row's trailing edge (download, re-check, open folder), no path printed on the row, progress and errors spanning it.
+**The panel: glass shell, six pages** — it hangs off the sidebar row "compression tiers" and shows one page at a time. Every action button is always rendered: an unavailable one is disabled with the reason in its `title` rather than disappearing. The picture shows the models and components page: two lists in one card, three buttons at each row's trailing edge (download, re-check, open folder), no path printed on the row, progress and errors spanning it.
 
 <p align="center">
   <img src="screenshots/panel.png" width="100%" alt="The models and components page: the page rail on the left, seven components and the local models in one card list" />
@@ -45,17 +45,18 @@ DSH already ships five compaction tiers and automatic pressure compaction, but n
   <img src="screenshots/heat.png" width="100%" alt="The local usage board in a blank session" />
 </p>
 
-## Seven pages
+## Six pages
 
 | Page | What it does |
 | :--- | :--- |
 | **Tiers** | five buttons — `gentle` / `light` / `standard` / `aggressive` / `max`; one click writes every mounted engine |
 | **Memory** | the selected workspace's `<project>/memory/` health, index budget, promises, drift and proposals, plus two constant actions: re-check / propose (the host repairs a missing or lagging index while serving the read, and leaves a hand-written file alone), with accept and reject on each open proposal; the card footer holds the nightly schedule (enable, interval, last/next, save / propose now) |
 | **Rules** | the upper card edits the whole global `AGENTS.md`; the lower card edits the managed block at the top of the selected workspace's `AGENTS.md`, leaving the rest of the file untouched and hidden |
-| **Models and components** | six rows (GitHub CLI / git / ffmpeg+ffprobe / Python / ComfyUI / ComfyUI MCP) plus three local models, FLUX.2 [klein] 4B, DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic (GGUF Q4_K_M) and Qwen4-35B-A3B-Uncensored (GGUF IQ4_XS), and the shared download root below them |
+| **Models and components** | seven rows (GitHub CLI / git / ffmpeg+ffprobe / Python / uv / ComfyUI / ComfyUI MCP) plus three local models, FLUX.2 [klein] 4B, DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic (GGUF Q4_K_M) and Qwen4-35B-A3B-Uncensored (GGUF IQ4_XS), and the shared download root below them |
 | **GitHub** | account and token scopes, the `gh` device-code login, the network probe; the plugin never reads or stores credentials |
-| **Computer** | desktop-worker and web-test state, the control lease, the stop key and the recent audit tail |
-| **Backups** | per-turn session copies (50 turns/session by default) plus a manual full snapshot: directory, two keep counts, last result, with five constant actions |
+| **Backups** | per-turn session copies (50 turns/session by default) plus an automatic full snapshot (every 24 hours by default, 1–168 configurable, and "back up now" on demand): directory, two keep counts, last result, with six constant actions |
+
+The computer page is frozen since 3.21.0: desktop control belongs to the official Computer Use, so the panel no longer has that page.
 
 
 Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65,536))`, retained tail `(W − O) × retainRatio`):
@@ -91,9 +92,9 @@ Both live surfaces share one control lease: the Computer page or the floating pi
 
 ## Local backups
 
-Every completed turn copies just that session log to `turns/<workspace>/<session>/<stamp>-turn-<n>.jsonl[.zstd]` (50 turns per session by default) and mirrors the blank-session heatmap source `storages/session_projcache/sessions/*.json` into `heatmap/sessions/`; the manual "Back up now" action additionally writes a full snapshot of `storages/workspace.json`, `sessions/**/session.v4.jsonl*`, the projection cache, and the global `AGENTS.md` plus this plugin's `settings.json` when present — to a directory outside `<DSH home>`, by default `%USERPROFILE%\Documents\dsh-harness-backups`. Every snapshot carries a `manifest.json` (source home, plugin version, file and byte counts, each file's `sha256` and `live` flag) and is staged as `.staging-*` before being renamed whole.
+Every completed turn copies just that session log to `turns/<workspace>/<session>/<stamp>-turn-<n>.jsonl[.zstd]` (50 turns per session by default) and mirrors the blank-session heatmap source `storages/session_projcache/sessions/*.json` into `heatmap/sessions/`; the manual "Back up now" action (or the automatic interval) additionally writes a full snapshot of `storages/workspace.json`, `sessions/**/session.v4.jsonl*`, the projection cache, and the global `AGENTS.md` plus this plugin's `settings.json` when present — to a directory outside `<DSH home>`, by default `%USERPROFILE%\Documents\dsh-harness-backups`. Every snapshot carries a `manifest.json` (source home, plugin version, file and byte counts, each file's `sha256` and `live` flag) and is staged as `.staging-*` before being renamed whole.
 
-The newest seven snapshots are kept by default (1–30 configurable); rotation only deletes directories whose name matches and whose manifest validates. A transcript still growing while it is copied is retried and marked `live`. There is **no time schedule**: the panel edits the directory, the snapshot keep count and the per-turn keep count, with five actions — turn on·off / save / back up now / open the directory / export import bundle. Credentials, profiles, browser data and workspace files are never backed up; restoring requires DSH to be closed first — see [BACKUP.md](BACKUP.md).
+The newest seven snapshots are kept by default (1–30 configurable); rotation only deletes directories whose name matches and whose manifest validates. A transcript still growing while it is copied is retried and marked `live`. Full snapshots run automatically every 24 hours by default (1–168 hours, measured from the last snapshot of any kind, one lock shared with the manual run): the panel edits the directory, the snapshot keep count, the automatic interval and the per-turn keep count, with six actions — automatic snapshot on·off / turn on·off / save / back up now / open the directory / export import bundle. Credentials, profiles, browser data and workspace files are never backed up; restoring requires DSH to be closed first — see [BACKUP.md](BACKUP.md).
 
 ## Session trash
 
@@ -101,7 +102,7 @@ DSH can archive a session but never delete it. Deletion is a **session action**:
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.21.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.4.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.22.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.4.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 
@@ -109,6 +110,6 @@ DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `ds
 - Managed components live under a configurable download root and only have their `bin` directories prepended to this process's PATH — the system environment is never written. ComfyUI and ComfyUI MCP only download source trees: no venv, no dependencies, no service.
 - There is no repository list and no push button: multiple repositories are handled by the agent calling `github_push` in each session.
 - Backups are local snapshots, not sync: nothing is compressed, uploaded or model-processed, and only the registry, transcripts, per-turn copies, the heatmap projection cache, global rules and this plugin's settings are covered — no credentials, profiles, Chrome or workspace files. Restoring means copying the files back while DSH is closed.
-- Known limits: the managed sources (gh / git / ffmpeg / Python) are Windows-only; the reasoning slider only appears when the current model really exposes two or more levels; the local models (FLUX.2 [klein] 4B, the DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic GGUF Q4_K_M and the Qwen4-35B-A3B-Uncensored GGUF IQ4_XS) ship no weights and verify no hashes. The full list is in [compatibility and limits](COMPAT.md).
+- Known limits: The managed sources (gh / git / ffmpeg / Python / uv) are Windows-only; the reasoning slider only appears when the current model really exposes two or more levels; the local models (FLUX.2 [klein] 4B, the DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic GGUF Q4_K_M and the Qwen4-35B-A3B-Uncensored GGUF IQ4_XS) ship no weights and verify no hashes. The full list is in [compatibility and limits](COMPAT.md).
 - Licensed **GPL-3.0-only** (since 2.0.0, because it ports upstream GPL code; 1.10.3 and older were MIT). Forks must keep the attribution chain in [`LICENSE`](../LICENSE), [`NOTICE`](../NOTICE) and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). The screenshots are produced by the offline render stage running this repository's own front-end source; their content is invented.
 

@@ -1,6 +1,6 @@
 # 本机备份
 
-> 3.1.0 起，插件把 DSH 的工作区注册表与会话日志复制到 **`<DSH home>` 之外**。3.12.0 起改为**每轮增量备份**：每完成一轮对话，只把这一条会话的日志复制到 `turns/`（默认保留最近 50 轮）；整树快照保留为手动「立即备份」。本文件说明备份了什么、两种副本长什么样、怎样恢复，以及哪些东西**不**在备份里。
+> 3.1.0 起，插件把 DSH 的工作区注册表与会话日志复制到 **`<DSH home>` 之外**。3.12.0 起改为**每轮增量备份**：每完成一轮对话，只把这一条会话的日志复制到 `turns/`（默认保留最近 50 轮）。3.22.0 起整树快照重新**自动**运行（默认每 24 小时一份，可在 1–168 小时之间调），「立即备份」按钮照旧。本文件说明备份了什么、两种副本长什么样、怎样恢复，以及哪些东西**不**在备份里。
 
 ## 目录
 
@@ -17,7 +17,7 @@
 
 DSH 的工作区清单 `<DSH home>/storages/workspace.json` 和每条会话的 `sessions/<工作区>/<会话>/session.v4.jsonl.zstd` 都只存在 `<DSH home>` 这一处。这个目录被删除、磁盘损坏或被别的程序清空时，DSH 里没有第二份副本，也没有「从回收站恢复全部会话」这种入口。
 
-本机备份要解决的就是这件事：会话每完成一轮就复制一份**放在同一个目录树之外**的增量副本；需要整树副本时再手动拍一份完整快照，并且让人在面板里看得见上次有没有成功。它不按小时/按天定时跑（3.12.0 删掉了时间计划）。
+本机备份要解决的就是这件事：会话每完成一轮就复制一份**放在同一个目录树之外**的增量副本；整树副本按 `backup.auto` 的间隔自动拍一份，「立即备份」按钮随时可手动补拍，并且让人在面板里看得见上次有没有成功、下次什么时候跑。
 
 它**不是**同步盘、不是版本库、不会上传；插件不上传任何数据、不调用模型、不把会话内容发给网络。
 
@@ -27,7 +27,7 @@ DSH 的工作区清单 `<DSH home>/storages/workspace.json` 和每条会话的 `
 | :--- | :--- | :--- | :--- |
 | 每轮增量（`turns/`） | 每完成一轮（`turn/end`，延迟约 0.5 秒等日志落盘） | **只复制刚完成那一轮的会话日志**：`session.v4.jsonl` 或 `.jsonl.zstd` | 每条会话最近 `turns.keep` 轮，默认 50，可调 1–200 |
 | 热力图投影缓存（`heatmap/`） | 每完成一轮，与上面的日志副本一起 | `<home>/storages/session_projcache/sessions/*.json` → `<备份根>/heatmap/sessions/` | 覆盖式最新一份（缓存很小，几十 KB） |
-| 完整快照（`backup-*`） | 面板「立即备份」 | 下表的本机关键文件 + `manifest.json` | 最近 `keep` 份，默认 7，可调 1–30 |
+| 完整快照（`backup-*`） | 自动（默认每 24 小时，可调 1–168 小时）或面板「立即备份」 | 下表的本机关键文件 + `manifest.json` | 最近 `keep` 份，默认 7，可调 1–30 |
 
 **每轮增量**只认文件名 `session.v4.jsonl` / `session.v4.jsonl.zstd`，按会话目录找到日志；复制时比较前后大小与 mtime，日志仍在增长就重试（最多三次），最后一次仍变则保留副本并标 `live`。拷贝落在 `<备份根>/turns/<项目目录>/<会话 id>/<时间>-turn-<轮次>.jsonl[.zstd]`，只轮转该会话目录里的副本，不碰别的文件。SQLite 会话存储下没有逐轮文件可复制，逐轮备份跳过（面板按 `backup.storage === 'sqlite'` 给注记）。
 
@@ -68,6 +68,10 @@ DSH 的工作区清单 `<DSH home>/storages/workspace.json` 和每条会话的 `
   "backup": {
     "path": "",
     "keep": 7,
+    "auto": {
+      "enabled": true,
+      "intervalHours": 24
+    },
     "turns": {
       "enabled": true,
       "keep": 50,
@@ -80,10 +84,13 @@ DSH 的工作区清单 `<DSH home>/storages/workspace.json` 和每条会话的 `
 }
 ```
 
-- `turns.enabled` 默认 `true`；关闭后不再复制每轮增量，只剩手动完整快照。
+- `turns.enabled` 默认 `true`；关闭后不再复制每轮增量，只剩完整快照（自动与手动）。
 - `turns.keep` 默认 50，允许 1–200，超出范围按边界值归一化。
+- `auto.enabled` 默认 `true`；`auto.intervalHours` 默认 24，允许 1–168，超出范围按边界值归一化。两者都由面板「自动快照」开关与「间隔（小时）」输入框写入。
+- 宿主每 5 分钟只问一次时钟（`autoBackupDue()`），激活后 20 秒先问一次；到点就调用与「立即备份」相同的那一轮快照，共用一把锁，所以定时与手动永不重叠。间距从**上一次任何快照**（`lastRunAt`）算起，所以手动补拍也会把下一次自动时间推后。
+- 自动那轮失败时，下一次尝试至少在 10 分钟后（`BACKUP_AUTO_RETRY_MS`），不会每 5 分钟刷一遍错误；成功或失败都会写 `lastRunAt`，失败原因进 `lastReport`。
 - 宿主监听 `session/event` 的 `turn/end`：每完成一轮，约 500ms 后复制该会话日志，然后把 `lastAt` 与一份有界 `lastReport`（`ok` / `turn` / `file` / `bytes` / `live` / `pruned` / `error`）写回 `settings.json`。
-- 没有时间计划、没有定时器：旧配置里的 `enabled` / `intervalHours` 读取时直接丢弃。
+- 旧配置里顶层的 `enabled` / `intervalHours`（3.1.0 的时间计划）读取时直接丢弃，计划只认 `auto` 块。
 - 手动完整快照与每轮增量互不阻塞；同一会话的逐轮复制串行（后一轮排队）。
 - 完整快照结束（成功或失败）写回 `lastRunAt` 与一份**有界报告**（最多 10 条文件错误、50 条清理记录、300 字符错误摘要，整体 ≤ 8000 字节），面板读的就是它。
 
@@ -204,13 +211,15 @@ README 的「新会话用量热力图」读的就是 `<home>/storages/session_pr
     "root": "C:\\Users\\Administrator\\Documents\\dsh-harness-backups",
     "defaultPath": "C:\\Users\\Administrator\\Documents\\dsh-harness-backups",
     "keep": 7,
+    "auto": { "enabled": true, "intervalHours": 24 },
+    "nextRunAt": "2026-12-14T15:53:25.817Z",
     "turns": { "enabled": true, "keep": 50, "lastAt": "2026-11-30T01:58:12.000Z", "lastReport": { "ok": true, "turn": 13, "bytes": 1234, "live": false, "pruned": 0, "error": "" } },
     "lastRunAt": "2026-11-29T02:15:00.000Z",
     "running": false,
     "storage": "jsonl",
     "lastReport": { "ok": true, "files": 5, "bytes": 1234, "removed": [], "errors": [] },
     "openable": true,
-    "limits": { "minKeep": 1, "maxKeep": 30, "minTurnKeep": 1, "maxTurnKeep": 200 }
+    "limits": { "minKeep": 1, "maxKeep": 30, "minAutoHours": 1, "maxAutoHours": 168, "minTurnKeep": 1, "maxTurnKeep": 200 }
   },
   "snapshots": [
     { "name": "backup-20261129-101500", "createdAt": "…", "files": 5, "bytes": 1234, "live": 0, "errors": 0, "pluginVersion": "3.12.0" }
@@ -222,9 +231,9 @@ README 的「新会话用量热力图」读的就是 `<home>/storages/session_pr
 
 | 请求体 | 行为 |
 | :--- | :--- |
-| `{ "action": "save", "path": "", "keep": 7, "turnsEnabled": true, "turnsKeep": 50 }` | 校验并写回 `settings.json`，返回与 GET 相同的负载 |
+| `{ "action": "save", "path": "", "keep": 7, "autoEnabled": true, "autoHours": 24, "turnsEnabled": true, "turnsKeep": 50 }` | 校验并写回 `settings.json`，返回与 GET 相同的负载 |
 | `{ "action": "run" }` | 启动一轮后台完整快照，返回 **202**；已经在跑时返回 **409** |
 | `{ "action": "export" }` | 按需导出可导入包（见上节） |
 | `{ "action": "open" }` | 用 `explorer.exe` 打开有效备份目录；非 Windows 返回 400 |
 
-`path` 为空表示使用默认目录；非空时必须是绝对路径且不在 DSH home 内，否则 **400**。`keep` / `turnsKeep` 由 `src/backup.js` 归一化，非法值取默认或边界值。
+`path` 为空表示使用默认目录；非空时必须是绝对路径且不在 DSH home 内，否则 **400**。`keep` / `autoHours` / `turnsKeep` 由 `src/backup.js` 归一化，非法值取默认或边界值。`nextRunAt` 在上一次快照存在时给出下一次自动时间，从未跑过或是关闭状态时为 `null`。

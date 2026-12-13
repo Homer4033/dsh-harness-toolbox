@@ -54,15 +54,21 @@ test('every src export index.js uses is imported there', () => {
   assert.deepEqual(offenders, [])
 })
 
-test('the host copies a session log on every completed turn and has no clock schedule', () => {
+test('the host copies a session log on every completed turn and clocks the full snapshot', () => {
   const entry = readFileSync(join(ROOT, 'index.js'), 'utf8')
-  // 3.12.0: per-turn copies replace the interval snapshot schedule.
+  // 3.12.0: per-turn copies sit beside the full snapshot.
   assert.match(entry, /event\.type !== 'turn\/end'/)
   assert.match(entry, /copyTurnBackup\(\{/)
   assert.match(entry, /copyProjectionCache\(\{/)
   assert.match(entry, /compactTurnReport\(report\)/)
   assert.match(entry, /backupSessionsRoot\(\)/)
-  assert.doesNotMatch(entry, /BACKUP_CHECK_MS|maybeBackup|backupDue/)
+  // 3.22.0: the full snapshot is automatic again, driven by one clock check.
+  assert.match(entry, /autoBackupDue\(settings\.backup/)
+  assert.match(entry, /setInterval\(maybeAutoBackup, BACKUP_AUTO_CHECK_MS\)/)
+  assert.match(entry, /setTimeout\(maybeAutoBackup, BACKUP_AUTO_KICK_MS\)/)
+  assert.match(entry, /startBackupRun\('auto'\)/)
+  // The 3.1.0 pair stays gone: no `backupDue()` helper, no old check interval.
+  assert.doesNotMatch(entry, /maybeBackup\b|backupDue\(|BACKUP_CHECK_MS/)
 })
 
 test('the panel never sends a path: the host resolves the folder from the row id', () => {

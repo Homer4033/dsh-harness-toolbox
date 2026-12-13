@@ -2,7 +2,7 @@
 
 > 本仓库是 DeepSeek Harness 插件 `dsh-harness-toolbox`（旧名 `dsh-compression-tiers`）的维护契约。任何工程代码、资产或系统变更操作前先读本文件。
 >
-> 本文件是**判定入口与硬约束**：每条约束的一句话定性在这里，逐条全文（历史、边界、例外、逐条用例断言）在 [分页索引](#分页索引) 里的 `/docs` 页面，两者同等效力，冲突以本文件为准。**不要往这里堆细节**——预算 32,768 字节 / 200 行，超了 CI 直接失败（见 [指令文件预算与门禁](#指令文件预算与门禁)）。
+> 本文件是**判定入口与硬约束**：每条约束的一句话定性在这里，逐条全文在 [分页索引](#分页索引) 里的 `/docs` 页面，两者同等效力，冲突以本文件为准。预算 32,768 字节 / 200 行，超了 CI 直接失败（见 [指令文件预算与门禁](#指令文件预算与门禁)）。
 
 ## 目录
 
@@ -42,7 +42,7 @@
 - 记忆唯一来源：所选工作区的 `<项目>/memory/`；`entries.jsonl` / `quarantine.jsonl` / `proposals.jsonl` / `touches.jsonl` 只追加，`MEMORY.md` 只能由 `rebuildIndex()` 生成（200 行 / 25,000 字节上限，超限报 `over`）；外部来源只能进隔离区；相似度与遗忘分只在 `src/memory.js`（`similarityV2` / `importanceOf` / `retireCandidates`），模型驱动的提案与护栏只在 `src/memory-ai.js`（`AI_PASS` / `guardAutoApply` / `aiDream`）；夜间计划只写 `settings.json` 的 `memory.dream`。
 - 许可与署名：`LICENSE`（GPL-3.0）、`NOTICE`（衍生声明 + 上游 NOTICE）、`THIRD_PARTY_NOTICES.md`（上游吸收的 MIT 项目）；三份不得删改署名段。
 - 实时控制：`src/control.js` 是唯一租约/急停/审计状态；stop 文件 `<home>/compression-tiers/control/stop`，审计同目录 `audit.jsonl`（最多 500 条）；相关设置只来自 `settings.json`。
-- 本机备份：`src/backup.js` 的 `defaultBackupRoot()`、`BACKUP_*` 与 `listSources()`；快照只含注册表 / 会话日志 / 投影缓存 / 可选 `AGENTS.md` 与插件设置，**不得**含凭据、profiles、浏览器数据、工作区文件、托管组件；目录必须在 home 之外。
+- 本机备份：`src/backup.js` 的 `defaultBackupRoot()`、`BACKUP_*`、`listSources()` 与 `autoBackupDue()`（`backup.auto` 默认 24 小时 / 1–168 小时，自动或手动）；快照只含注册表 / 会话日志 / 投影缓存 / 可选 `AGENTS.md` 与插件设置，**不得**含凭据、profiles、浏览器数据、工作区文件、托管组件；目录必须在 home 之外。
 - 可导入包导出唯一来源（3.5.0）：`src/export.js` 的 `exportImportBundle` / `createZip` / `readSessionEvents` 与 `EXPORT_LIMITS`。产物只写 `<备份根>/import/deepseek_data-<ts>.zip`（`export_format_version: 3`），供实验性「DeepSeek 会话导入」插件读取；**它是可移植副本，不是恢复路径**，映射与上限见 [docs/FACTS.md](docs/FACTS.md)，只由面板 `export` 动作按需触发。
 - Web 测试：`src/web-test.js` 的浏览器候选、URL 白名单、动作表、`HIT_TEST_FN` / `clickRefusal()` / `fillTargetProblem()` 与 `MAX_SESSION_PAGES`（4），CDP 在 `src/cdp.js`。
 - 应用内渲染自检（3.7.0）：`src/app-test.js` 的 `AppTestBridge` / `APP_TEST_ACTIONS` / `normalizeAppTestCommand`，客户端驱动在 `client.js` 的 `installAppTestDriver` / `appTestRunCommand`，长轮询 `GET/POST /compression-tiers/api/app-test`；命令只有 open / snapshot / read / styles / click / fill / wait / align / console（align 比较多个选择器的盒模型边缘偏差），选择器必须落在 `.ct-page`，`open` 只调 `ctx.layout.selectPanel('compression-tiers')`。
@@ -112,7 +112,7 @@
 
 ## 指令文件预算与门禁
 
-- **硬预算**：本文件 ≤ **32,768 字节**、≤ **200 行**。32,768 是 Codex 的默认上限；200 行取自 Claude Code 的舒适目标（400 行起退化）。超限即 CI 失败。DSH 按字节砍尾部、只留开头，越靠后越先消失——重要规则写在前半部分。
+- **硬预算**：本文件 ≤ **32,768 字节**（Codex 的默认上限）、≤ **200 行**（Claude Code 的舒适线）。超限即 CI 失败。DSH 按字节砍尾部、只留开头，越靠后越先消失——重要规则写在前半部分。
 - **拆什么**：本文件只放全局性、战略性内容：范围、唯一来源、约束、验证入口与分页指针。实现细节、逐条理由与例外、逐版本历史、逐条用例断言一律进 `/docs` 分页（[分页索引](#分页索引)）。
 - **门禁检查项**（`npm test` 与 CI 都跑）：字节预算与行数；目录与 `##` 标题一一对应且锚点可解析；全文相对链接与锚点可解析（含 `/docs` 分页之间的交叉链接）；四个分页指针必须存在（`docs/FACTS.md` / `docs/CONSTRAINTS.md` / `docs/VERIFY.md` / `docs/INDEX.md`）；根目录不得出现第二份同类契约副本。
 - **实现与维护**：规则在 `scripts/instructions.mjs`，CLI 是 `scripts/check-instructions.mjs`，`test/instructions.test.js` 在 `npm test` 里跑同一份规则，CI 的 secret scan 之前再跑一次 CLI。改门禁必须同时改这三处与 CI，并补 `test/instructions.test.js` 的用例。

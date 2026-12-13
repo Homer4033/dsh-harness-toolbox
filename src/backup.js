@@ -11,7 +11,7 @@
  *
  * Two kinds of copies live under the backup root:
  *
- *   backup-<stamp>/                  a manual full snapshot (unchanged format)
+ *   backup-<stamp>/                  a full snapshot (automatic or manual)
  *   turns/<workspace>/<session>/     one transcript copy per completed turn
  *
  * The full snapshot contains (all paths relative to the DSH home):
@@ -24,6 +24,11 @@
  *
  * The per-turn archive copies only the session log that just finished a turn,
  * so an every-turn history does not duplicate the whole home.
+ *
+ * Automatic snapshots run on a fixed clock: the host checks `autoBackupDue()`
+ * every few minutes and takes a full snapshot once the interval has elapsed
+ * since the last one of any kind. The switch and the interval live in
+ * `settings.backup.auto`; manual runs and automatic runs share one lock.
  *
  * Credentials, profiles and browser data are deliberately absent: a backup file
  * that carries secrets is worse than no backup file.
@@ -51,6 +56,14 @@ export const BACKUP_SNAPSHOT_PREFIX = 'backup-'
 export const BACKUP_DEFAULT_KEEP = 7
 export const BACKUP_MIN_KEEP = 1
 export const BACKUP_MAX_KEEP = 30
+/**
+ * Automatic full snapshots: on by default, one a day. The interval is measured
+ * from the last snapshot of any kind (`lastRunAt`), so a manual "back up now"
+ * also defers the next automatic one.
+ */
+export const BACKUP_AUTO_DEFAULT_HOURS = 24
+export const BACKUP_AUTO_MIN_HOURS = 1
+export const BACKUP_AUTO_MAX_HOURS = 168
 /** Directory under the backup root that holds the per-turn transcripts. */
 export const TURN_BACKUP_DIR = 'turns'
 export const TURN_BACKUP_DEFAULT_KEEP = 50
@@ -85,9 +98,18 @@ export function defaultBackupSettings() {
     // Empty means the default root (Documents, outside the DSH home).
     path: '',
     keep: BACKUP_DEFAULT_KEEP,
+    auto: defaultAutoBackupSettings(),
     turns: defaultTurnBackupSettings(),
     lastRunAt: null,
     lastReport: null,
+  }
+}
+
+/** Automatic full snapshots; the switch and the interval are both editable. */
+export function defaultAutoBackupSettings() {
+  return {
+    enabled: true,
+    intervalHours: BACKUP_AUTO_DEFAULT_HOURS,
   }
 }
 
@@ -163,10 +185,52 @@ export function normalizeBackupSettings(value, options = {}) {
   return {
     path: normalizeBackupPath(raw.path, options),
     keep: clampKeep(raw.keep),
+    auto: normalizeAutoBackupSettings(raw.auto),
     turns: normalizeTurnSettings(raw.turns),
     lastRunAt: isoOrNull(raw.lastRunAt),
     lastReport: compactBackupReport(raw.lastReport),
   }
+}
+
+function clampAutoHours(value) {
+  const hours = Number(value)
+  if (!Number.isFinite(hours)) return BACKUP_AUTO_DEFAULT_HOURS
+  return Math.min(BACKUP_AUTO_MAX_HOURS, Math.max(BACKUP_AUTO_MIN_HOURS, Math.round(hours)))
+}
+
+export function normalizeAutoBackupSettings(value) {
+  const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  return {
+    enabled: raw.enabled !== false,
+    intervalHours: clampAutoHours(raw.intervalHours),
+  }
+}
+
+/**
+ * When the next automatic snapshot is due: one interval after the last
+ * snapshot of any kind. `null` when automatic snapshots are off or nothing has
+ * run yet — a home that never ran one is due right away, which is what the
+ * panel reports as "not painted yet".
+ */
+export function nextAutoBackupAt(value, options = {}) {
+  const normalized = normalizeBackupSettings(value, { home: options.home })
+  if (!normalized.auto.enabled || !normalized.lastRunAt) return null
+  return new Date(Date.parse(normalized.lastRunAt) + normalized.auto.intervalHours * 3_600_000).toISOString()
+}
+
+/**
+ * Whether a full snapshot is owed right now. The host only checks the clock; the
+ * copy itself goes through the same lock and report as the manual button, so a
+ * scheduled run and a button press can never overlap.
+ */
+export function autoBackupDue(value, now = new Date(), options = {}) {
+  const normalized = normalizeBackupSettings(value, { home: options.home })
+  if (!normalized.auto.enabled) return false
+  const at = now instanceof Date ? now.getTime() : Date.parse(String(now))
+  if (!Number.isFinite(at)) return false
+  const anchor = normalized.lastRunAt ? Date.parse(normalized.lastRunAt) : NaN
+  if (Number.isNaN(anchor)) return true
+  return at >= anchor + normalized.auto.intervalHours * 3_600_000
 }
 
 function normalizeTurnSettings(value) {
@@ -264,6 +328,8 @@ export function backupStatus(settings, options = {}) {
     root: normalized.path || defaultBackupRoot(),
     defaultPath: defaultBackupRoot(),
     keep: normalized.keep,
+    auto: normalized.auto,
+    nextRunAt: nextAutoBackupAt(settings, { home: options.home }),
     turns: normalized.turns,
     lastRunAt: normalized.lastRunAt,
     running: options.running === true,
@@ -275,6 +341,8 @@ export function backupStatus(settings, options = {}) {
     limits: {
       minKeep: BACKUP_MIN_KEEP,
       maxKeep: BACKUP_MAX_KEEP,
+      minAutoHours: BACKUP_AUTO_MIN_HOURS,
+      maxAutoHours: BACKUP_AUTO_MAX_HOURS,
       minTurnKeep: TURN_BACKUP_MIN_KEEP,
       maxTurnKeep: TURN_BACKUP_MAX_KEEP,
     },

@@ -20,7 +20,7 @@ import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCom
 import { usageHeatmap } from './src/usage-heatmap.js'
 import { decideProposals, dream, ensureIndex, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamForProject, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
-import { backupStatus, compactTurnReport, copyProjectionCache, copyTurnBackup, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
+import { autoBackupDue, backupStatus, compactTurnReport, copyProjectionCache, copyTurnBackup, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
 import { migrateTools, parseToolsPath, resolveToolsPath, toolsStatus } from './src/tools-path.js'
 import { pushFlow, pushReportText, resolvePushCwd, sessionTarget } from './src/push-flow.js'
@@ -1249,9 +1249,18 @@ export function apply(ctx) {
   })
 
   // Local snapshots of the workspace registry and the session logs (3.1.0).
-  // The timer only checks the clock; the copy runs after activation and writes
-  // its bounded report into settings.json, which is what the panel paints.
+  // The timer only checks the clock (3.22.0 restores the automatic full
+  // snapshot that 3.12.0 had reduced to a manual button); the copy runs after
+  // activation and writes its bounded report into settings.json, which is what
+  // the panel paints.
   const backupRuntime = { running: false, lastError: '' }
+  /** Clock check, not a schedule: the panel's interval is the only knob. */
+  const BACKUP_AUTO_CHECK_MS = 5 * 60 * 1000
+  /** Let activation settle before the first automatic run. */
+  const BACKUP_AUTO_KICK_MS = 20 * 1000
+  /** A failed automatic run retries on the next interval, not every tick. */
+  const BACKUP_AUTO_RETRY_MS = 10 * 60 * 1000
+  let autoBackupAttemptAt = 0
 
   function backupSettingsNow() {
     return readSettings(homeDir()).settings.backup
@@ -1287,6 +1296,41 @@ export function apply(ctx) {
       backupRuntime.running = false
     }
   }
+
+  function maybeAutoBackup() {
+    if (backupRuntime.running) return
+    let settings
+    try {
+      settings = readSettings(homeDir()).settings
+    } catch {
+      return
+    }
+    if (!settings || !settings.backup) return
+    let due = false
+    try {
+      due = autoBackupDue(settings.backup, new Date(), { home: homeDir() })
+    } catch {
+      due = false
+    }
+    if (!due) return
+    if (autoBackupAttemptAt !== 0 && Date.now() - autoBackupAttemptAt < BACKUP_AUTO_RETRY_MS) return
+    if (!startBackupRun('auto')) return
+    autoBackupAttemptAt = Date.now()
+  }
+
+  // The automatic full snapshot: one timer that only asks the clock whether the
+  // interval elapsed. `unref()` keeps it from holding the process open, and the
+  // activation kick covers a plugin that starts long after the last snapshot.
+  ctx.effect(() => {
+    const timer = setInterval(maybeAutoBackup, BACKUP_AUTO_CHECK_MS)
+    if (timer && typeof timer.unref === 'function') timer.unref()
+    const kick = setTimeout(maybeAutoBackup, BACKUP_AUTO_KICK_MS)
+    if (kick && typeof kick.unref === 'function') kick.unref()
+    return () => {
+      clearInterval(timer)
+      clearTimeout(kick)
+    }
+  })
 
   // Per-turn transcript copies (3.12.0): every completed turn copies only that
   // session's log under `<backupRoot>/turns/...`; the time-based snapshot
@@ -1819,6 +1863,9 @@ export function apply(ctx) {
           if (action === 'save') {
             const current = readSettings(homeDir()).settings.backup
             const keep = body.keep === undefined ? current.keep : body.keep
+            const auto = current.auto || {}
+            const autoEnabled = body.autoEnabled === undefined ? auto.enabled !== false : body.autoEnabled === true
+            const autoHours = body.autoHours === undefined ? auto.intervalHours : body.autoHours
             const turns = current.turns
             const turnsEnabled = body.turnsEnabled === undefined ? turns.enabled : body.turnsEnabled === true
             const turnsKeep = body.turnsKeep === undefined ? turns.keep : body.turnsKeep
@@ -1829,7 +1876,15 @@ export function apply(ctx) {
               if (raw && !path) throw httpError(400, 'backup path must be an absolute directory outside the DSH home')
             }
             const saved = writeSettings(homeDir(), {
-              settings: { backup: { ...current, path, keep, turns: { ...turns, enabled: turnsEnabled, keep: turnsKeep } } },
+              settings: {
+                backup: {
+                  ...current,
+                  path,
+                  keep,
+                  auto: { ...auto, enabled: autoEnabled, intervalHours: autoHours },
+                  turns: { ...turns, enabled: turnsEnabled, keep: turnsKeep },
+                },
+              },
             })
             sendJson(res, 200, await payload(saved.settings))
             return

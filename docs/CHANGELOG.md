@@ -2,6 +2,17 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.22.0 — 2026-12-14
+
+- **整树快照恢复自动**（用户：「快照改为自动」）：3.12.0 删掉的时间计划以 `settings.backup.auto` 回来——`enabled` 默认 `true`、`intervalHours` 默认 24（1–168 钳位）。间距从 `lastRunAt`（上一次**任何**完整快照）算起，所以手动「立即备份」也会把下一次自动时间推后；宿主每 `BACKUP_AUTO_CHECK_MS`（5 分钟）只问一次时钟、激活后 20 秒先问一次，到点走与手动完全相同的一轮快照，共用 `backupRuntime.running` 锁，自动与手动永不重叠。失败后至少等 `BACKUP_AUTO_RETRY_MS`（10 分钟）再试，不会每 5 分钟刷一遍错误。
+- **面板**：备份页新增「开启·关闭自动快照」按钮与 1–168 小时间隔输入框，状态行显示开关 / 间隔 / 下次自动时间（`nextRunAt`，从未跑过时省略）；保存仍走 `backupSave`（`autoEnabled` / `autoHours`），面板不直接改设置。动作按钮从五个变六个，仍然常显、禁用时用 `title` 写原因。
+- **接口**：`GET /compression-tiers/api/backup` 的 `backup` 新增 `auto` 与 `nextRunAt`，`limits` 新增 `minAutoHours` / `maxAutoHours`；`POST save` 接受 `autoEnabled` / `autoHours`。
+- **`src/backup.js`**：新增 `BACKUP_AUTO_*` 常量与 `defaultAutoBackupSettings()` / `normalizeAutoBackupSettings()` / `nextAutoBackupAt()` / `autoBackupDue()`；`defaultBackupSettings()` 与 `normalizeBackupSettings()` 带上 `auto`；3.1.0 的顶层 `enabled` / `intervalHours` 仍然读时丢弃。
+- 测试 553 → **554**：`test/backup.test.js` 新增「自动快照到期」用例（从未跑过即到期、日 / 周间隔边界、关闭、坏时间返回 false）并覆盖自动设置钳位与状态里的 `auto` / `nextRunAt`；`test/store.test.js` 断言默认 `auto`、写入钳位与旧顶层字段仍被丢弃；`test/wiring.test.js` 断言 `autoBackupDue()`、`setInterval(maybeAutoBackup, …)`、激活 kick 与 `startBackupRun('auto')`，且旧的 `maybeBackup` / `backupDue` / `BACKUP_CHECK_MS` 不复活；`test/client.test.js` 覆盖六个按钮、四个输入、自动开关与间隔草稿。
+- **顺带修**：`docs/INDEX.md` 自 3.19.0 起被一次错误的替换把所有链接开头的 `[` 写成了「六」（71 个链接变成纯文本，门禁查不到失效链接），本次逐条还原，并修正 README / USAGE / DETAIL / INTERFACE 里残留的「七个分页」（3.21.0 冻结后是六个分页）与「六套托管组件」（3.19.0 后是七套）。
+- 文档：AGENTS.md 事实行、[BACKUP.md](BACKUP.md)（自动快照、设置块、接口）、[UI.md](UI.md)（备份页六按钮 / 四输入）、[VERIFY.md](VERIFY.md)（到期判断与定时器断言）、[FACTS.md](FACTS.md)（3.22.0 自动快照）、[UPGRADE.md](UPGRADE.md)（3.22.0 行与设置迁移）、[USAGE.md](USAGE.md)、[DETAIL.zh.md](DETAIL.zh.md) / [DETAIL.md](DETAIL.md)、README。
+- **渲染未验证**：备份页新增的开关 / 间隔输入 / 下次时间行只在 `test/client.test.js` 的沙箱里渲染过；装 3.22.0 后应打开备份页看一次自动快照状态与六个按钮。
+
 ## 3.21.0 — 2026-12-13
 
 - **冻结插件自带的电脑控制，桌面自动化交给官方 Computer Use**（用户：「使用官方电脑控制、本插件的电脑控制冻结，不留ai接口和UI。开发者工具已打开」；官方 cua bundle、cua-windows、ui-cua 与开发者工具均已在本机启用）：

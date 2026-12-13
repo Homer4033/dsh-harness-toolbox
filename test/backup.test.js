@@ -16,19 +16,23 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import {
+  BACKUP_AUTO_DEFAULT_HOURS,
   BACKUP_DEFAULT_KEEP,
   BACKUP_FORMAT,
   BACKUP_KIND,
   TURN_BACKUP_DEFAULT_KEEP,
+  autoBackupDue,
   backupStatus,
   compactBackupReport,
   copyProjectionCache,
   copyTurnBackup,
+  defaultAutoBackupSettings,
   defaultBackupRoot,
   defaultBackupSettings,
   findSessionLog,
   listSnapshots,
   listSources,
+  nextAutoBackupAt,
   normalizeBackupPath,
   normalizeBackupSettings,
   pathWithin,
@@ -80,10 +84,12 @@ test('backup settings default to per-turn copies and clamp both keeps', () => {
   assert.deepEqual(defaultBackupSettings(), {
     path: '',
     keep: BACKUP_DEFAULT_KEEP,
+    auto: { enabled: true, intervalHours: BACKUP_AUTO_DEFAULT_HOURS },
     turns: { enabled: true, keep: TURN_BACKUP_DEFAULT_KEEP, lastAt: null, lastReport: null },
     lastRunAt: null,
     lastReport: null,
   })
+  assert.deepEqual(defaultAutoBackupSettings(), { enabled: true, intervalHours: BACKUP_AUTO_DEFAULT_HOURS })
   const home = join(tmpdir(), 'dsh-home')
   const clamped = normalizeBackupSettings({ keep: 0, turns: { keep: 0 } }, { home })
   assert.equal(clamped.keep, 1)
@@ -104,6 +110,39 @@ test('backup settings default to per-turn copies and clamp both keeps', () => {
   const legacy = normalizeBackupSettings({ enabled: false, intervalHours: 3 }, { home })
   assert.equal('enabled' in legacy, false)
   assert.equal('intervalHours' in legacy, false)
+  // 3.22.0: the schedule lives in its own block and clamps to 1–168 hours.
+  assert.equal(legacy.auto.enabled, true)
+  assert.equal(legacy.auto.intervalHours, BACKUP_AUTO_DEFAULT_HOURS)
+  assert.equal(normalizeBackupSettings({ auto: { intervalHours: 0 } }).auto.intervalHours, 1)
+  assert.equal(normalizeBackupSettings({ auto: { intervalHours: 999 } }).auto.intervalHours, 168)
+  assert.equal(normalizeBackupSettings({ auto: { intervalHours: 'nope' } }).auto.intervalHours, BACKUP_AUTO_DEFAULT_HOURS)
+  assert.equal(normalizeBackupSettings({ auto: { intervalHours: 2.6 } }).auto.intervalHours, 3)
+  assert.equal(normalizeBackupSettings({ auto: { enabled: 'no' } }).auto.enabled, true)
+  assert.equal(normalizeBackupSettings({ auto: { enabled: false } }).auto.enabled, false)
+})
+
+test('the automatic snapshot is due after the interval, measured from any snapshot', () => {
+  const home = join(tmpdir(), 'dsh-home')
+  const lastRunAt = '2026-12-13T00:00:00.000Z'
+  // Never ran: due immediately, and there is no next time to paint yet.
+  assert.equal(autoBackupDue({}, new Date()), true)
+  assert.equal(nextAutoBackupAt({}), null)
+  assert.equal(autoBackupDue({ auto: { enabled: false } }, new Date()), false)
+  // A snapshot of any kind (manual or automatic) defers the next one.
+  const daily = { lastRunAt, auto: { enabled: true, intervalHours: 24 } }
+  assert.equal(nextAutoBackupAt(daily, { home }), '2026-12-14T00:00:00.000Z')
+  assert.equal(autoBackupDue(daily, new Date('2026-12-13T23:59:00.000Z')), false)
+  assert.equal(autoBackupDue(daily, new Date('2026-12-14T00:00:00.000Z')), true)
+  assert.equal(autoBackupDue(daily, new Date('2026-12-20T00:00:00.000Z')), true)
+  // Weekly, and off entirely.
+  const weekly = { lastRunAt, auto: { enabled: true, intervalHours: 168 } }
+  assert.equal(nextAutoBackupAt(weekly), '2026-12-20T00:00:00.000Z')
+  assert.equal(autoBackupDue(weekly, new Date('2026-12-19T00:00:00.000Z')), false)
+  assert.equal(autoBackupDue(weekly, new Date('2026-12-20T00:00:00.000Z')), true)
+  assert.equal(nextAutoBackupAt({ ...weekly, auto: { enabled: false, intervalHours: 168 } }), null)
+  assert.equal(autoBackupDue({ ...weekly, auto: { enabled: false, intervalHours: 168 } }, new Date('2027-01-01T00:00:00.000Z')), false)
+  // An unusable clock never starts a run.
+  assert.equal(autoBackupDue(daily, 'garbage'), false)
 })
 
 test('a snapshot directory is stamped with local wall-clock time', () => {
@@ -292,12 +331,14 @@ test('a missing home or a directory inside it fails the report instead of writin
 test('the status payload names the directory, both keeps and the per-turn state', () => {
   const home = join(tmpdir(), 'dsh-home')
   const status = backupStatus(
-    { path: '', keep: 3, turns: { enabled: false, keep: 20 } },
+    { path: '', keep: 3, lastRunAt: '2026-11-29T02:00:00.000Z', auto: { enabled: true, intervalHours: 12 }, turns: { enabled: false, keep: 20 } },
     { home },
   )
   assert.equal('enabled' in status, false)
   assert.equal('intervalHours' in status, false)
   assert.equal('nextAt' in status, false)
+  assert.deepEqual(status.auto, { enabled: true, intervalHours: 12 })
+  assert.equal(status.nextRunAt, '2026-11-29T14:00:00.000Z')
   assert.equal(status.root, defaultBackupRoot())
   assert.equal(status.defaultPath, defaultBackupRoot())
   assert.equal(status.keep, 3)
@@ -306,6 +347,9 @@ test('the status payload names the directory, both keeps and the per-turn state'
   assert.equal(status.running, false)
   assert.equal(status.limits.minTurnKeep, 1)
   assert.equal(status.limits.maxTurnKeep, 200)
+  assert.equal(status.limits.minAutoHours, 1)
+  assert.equal(status.limits.maxAutoHours, 168)
+  assert.equal(backupStatus({ auto: { enabled: false } }, { home }).nextRunAt, null)
   const configured = backupStatus({ path: join(tmpdir(), 'my-backups') }, { home })
   assert.equal(configured.root, join(tmpdir(), 'my-backups'))
   assert.equal(resolveBackupRoot({ path: '' }, { home }), defaultBackupRoot())
