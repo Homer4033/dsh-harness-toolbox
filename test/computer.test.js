@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import {
   COMPUTER_ACTIONS,
+  COMPUTER_CONTROL_FROZEN,
   ComputerController,
   SENSITIVE_APP_PATTERN,
   deniedAppReason,
@@ -762,4 +763,20 @@ test('the native helpers cover every screen and keep a hook fallback', () => {
   assert.match(source, /windows-overlay\.ps1/)
   assert.match(source, /ensureTakeover/)
   assert.match(source, /'-LeaseFile', this\.leaseFile/)
+})
+
+test('the desktop lane is frozen: the host registers no computer_use tool', () => {
+  // 3.21.0 hands desktop automation to the official Computer Use bundle; the
+  // worker, the native scripts and the lease plane stay in the package, so the
+  // freeze is one constant plus the guarded registration in index.js.
+  assert.equal(COMPUTER_CONTROL_FROZEN, true)
+  const entry = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  const guard = entry.indexOf('if (!COMPUTER_CONTROL_FROZEN) ctx.effect(')
+  assert.ok(guard > 0, 'the computer_use registration is behind the freeze')
+  const tool = entry.indexOf("name: 'computer_use'")
+  assert.ok(tool > guard, 'the guarded statement is the tool registration itself')
+  assert.ok(tool - guard < 200, 'no other block sits between the guard and the tool')
+  // The implementation is retained for thawing, not deleted.
+  assert.ok(COMPUTER_ACTIONS.includes('snapshot'))
+  assert.match(readFileSync(new URL('../src/computer.js', import.meta.url), 'utf8'), /export const COMPUTER_CONTROL_FROZEN = true/)
 })

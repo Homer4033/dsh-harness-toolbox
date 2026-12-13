@@ -546,7 +546,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'downloadRunning', 'downloadDone', 'downloadUnsupported',
       'stateMissing', 'statePartial', 'stateFailed', 'stateSystem',
       'repoSelectLabel', 'repoNone', 'repoTitle', 'repoTruncated',
-      'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup',
+      'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navBackup',
       'trashEntry', 'trashEntryAria', 'trashDialogTitle', 'trashClose',
       'trashTitle', 'trashBin', 'trashOrphans', 'trashEmpty', 'trashNoOrphans',
       'trashLive', 'trashSubagents', 'trashForks', 'trashMove', 'trashRestore', 'trashPurge', 'trashEmptyAll',
@@ -1341,8 +1341,8 @@ test('a workspace with no rules file says so, and editing enables saving', () =>
 test('the workspace block stays on the rules page and says there is no workspace yet', () => {
   const nodes = renderSection('rules', { workspaceRules: workspaceRulesPayload([]) })
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  // Seven pages, always: an empty registry is a state, not a missing page.
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
+  // Six pages, always: an empty registry is a state, not a missing page.
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
   const content = nodes.find((node) => String(node.props.className || '') === 'ct-content')
   assert.match(deepText(content), /workspaceRulesTitle/)
   assert.match(deepText(content), /workspaceNone/)
@@ -1374,8 +1374,8 @@ test('the panel is a shell: one navigation rail and one page at a time', () => {
   assert.equal(nav.type, 'nav')
   assert.equal(nav.props['aria-label'], 'navAria')
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
-  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navComputer', 'navBackup'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
+  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navBackup'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1, 'exactly one page is current')
   assert.equal(current[0].props['data-section'], 'components')
@@ -2061,7 +2061,7 @@ test('the appearance page is gone: no rail entry and no palette controls', () =>
   // An old bookmark to the page falls back to the first page instead of a blank.
   const nodes = renderSection('appearance')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-swatch')), false)
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-segment')), false)
   assert.equal(buttonOf(nodes, 'appearanceArt'), null, 'the art switch went with the page')
@@ -2166,10 +2166,20 @@ test('the composer stats line moves into the vial', () => {
   assert.equal(JSON.stringify(usage(null, null)), JSON.stringify({ total: null, cacheHit: null, speed: null, turns: null, steps: null }))
 })
 
+test('the computer lane is frozen: no rail entry and no page content', () => {
+  const { module } = loadClient()
+  const plugin = module.factory(() => fakeReact(null))
+  assert.equal(plugin.__test.freeze.computerControl, true)
+  // Spread into a host-realm array: the client runs inside a vm context.
+  assert.deepEqual([...plugin.__test.freeze.sections], ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
+  // The page component stays in the bundle, so thawing is one constant.
+  assert.equal(typeof plugin.__test.control.page, 'function')
+})
+
 test('a four-page rail keeps every page in the navigation', () => {
   const nodes = renderSection('components')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'computer', 'backup'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1)
   assert.equal(current[0].props['data-section'], 'components')

@@ -22,6 +22,15 @@ import { join } from 'node:path'
 import readline from 'node:readline'
 import { normalizeHotkey } from './control.js'
 
+/**
+ * Computer control is frozen (3.21.0): the official Computer Use bundle owns
+ * desktop automation now, so this plugin registers no `computer_use` tool and
+ * its panel renders no computer page. The worker, the native scripts and the
+ * lease/stop/audit plane all stay in the package, so thawing is this one
+ * constant — flip it to false and the tool plus the page come back.
+ */
+export const COMPUTER_CONTROL_FROZEN = true
+
 export const COMPUTER_ACTIONS = [
   'status', 'probe', 'list_windows', 'snapshot', 'foreground', 'idle',
   'click', 'move', 'drag', 'type', 'key', 'scroll', 'window', 'screenshot', 'wait', 'stop',

@@ -26,7 +26,7 @@
 | `memory_dream` | 提案制整理：`propose` / `review` / `decide` / `all: true` |
 | `web_test` | 无头 CDP Web 测试，默认不移动真实鼠标，按会话分页 |
 | `app_test` | 应用内渲染自检：在 DSH 页面里驱动本插件自己的面板 |
-| `computer_use` | Windows UIA 电脑控制：列窗口、快照、点击、输入、滚动、窗口操作、截图 |
+| ~~`computer_use`~~ | 3.21.0 冻结：不再注册；桌面控制交给官方 Computer Use |
 | `media` | 视频 / 在线视频 / GIF / 字幕 / 音频：探测、下载、取帧、字幕、转写 |
 
 ## 压缩三件
@@ -58,7 +58,7 @@
 
 - `web_test`：一次性 temp profile 的无头 Chromium，走 CDP。`open` 只接受 http(s)、`about:blank`、`data:text/html`；点之前先做命中测试，被遮挡 / 屏外 / 隐藏 / `pointer-events: none` 一律失败并写清原因，`force: true` 只给透明转发层；`fill` / `type` 走原生 value setter，`select_option` 只支持原生 `<select>`。每个会话各自一页（默认 4 页，LRU 淘汰），缓存与截图按会话隔离。
 - `app_test`：不另开浏览器、不移动鼠标，只用插件自己的客户端长轮询驱动本插件在 DSH 页面里渲染的面板；选择器必须落在 `.ct-page`，`open` 只走官方 `ctx.layout.selectPanel('compression-tiers')`。`align` 比较多个选择器的盒模型边缘并报出偏差，纯几何读取。
-- `computer_use`：Windows 专用，鼠标优先——按元素操作会把真实光标移到元素中心再点击，输入先点进输入框；UIA 模式只在没有可点击点、屏外、窗口拒绝前台输入时兜底。密码管理器与 Windows 凭据 / UAC / 锁定屏 / 安全中心没有放行开关，DSH 自己的窗口也拒绝操作。桌面任务结束必须自己调 `stop` 释放租约并拆掉光晕与 worker。
+- `computer_use`（3.21.0 冻结，实现保留在 `src/computer.js`）：Windows 专用，鼠标优先——按元素操作会把真实光标移到元素中心再点击，输入先点进输入框；UIA 模式只在没有可点击点、屏外、窗口拒绝前台输入时兜底。密码管理器与 Windows 凭据 / UAC / 锁定屏 / 安全中心没有放行开关，DSH 自己的窗口也拒绝操作。桌面任务结束必须自己调 `stop` 释放租约并拆掉光晕与 worker。
 
 停止由热键（默认 `Ctrl+Shift+E`）或面板触发，停止后本轮不得重试；`resume` 只能由人点。机制与验证口径见 [WEB-COMPUTER.md](WEB-COMPUTER.md)。
 
@@ -69,5 +69,5 @@
 ## 边界
 
 - 工具不提供改写全局 / 工作区规则的入口，也不提供删会话的入口——这两件事只能由人在面板与浮层里做。
-- `web_test` 不接管用户浏览器 profile；`app_test` 不读宿主其它 DOM、不做通用应用控制；`computer_use` 不做 macOS / Linux、虚拟机 / 远程桌面隔离、OCR 或视觉定位。
+- `web_test` 不接管用户浏览器 profile；`app_test` 不读宿主其它 DOM、不做通用应用控制；`computer_use`（冻结前）不做 macOS / Linux、虚拟机 / 远程桌面隔离、OCR 或视觉定位。
 - 所有动作先过一次租约检查；人工停止后工具返回 `stopped`，不重试。

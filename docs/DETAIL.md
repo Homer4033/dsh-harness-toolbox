@@ -82,7 +82,7 @@ Tier parameters (official formula `floor(min(W × thresholdRatio, W − O − 65
 | `memory_dream` | proposal-first consolidation: `propose` only writes merge / retire / conflict proposals (no entry changes), `review` lists the open ones, `decide` writes the tombstones |
 | `web_test` | headless CDP web testing: open / snapshot refs / hit-tested click, hover, drag / fill, select / scroll, back-forward-reload / read / screenshot / wait / eval / console / network; the real mouse does not move and every session gets its own page |
 | `app_test` | in-page rendering probe: drives this plugin's own panel inside the DSH page (open / snapshot / read / styles / click / fill / wait / align / console), `align` reports edge drift, no mouse and no other host UI |
-| `computer_use` | Windows UIA desktop control: list windows with process names / snapshot / element click, hover, drag, set value, key / scroll / window minimize, maximize, restore, close / screenshot / wait; protected applications are refused and the stop key interrupts |
+| ~~`computer_use`~~ | Frozen since 3.21.0 (official Computer Use owns desktop control). Windows UIA desktop control: list windows with process names / snapshot / element click, hover, drag, set value, key / scroll / window minimize, maximize, restore, close / screenshot / wait; protected applications are refused and the stop key interrupts |
 | `media` | video / online video (Bilibili, YouTube, direct URLs) / GIF / subtitles / audio: probe, background download, single frame or arbitrary range at an adjustable fps, scene changes, subtitle list / fetch / extract / read, audio extraction and local SenseVoice transcription; frames return as image attachments and the cache is removable |
 
 Both live surfaces share one control lease: the Computer page or the floating pill stops them, the stop key defaults to **`Ctrl+Shift+E`** (a low-level keyboard hook takes over when the combination is already taken), a stopped turn must not retry, and only the panel can resume; every action is audited. A desktop takeover lights a native gradient glow around the whole screen with the stop hotkey on it (visible while working in another app); a `web_test` lease paints the same native glow (badged for browser tests); the in-page rim is the fallback when that window is unavailable. See [WEB-COMPUTER.md](WEB-COMPUTER.md).
@@ -101,7 +101,7 @@ DSH can archive a session but never delete it. Deletion is a **session action**:
 
 ## Install
 
-DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.20.1`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.4.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
+DSH → **Plugins → Add plugin**, enter `dsh-harness-toolbox` (pin it with `dsh-harness-toolbox@3.21.0`), then open a new session and the "compression tiers" panel is in the sidebar. Requires Node.js `^24.22.3 || >=26.13.1` and a DSH runtime between `0.2.2-rc.3` (inclusive) and `0.4.0` (exclusive). The full install, upgrade, component and model documentation is in the [README](README.en.md); per-release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## Boundaries and license
 

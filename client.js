@@ -32,7 +32,12 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.20.1'
+    const PLUGIN_VERSION = '3.21.0'
+    // Desktop control is frozen (3.21.0): the official Computer Use bundle owns
+    // it now, so the panel keeps no computer page and the host registers no
+    // `computer_use` tool. The page component stays in this file so thawing is
+    // the same one-constant change as the host half (`src/computer.js`).
+    const COMPUTER_CONTROL_FROZEN = true
     // `conversation.input.dock` is a list slot rendered top-to-bottom by
     // ascending `order`. Rows that belong to the conversation itself stay
     // closest to the input card: the agent's todo/task bar (`todo`, order 0),
@@ -354,7 +359,7 @@ const CONTROL_API = '/compression-tiers/api/control'
       { id: 'github', navLabel: 'navGithub', icon: 'M8 2.5a5.5 5.5 0 0 0-1.7 10.7c.3.1.4-.1.4-.3v-1c-1.5.3-1.9-.7-1.9-.7-.2-.6-.6-.8-.6-.8-.5-.3 0-.3 0-.3.5 0 .8.5.8.5.5.9 1.3.6 1.6.5 0-.4.2-.6.3-.7-1.2-.1-2.5-.6-2.5-2.7 0-.6.2-1.1.5-1.5-.1-.1-.2-.7 0-1.4 0 0 .5-.2 1.5.5a5 5 0 0 1 2.8 0c1-.7 1.5-.5 1.5-.5.3.7.1 1.3.1 1.4.3.4.5.9.5 1.5 0 2.1-1.3 2.6-2.5 2.7.2.2.4.5.4 1v1.5c0 .2.1.4.4.3A5.5 5.5 0 0 0 8 2.5z' },
       { id: 'computer', navLabel: 'navComputer', icon: 'M2.5 4.5h11v6.5h-11zM6 13.5h4M8 11v2.5' },
       { id: 'backup', navLabel: 'navBackup', icon: 'M3 2.5h10v2.5H3zM2.5 6.5h11v7h-11zM8 8v3.5M6.5 10.5L8 12l1.5-1.5' },
-    ]
+    ].filter((section) => !(COMPUTER_CONTROL_FROZEN && section.id === 'computer'))
 
     const DICTIONARIES = {
       zh: {
@@ -8115,8 +8120,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         rules: [rulesPanel, workspacePanel],
         components: [componentsPanel],
         github: [ghAuthPanel],
-        computer: [h(ComputerPage, { key: 'computer-page', t: t })],
         backup: [h(BackupPage, { key: 'backup-page', t: t })],
+        // Frozen: no nav entry reaches this page, so it is not built at all.
+        ...(COMPUTER_CONTROL_FROZEN ? {} : { computer: [h(ComputerPage, { key: 'computer-page', t: t })] }),
       }
 
       return h('section', {
@@ -8569,6 +8575,12 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         skinRuntime: skinRuntime,
         applyOptics: applyOptics,
         vialUsage: vialUsage,
+        // Frozen lanes: the panel must expose neither the computer page nor its
+        // nav entry while the host registers no `computer_use` tool.
+        freeze: {
+          computerControl: COMPUTER_CONTROL_FROZEN,
+          sections: SECTIONS.map(function (section) { return section.id }),
+        },
         // The local heatmap cache: the seam a fake renderer cannot reach, since
         // its grid arrives from our own route rather than a host projection.
         heatmap: {

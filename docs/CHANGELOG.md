@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.21.0 — 2026-12-13
+
+- **冻结插件自带的电脑控制，桌面自动化交给官方 Computer Use**（用户：「使用官方电脑控制、本插件的电脑控制冻结，不留ai接口和UI。开发者工具已打开」；官方 cua bundle、cua-windows、ui-cua 与开发者工具均已在本机启用）：
+  - **不留 AI 接口**：`index.js` 不再注册 `computer_use` 工具；注册语句由 `if (!COMPUTER_CONTROL_FROZEN)` 守住，系统提示里的桌面控制两段也随之不再写入，只保留 Web 测试段。宿主侧 `/compression-tiers/api/control` 路由与 `src/control.js` 的租约 / 急停 / 审计保留——`web_test` 仍在用同一套急停（停止热键 + 右下角浮层）。
+  - **不留 UI**：面板去掉第六个分页「电脑」（导航项与页面内容都不再渲染；`pages` 映射在冻结时不构建该页）。页面组件 `ComputerPage` 留在 `client.js` 里以备解冻，但不再有入口。面板现在是**六个分页**：档位 / 记忆 / 规则 / 模型和组件 / GitHub / 备份。
+  - **冻结不删除**：`src/computer.js`、`src/native/windows-uia.ps1` / `windows-hotkey.ps1` / `windows-overlay.ps1` 与全部单测原样保留；解冻只需把 `src/computer.js` 与 `client.js` 的 `COMPUTER_CONTROL_FROZEN` 改回 `false` 并重发。
+  - 测试 551 → **553**：`test/client.test.js` 的导航断言改为六页并新增「冻结后没有 rail 入口与页面内容」；`test/computer.test.js` 新增「宿主不注册 `computer_use`」的守卫断言（常量、守卫位置、实现保留）。
+  - 文档：AGENTS.md 范围（十一个工具 / 六个分页）、事实来源、约束 22 / 26 / 27；`docs/CONSTRAINTS.md`、UI.md、USAGE.md、TOOLS.md、VERIFY.md、FACTS.md、COMPAT.md、INDEX.md、WEB-COMPUTER.md、README 中英、DETAIL 中英、locale 中英与 `package.json` 描述同步（桌面控制标为冻结）。
+
 ## 3.20.1 — 2026-12-13
 
 - **修 DSH 0.3.0 上整块面板 503「security check is unavailable」**（用户实测：0.3.0-rc.1 的 GitHub 页报「读取 GitHub CLI 状态失败：security check is unavailable; request rejected」）：0.3.0 的 WebServer 在把请求交给路由 handler 之前就完成鉴权，并以 `handler(req, res, peer)` 把**准入 Peer** 传进来；默认 `auth: 'required'` 的路由根本不会在无 Peer 时进入 handler。而插件的 `guard()` 还在自己再问一遍 `connection.admit()`——0.3.0 上这一步会失败，于是 20 条 `/compression-tiers/api/*` 全部 fail-closed 503，面板每一页都读不到数据（`app_test` 长轮询也卡在同一处）。
