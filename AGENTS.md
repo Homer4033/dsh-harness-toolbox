@@ -93,7 +93,7 @@
 |---|---|
 | 档位 / 预设同步 | `test/levels.test.js`、`test/presets.test.js`、`test/routes.test.js` |
 | 全局规则 / 工作区规则 | `test/rules.test.js`、`test/workspace-rules.test.js`、`test/client.test.js` |
-| 工具与路由接线 | `test/wiring.test.js`（`index.js` 里每个 `name(` 调用都已 import） |
+| 工具与路由接线 | `test/wiring.test.js`（`index.js` 里每个 `name(` 调用都已 import）、`test/http.test.js`（`guard()` 的 Peer / 两代连接面） |
 | 记忆 | `test/memory.test.js`、`test/memory-dream.test.js`、`test/store.test.js` |
 | 组件 / 下载根 / 安装替换 | `test/components.test.js`、`test/component-rows.test.js`、`test/tools-path.test.js`、`test/swap.test.js`、`test/ffmpeg.test.js`、`test/gh.test.js`、`test/models.test.js` |
 | 发布流程 / 会话仓库 | `test/publish.test.js`、`test/push-flow.test.js`、`test/gh.test.js` |

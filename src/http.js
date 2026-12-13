@@ -92,8 +92,16 @@ export async function readBody(req, limit = MAX_BODY_BYTES) {
  * for a rejection (Host/Origin validation plus browser authentication). When
  * the gate cannot be consulted, fail closed rather than expose settings to any
  * local HTTP caller.
+ *
+ * DSH 0.3.0 authenticates a named route before its handler and hands the
+ * admitted Peer to `handler(req, res, peer)`; a route keeps the default
+ * `auth: 'required'`, so the handler never runs without one. That admission is
+ * the check: re-consulting `connection` here failed on 0.3.0 and refused every
+ * route with "security check is unavailable". 0.2.2 passes no peer, so the
+ * dual-path check below still governs older hosts.
  */
-export function guard(ctx, req, res, log = console.error) {
+export function guard(ctx, req, res, log = console.error, peer) {
+  if (peer !== undefined && peer !== null) return false
   const connection = typeof ctx.get === 'function' ? ctx.get('connection') : undefined
   // DSH 0.2.2 exposes `requestRejection()` as a shim over `admit()`. The
   // 0.2.3 alphas drop the shim and keep only `admit(request)`, which answers

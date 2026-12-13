@@ -1373,8 +1373,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/settings',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         try {
           if (req.method === 'GET') {
             sendJson(res, 200, statePayload(ctx))
@@ -1436,8 +1436,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/control',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         try {
           if (req.method === 'GET') {
             sendJson(res, 200, await controlPayload())
@@ -1504,8 +1504,8 @@ export function apply(ctx) {
       child.effect(() => child.webServer.register({
         kind: 'exact',
         path: `/compression-tiers/vendor/${name}`,
-        handler: async (req, res) => {
-          if (guard(child, req, res)) return
+        handler: async (req, res, peer) => {
+          if (guard(child, req, res, undefined, peer)) return
           if (req.method !== 'GET' && req.method !== 'HEAD') {
             sendJson(res, 405, { error: 'GET or HEAD' })
             return
@@ -1535,8 +1535,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/rules',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         try {
           if (req.method === 'GET') {
             sendJson(res, 200, rulesPayload(readRules(homeDir())))
@@ -1566,8 +1566,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/workspace-rules',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         try {
           if (req.method === 'GET') {
             sendJson(res, 200, workspacesPayload(homeDir()))
@@ -1607,8 +1607,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/memory',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         try {
           const workspaces = listWorkspaces(homeDir())
           if (req.method === 'GET') {
@@ -1683,8 +1683,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/memory/dream',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         try {
           const current = dreamSettingsNow()
           const statusNow = (settings) => dreamStatus(settings, {
@@ -1743,8 +1743,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/app-test',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         try {
           if (req.method === 'GET') {
             const wait = Number(queryParam(req, 'wait'))
@@ -1780,8 +1780,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/backup',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         const payload = async (settings) => {
           const current = settings || readSettings(homeDir()).settings
           const root = resolveBackupRoot(current.backup, { home: homeDir() })
@@ -1875,8 +1875,8 @@ export function apply(ctx) {
     child.effect(() => child.webServer.register({
       kind: 'exact',
       path: '/compression-tiers/api/session-purge',
-      handler: async (req, res) => {
-        if (guard(child, req, res)) return
+      handler: async (req, res, peer) => {
+        if (guard(child, req, res, undefined, peer)) return
         try {
           if (req.method === 'GET') {
             sendJson(res, 200, { ok: true, ...(await purgePayload()) })
@@ -1942,8 +1942,8 @@ export function apply(ctx) {
   ctx.inject(['webServer', 'connection'], (child) => {
     const register = (path, handler, label) => child.effect(() => child.webServer.register({ kind: 'exact', path, handler }), `compression-tiers: ${label}`)
 
-    register('/compression-tiers/api/github', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/github', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       try {
         if (req.method === 'GET') {
           sendJson(res, 200, { ok: true, gh: ghStatus(toolsRoot()), login: githubLoginStatus() })
@@ -1978,8 +1978,8 @@ export function apply(ctx) {
       }
     }, 'github route')
 
-    register('/compression-tiers/api/github/auth', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/github/auth', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       if (req.method !== 'GET') {
         sendJson(res, 405, { error: 'GET' })
         return
@@ -1994,8 +1994,8 @@ export function apply(ctx) {
     // Is GitHub reachable at all, and through which proxy? DNS, TCP and the
     // configured proxies are all reported, because a stale `http.proxy` and a
     // poisoned name are the two failures that look identical from git's output.
-    register('/compression-tiers/api/github/network', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/github/network', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       if (req.method !== 'GET') {
         sendJson(res, 405, { error: 'GET' })
         return
@@ -2010,8 +2010,8 @@ export function apply(ctx) {
 
     // The repositories the signed-in account can push to, for the session
     // header's online-repository selector.
-    register('/compression-tiers/api/github/online', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/github/online', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       if (req.method !== 'GET') {
         sendJson(res, 405, { error: 'GET' })
         return
@@ -2037,8 +2037,8 @@ export function apply(ctx) {
     }, 'github online route')
 
     // Session header binding: which online repository this session publishes to.
-    register('/compression-tiers/api/github/binding', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/github/binding', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       try {
         if (req.method === 'GET') {
           const session = queryParam(req, 'session') || ''
@@ -2084,8 +2084,8 @@ export function apply(ctx) {
     // place that moves them. A running download blocks the move (409), and a
     // component already sitting at the target counts as migrated so a failed
     // run can be retried.
-    register('/compression-tiers/api/tools', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/tools', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       try {
         const status = () => toolsStatus(homeDir(), readSettings(homeDir()).settings, { running: toolsRunning() })
         if (req.method === 'GET') {
@@ -2130,8 +2130,8 @@ export function apply(ctx) {
     }, 'tools path route')
 
     // Managed ffmpeg + ffprobe: detection, resumable download, atomic install.
-    register('/compression-tiers/api/ffmpeg', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/ffmpeg', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       try {
         if (req.method === 'GET') {
           sendJson(res, 200, { ok: true, ...(await ffmpegStatus(toolsRoot())) })
@@ -2156,8 +2156,8 @@ export function apply(ctx) {
     // Component management: every managed binary in one place (GitHub CLI, git,
     // ffmpeg, Python) plus the shared download root they all install below. One
     // GET feeds the whole panel and one POST starts any of the four installs.
-    register('/compression-tiers/api/components', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/components', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       try {
         const root = toolsRoot()
         if (req.method === 'GET') {
@@ -2196,8 +2196,8 @@ export function apply(ctx) {
     // below `<root>/models`, fetched with the same Range-resume downloader the
     // components use. The job runs in the background — 16GB must not hold the
     // request open — and the panel polls this route for progress.
-    register('/compression-tiers/api/models', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/models', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       try {
         const root = toolsRoot()
         // Registration facts come from the live `llm` registry, not from what
@@ -2332,8 +2332,8 @@ export function apply(ctx) {
     // dock renders it only while the session has no context reading yet. The
     // `range` query mirrors the card's 7天 / 30天 / 全部 tabs; anything else
     // falls back to the full 26 weeks instead of failing the card.
-    register('/compression-tiers/api/usage', async (req, res) => {
-      if (guard(child, req, res)) return
+    register('/compression-tiers/api/usage', async (req, res, peer) => {
+      if (guard(child, req, res, undefined, peer)) return
       try {
         if (req.method !== 'GET') {
           sendJson(res, 405, { error: 'GET' })

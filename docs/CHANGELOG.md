@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.20.1 — 2026-12-13
+
+- **修 DSH 0.3.0 上整块面板 503「security check is unavailable」**（用户实测：0.3.0-rc.1 的 GitHub 页报「读取 GitHub CLI 状态失败：security check is unavailable; request rejected」）：0.3.0 的 WebServer 在把请求交给路由 handler 之前就完成鉴权，并以 `handler(req, res, peer)` 把**准入 Peer** 传进来；默认 `auth: 'required'` 的路由根本不会在无 Peer 时进入 handler。而插件的 `guard()` 还在自己再问一遍 `connection.admit()`——0.3.0 上这一步会失败，于是 20 条 `/compression-tiers/api/*` 全部 fail-closed 503，面板每一页都读不到数据（`app_test` 长轮询也卡在同一处）。
+  - **改法**：`guard(ctx, req, res, log, peer)` 见到通道给的 Peer 就直接放行（传输层已经做完 Host/Origin 与凭据校验），没有 Peer 时才走原来的 `requestRejection()` / `admit()` 双路径——0.2.2 不传第三个参数，行为完全不变。20 个路由 handler 同步加 `peer` 形参并透传。
+  - 测试 549 → **551**：`test/http.test.js` 新增「有 Peer 时直接放行且不再询问 connection」「没有 Peer 且服务缺失时仍 fail-closed」两条。
+  - 文档：AGENTS.md 验证入口的「工具与路由接线」覆盖面、`docs/FACTS.md` 的 guard 双路径说明、`docs/VERIFY.md` 同步。
+- 已知：这次是面板路由的鉴权修复，没有改任何页面结构；装上新版后 GitHub / 档位 / 组件 / 备份各页应恢复读数，`app_test` 自查通道也会同一时间恢复。
+
 ## 3.20.0 — 2026-12-12
 
 - **适配 DSH 0.3.0**（用户：「DeepSeek Harness 官方发布 v0.3.0-alpha，插件适配到该版本」→「插件适配好，上传到github、通过npm发布」）：从 npm 取了 `@deepseek-ai/dsh@0.3.0-rc.1`（与 `0.3.0-alpha.1` 对照）以及实际接触到的 tools / system-prompt / host-webserver / home-paths / session / session-store / session-persistence / session-projection / agent / agent-preset-registry / compaction / llm / settings / config-editor / attachment / working-directory / workspace / client-connection / api-session-controller / speech-to-text / app-boot 包，按 `docs/upgrade-guide/` 里 `v0.2.2-rc.5` → `v0.3.0-alpha.1` 的五节指南逐条核对。结论：**宿主面没有会抛错的变化，只有一处能力被移走**。

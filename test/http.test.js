@@ -83,6 +83,25 @@ test('guard fails closed when admit() throws', () => {
   assert.equal(res.statusCode, 503)
 })
 
+// DSH 0.3.0 authenticates the route before the handler and passes the admitted
+// Peer as the third argument; the handler of a default-required route never
+// runs without one, so that admission is the whole check.
+test('guard accepts the Peer DSH 0.3.0 hands to the route handler', () => {
+  const res = fakeRes()
+  let asked = 0
+  const ctx = { get: () => { asked += 1; return undefined } }
+  assert.equal(guard(ctx, { headers: {} }, res, () => {}, { id: 'peer', signal: { aborted: false } }), false)
+  assert.equal(asked, 0, 'the connection service must not be consulted twice')
+  assert.equal(res.statusCode, 0)
+  assert.equal(res.body, '')
+})
+
+test('guard still fails closed without a Peer when the connection service is gone', () => {
+  const res = fakeRes()
+  assert.equal(guard({ get: () => undefined }, { headers: {} }, res, () => {}, undefined), true)
+  assert.equal(res.statusCode, 503)
+})
+
 test('queryParam reads one parameter and tolerates a bare path', () => {
   assert.equal(queryParam({ url: '/compression-tiers/api/github/binding?session=abc' }, 'session'), 'abc')
   assert.equal(queryParam({ url: '/x?a=1&session=a%20b' }, 'session'), 'a b')

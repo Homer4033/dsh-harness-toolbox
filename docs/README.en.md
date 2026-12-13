@@ -12,10 +12,10 @@ Five tiers · context vial · local usage board · local models and seven manage
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.20.0-0f172a?style=flat-square" alt="Version 3.20.0" />
+  <img src="https://img.shields.io/badge/Version-3.20.1-0f172a?style=flat-square" alt="Version 3.20.1" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.4.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Tests-549%20passing-16a34a?style=flat-square" alt="549 tests passing" />
+  <img src="https://img.shields.io/badge/Tests-551%20passing-16a34a?style=flat-square" alt="551 tests passing" />
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="../NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
 </p>
@@ -53,7 +53,7 @@ DSH ships its own context compression, rules, memory and tools, but every piece 
 
 Requires **Node.js `^24.22.3 || >=26.13.1`** and a DSH runtime between **`0.2.2-rc.3` (inclusive) and `0.4.0` (exclusive)** (`engines` in `package.json`; the loader rejects incompatible versions with it, and the 0.3.0 alpha, rc and stable builds all fall inside).
 
-1. In DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (to pin the version, write `dsh-harness-toolbox@3.20.0`);
+1. In DSH → **Plugins → Add plugin**, enter the package name `dsh-harness-toolbox` (to pin the version, write `dsh-harness-toolbox@3.20.1`);
 2. After installation, open a new session → the **Compression tiers** panel appears in the sidebar;
 3. The panel's first page is the five tier buttons; pick one.
 
