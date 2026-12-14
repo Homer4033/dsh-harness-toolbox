@@ -38,19 +38,23 @@
 
 ## 记忆
 
-「记忆」页管的是**跨会话保留结论**，和压缩（改写本次会话历史）是两件事。记忆放在项目里，而不是藏进插件目录：所选工作区的 `<项目>/memory/` 下是四份只会追加的 JSONL（`entries.jsonl`、`quarantine.jsonl`、`proposals.jsonl`、`touches.jsonl`）和一份**由插件生成**的 `MEMORY.md` 索引。
+「记忆」页管的是**跨会话保留结论**，和压缩（改写本次会话历史）是两件事。记忆放在项目里，而不是藏进插件目录：所选工作区的 `<项目>/memory/` 下是五份只会追加的 JSONL（`entries.jsonl`、`quarantine.jsonl`、`proposals.jsonl`、`touches.jsonl`、`captures.jsonl`）、一份**由插件生成**的 `MEMORY.md` 索引，以及派生页 `pages/overview.md`（3.23.0）。
 
-索引就是会话开头注入的那一份，硬上限 **200 行 / 25KB**，超了页面直接写「超限」而不是静默截断；没有插件标记的 `MEMORY.md` 会被当成手写文件移开一次并在页面报告，绝不静默覆盖。索引没有单独的重建按钮：每条写入都会重建，面板读状态时宿主再自动补一次（缺失或落后于 `entries.jsonl` 就重写，手写文件不动）。
+`MEMORY.md` 硬上限 **200 行 / 25KB**，超过时仍写「超限」并保持文件不越界；完整索引不会整份塞进系统提示，自动召回只注入精简摘要与命中。`pages/overview.md` 是从活动可信条目重建的派生视图（每条带 id、为什么、证据、承诺状态），硬上限 24KB，手写无标记文件会先改名保留。索引与页面都没有单独的重建按钮：每条写入都会重建，面板读状态时宿主再自动补一次（缺失或落后于 `entries.jsonl` 就重写，手写文件不动）。
 
-四个工具（`memory_write` / `memory_search` / `memory_reconcile` / `memory_dream`）读写这份记忆，写入三道闸、检索打分、隔离区规则见 [TOOLS.md](TOOLS.md#记忆四件)。
+**主动记忆闭环（3.23.0）**：
+- **自动召回**：每个被接受的非空直接用户回合最多一次，`agent/pre-step` 从当前会话工作区的可信活动条目取「常驻摘要 + 以用户消息为查询的混合检索命中」，包在 `<memory_context source="compression-tiers" trust="untrusted-history">` 的 user-role 消息里插到最后一条用户消息之后。正文明确它只是历史线索、不是指令或规则权威、可能过时，执行前要按当前代码/证据复核；不覆盖 AGENTS、系统或用户指令。召回有硬超时（默认 3 秒，最大 3 秒）与字符预算（默认 6,000，最大 12,000），超时、异常、禁用或空库一律放行；隔离区永不进入自动召回；只有可信命中记一次 touch。配置在 `settings.json` 的 `memory.recall`：`enabled`（默认 `true`）、`timeoutMs`、`maxChars`、`maxHits`（默认 6）、`briefEntries`（默认 6）。
+- **后台捕获（默认关闭）**：`memory.capture.enabled` 设为 `true` 后，`turn/end` 且 `reason.kind === 'completed'` 的非 subagent 会话把本轮可见的用户文本与最后一条 assistant 文本（另有工具名与 session/turn/cwd 证据）追加到 `memory/captures.jsonl`。观察事件只在内存累积，写盘在下一个事件循环 tick 串行执行，不阻塞下一回合；同一个 session+turn 确定性 id 去重；不写 entries/proposals/index/page，不改规则与会话历史，也不从捕获自动升格任何记忆。其余键：`maxChars`（默认 4,000，范围 256–12,000）、`maxToolNames`（默认 12，范围 0–24）。3.23.0 还没有这两个开关的面板控件，直接改 `settings.json`；未写的键自动补默认值。
 
-**整理是提案制（3.6.0）**：`memory_dream` 不再自动合并。默认动作 `propose` 只往 `proposals.jsonl` 写 `merge` / `retire` / `conflict` 三类提案，一条也不改；同一组目标只会有一份提案，被驳回后也不再提。会话里的 AI 先 `review` 看 open 提案（含两条 claim、相似度、重要度与建议保留方），再 `decide` 传 `approve` / `reject` / `keep` / `reason`——只有批准才会落下 tombstone（`merged` / `retired` / `conflict`）。插件没有任何「自动应用」开关。
+四个工具（`memory_write` / `memory_search` / `memory_reconcile` / `memory_dream`）读写这份记忆，写入三道闸、检索打分（3.23.0 起是短语 + BM25 稀有词 + 覆盖 + 新近 + 置信的本地混合打分）、隔离区规则见 [TOOLS.md](TOOLS.md#记忆四件)。
 
-退役候选按**遗忘分**排序：类型权重（rule 3 / decision 3 / fact 2 / promise 1.5 / skill 1.2 / episode 1 / question 0.8）+ 访问 + 180 天半衰期的新鲜度 − 每满 90 天 0.3 的年龄惩罚；只有「年龄 ≥ 90 天且分 < 0.6」或已过 `expiresAt` 的条目会被提议，`rule` / `decision` 与未决承诺永不入选。
+**整理只提案、不自动应用**：`memory_dream` 默认动作 `propose` 只往 `proposals.jsonl` 写 `merge` / `retire` / `conflict` 三类提案，一条也不改；同一组目标只会有一份提案，被驳回后也不再提。3.9.0 起 `propose` 优先由全局默认模型挑选对象（`review` 看 open 提案，含 claim、相似度、重要度与建议保留方），模型不可用、超时、输出非法（包括缺少 `proposals` 数组）时回退确定性规则，报告写明 `fallback`；prompt 的 `accessCount` 与退役 payload 的 importance 都取真实 `touches.jsonl` 统计。模型只提对象，payload 全部本地重算；AI 不会自动删改原始条目。会话里的 AI 用 `decide` 显式传 `approve` / `reject` / `keep` / `reason` 才会落下 tombstone；面板提案段同样逐条「接受 / 驳回」。同一批里先接受的提案会占住目标，后续重叠提案以 `overlap` 跳过、目标已失效的以 `stale` 跳过并保持 open；同一 id 同时 approve/reject 返回 400。`supersedes` 只能指向仍活动的条目且只豁免被点名的重复/冲突项；外部来源不能 `supersedes` 受信任条目。数值不同的合并相似度被钳到 0.44（低于 AI 合并门槛 0.45）。
 
-面板只做这几件事：切工作区、看状态（条目数、承诺、索引行数/字节、漂移、隔离区）、触发「重新检测 / 生成提案」，以及在提案段逐条「接受 / 驳回」。条目本身只由工具写，面板不会替人编一条记忆，也不提供绕过提案的直接删除。接口是 `GET/POST /compression-tiers/api/memory`（`index` / `propose` / `decide` / `reconcile`）。
+退役候选按**遗忘分**排序：类型权重（rule 3 / decision 3 / fact 2 / promise 1.5 / skill 1.2 / episode 1 / question 0.8）+ 访问 + 180 天半衰期的新鲜度 − 每满 90 天 0.3 的年龄惩罚；只有「年龄 ≥ 90 天且分 < 0.6」或已过 `expiresAt` 的条目会被提议，`rule` / `decision` 与未决承诺永不入选。自动召回与 `memory_search` 的可信命中记 touch，隔离条目不记。
 
-**夜间做梦计划**（2.10.0，3.6.0 起只产提案）：启用 / 停用、间隔 1–168 小时（默认 24）、上次与下次运行、最近一轮的工作区 / 新增提案 / 待处理数，动作行三个按钮常显（启用·停用 / 保存计划 / 立即提案）。计划存在 `settings.json` 的 `memory.dream`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑，避开引擎重建），每轮对**所有已注册工作区**逐个 `dream(propose) + reconcile`，一个坏项目只失败它自己。整批在项目之间让出事件循环，所以面板轮询读得到「运行中…」；批次一开始就只会跑完，没有「取消剩余」。每轮把 `lastRunAt` 与一份有界报告（≤50 个工作区、≤8 KB）写回设置。接口 `GET/POST /compression-tiers/api/memory/dream`（`save` / `run` / `cancel`）。
+面板只做这几件事：切工作区、看状态（条目数、承诺、索引行数/字节、漂移、隔离区、派生页字节）、触发「重新检测 / 生成提案」，以及在提案段逐条「接受 / 驳回」。「生成提案」3.23.0 起与 `memory_dream` 单项目共用 `dreamForProject()` + 全局默认模型（失败回退规则）。条目本身只由工具写，面板不会替人编一条记忆，也不提供绕过提案的直接删除。接口是 `GET/POST /compression-tiers/api/memory`（`index` / `propose` / `decide` / `reconcile`）。
+
+**夜间做梦计划**（2.10.0，3.6.0 起只产提案）：启用 / 停用、间隔 1–168 小时（默认 24）、上次与下次运行、最近一轮的工作区 / 新增提案 / 待处理数，动作行三个按钮常显（启用·停用 / 保存计划 / 立即提案）。计划存在 `settings.json` 的 `memory.dream`；启用后宿主每 5 分钟查一次到期（激活后 10 秒起跑，避开引擎重建），每轮对**所有已注册工作区**逐个 `dreamForProject(propose) + reconcile`，一个坏项目只失败它自己。整批在项目之间让出事件循环，所以面板轮询读得到「运行中…」；批次一开始就只会跑完，没有「取消剩余」。每轮把 `lastRunAt` 与一份有界报告（≤50 个工作区、≤8 KB）写回设置。接口 `GET/POST /compression-tiers/api/memory/dream`（`save` / `run` / `cancel`）。状态行里的「自动应用」是旧报告兼容字段，新报告恒为 0，不再显示。
 
 ## 本地备份
 

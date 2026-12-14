@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-    const PLUGIN_VERSION = '3.22.0'
+const PLUGIN_VERSION = '3.23.0'
     // Desktop control is frozen (3.21.0): the official Computer Use bundle owns
     // it now, so the panel keeps no computer page and the host registers no
     // `computer_use` tool. The page component stays in this file so thawing is

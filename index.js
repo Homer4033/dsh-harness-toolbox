@@ -18,8 +18,10 @@ import { ensureLocalRoute, localRouteStatus, mergeCompactionRoutes, probeLocalCh
 import { existingFolder, openFolder } from './src/open-folder.js'
 import { APP_TEST_ACTIONS, AppTestBridge, appTestStatusText, normalizeAppTestCommand } from './src/app-test.js'
 import { usageHeatmap } from './src/usage-heatmap.js'
-import { decideProposals, dream, ensureIndex, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
+import { decideProposals, ensureIndex, memoryStatus, proposalReviewRows, proposalsText, readProposals, rebuildIndex, reconcile, reconcileText, searchMemory, searchText, writeMemory } from './src/memory.js'
 import { DREAM_CHECK_MS, dreamDue, dreamForProject, dreamProjects, dreamReportText, dreamStatus } from './src/memory-dream.js'
+import { boundedRecall, buildRecallBlock, directUserText, memoryContextMessage } from './src/memory-recall.js'
+import { MemoryCapture } from './src/memory-capture.js'
 import { autoBackupDue, backupStatus, compactTurnReport, copyProjectionCache, copyTurnBackup, listSnapshots, normalizeBackupPath, openBackupRoot, resolveBackupRoot, runBackup } from './src/backup.js'
 import { EXPORT_SUBDIR, exportImportBundle } from './src/export.js'
 import { migrateTools, parseToolsPath, resolveToolsPath, toolsStatus } from './src/tools-path.js'
@@ -950,7 +952,7 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'memory_write',
-    description: 'Store one durable memory in this project\'s memory store (<cwd>/memory). Write only what a later session would otherwise have to rediscover: a decision and its reason, a rejected option, a verified rule, a failure root cause, a promise, or an open question. Never store state that is readable from the repository (progress, current numbers, file lists). Exact duplicates are returned instead of written; a near-duplicate or a contradicting rule needs `supersedes` (or `force` for near-duplicates); `source: "external"` content is quarantined and can never be a rule.',
+    description: 'Store one durable memory in this project\'s memory store (<cwd>/memory). Write only what a later session would otherwise have to rediscover: a decision and its reason, a rejected option, a verified rule, a failure root cause, a promise, or an open question. Never store state that is readable from the repository (progress, current numbers, file lists). Exact duplicates are returned instead of written; a near-duplicate or a contradicting rule needs `supersedes` naming that target (or `force` for near-duplicates); `source: "external"` content is quarantined, can never be a rule, and cannot supersede a trusted entry.',
     parameters: {
       kind: { type: 'string', description: 'One of rule, decision, fact, question, promise, episode, skill.' },
       claim: { type: 'string', description: 'One sentence a later session can act on (max 400 characters).' },
@@ -1005,7 +1007,15 @@ export function apply(ctx) {
         return {
           ok: true,
           hits: rows.length,
-          entries: rows.map((row) => ({ id: row.entry.id, kind: row.entry.kind, scope: row.entry.scope, score: row.score, claim: row.entry.claim })),
+          entries: rows.map((row) => ({
+            id: row.entry.id,
+            kind: row.entry.kind,
+            scope: row.entry.scope,
+            score: row.score,
+            trust: row.entry.trust === 'untrusted' || row.entry.source === 'external' ? 'untrusted' : 'trusted',
+            source: row.entry.source || 'self',
+            claim: row.entry.claim,
+          })),
           text: searchText(rows, args.query),
         }
       } catch (error) {
@@ -1044,10 +1054,10 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'memory_dream',
-    description: 'Consolidate project memory: the profile\'s default model reads the active entries of <project>/memory/ and proposes merges / retirements / conflicts; the safe subset (no rule / decision / open promise, merge similarity above the floor) is applied immediately with decideProposals(by:"ai") and everything else stays open. Without a model, or when it fails, the deterministic rules propose and nothing is applied (the report says so). Use action:"review" to read what is still open, then action:"decide" with approve / reject. Use all: true to run across every registered workspace. It never invents text and never merges outside the guarded path.',
+    description: 'Consolidate project memory: the profile\'s default model reads the active entries of <project>/memory/ and proposes merges / retirements / conflicts; nothing is applied automatically. Without a model, or when it fails, the deterministic rules propose and the report names the fallback. Use action:"review" to read what is still open, then action:"decide" with approve / reject. Use all: true to run across every registered workspace. It never invents text and never rewrites a raw entry without an explicit decision.',
     parameters: {
       action: { type: 'string', description: 'propose (default) writes new proposals; review lists the open ones; decide applies approve / reject.' },
-      approve: { type: 'array', items: { type: 'string' }, description: 'decide: proposal ids to accept. The guarded AI auto-apply is the other tombstone path; both go through decideProposals.' },
+      approve: { type: 'array', items: { type: 'string' }, description: 'decide: proposal ids to accept. This explicit decision is the only path that turns a proposal into a tombstone.' },
       reject: { type: 'array', items: { type: 'string' }, description: 'decide: proposal ids to reject; no entry changes, and the same targets are not proposed again.' },
       keep: { type: 'string', description: 'decide: for conflict proposals, the entry id that wins; the proposal suggestion is used when omitted.' },
       reason: { type: 'string', description: 'decide: short reason stored with the decision.' },
@@ -1138,6 +1148,71 @@ export function apply(ctx) {
   // The timer only checks; the pass itself is deferred so activation never
   // blocks on disk work, and the bounded report is persisted into settings.
   const dreamRuntime = { running: false, cancel: false, lastError: '' }
+  // Automatic memory loop (3.23.0): one bounded recall per accepted direct-user
+  // turn, and opt-in background capture after a completed turn. Both fail open;
+  // recall is only a labelled, untrusted user-role context message, never a
+  // system instruction, and capture never enters entries.jsonl by itself.
+  const memoryRecallRuntime = { turns: new WeakMap(), attempted: 0, injected: 0, lastError: '' }
+  const memoryCaptureRuntime = new MemoryCapture({
+    settings: () => readSettings(homeDir()).settings.memory.capture,
+    rootForSession: (session) => sessionDirectory(ctx, { agent: { session } }),
+    onError: (error) => trace('memory-capture:failed', error instanceof Error ? error.message : String(error)),
+  })
+
+  ctx.effect(() => ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next()
+    try {
+      if (!decision || decision.kind !== 'enter') return decision
+      const agent = payload && payload.agent
+      const session = agent && agent.session
+      if (!session || (session.header && session.header.origin)) return decision
+      const settings = readSettings(homeDir()).settings.memory.recall
+      if (!settings || settings.enabled !== true) return decision
+      const query = directUserText(payload.messages)
+      if (!query) return decision
+      if (memoryRecallRuntime.turns.get(session) === payload.turn) return decision
+      memoryRecallRuntime.turns.set(session, payload.turn)
+      memoryRecallRuntime.attempted += 1
+      const root = sessionDirectory(ctx, { agent })
+      if (!root) return decision
+      const result = await boundedRecall(
+        () => buildRecallBlock(root, query, { now: new Date(), settings }),
+        { timeoutMs: settings.timeoutMs, signal: payload.signal },
+      )
+      if (!result || result.ok !== true || !result.value || !result.value.text) return decision
+      const injected = memoryContextMessage(result.value.text)
+      const claimed = Array.isArray(payload.messages) ? payload.messages : []
+      const entered = Array.isArray(decision.messages) ? decision.messages : []
+      let lastClaimed = -1
+      for (let index = entered.length - 1; index >= 0; index -= 1) {
+        if (claimed.includes(entered[index])) {
+          lastClaimed = index
+          break
+        }
+      }
+      const messages = lastClaimed >= 0 ? entered.toSpliced(lastClaimed + 1, 0, injected) : [...entered, injected]
+      memoryRecallRuntime.injected += 1
+      return { ...decision, messages }
+    } catch (error) {
+      memoryRecallRuntime.lastError = error instanceof Error ? error.message : String(error)
+      trace('memory-recall:failed', memoryRecallRuntime.lastError)
+      return decision
+    }
+  }), 'compression-tiers: automatic memory recall')
+
+  ctx.effect(() => {
+    const dispose = ctx.on('session/event', (session, event) => {
+      try {
+        memoryCaptureRuntime.observe(session, event)
+      } catch (error) {
+        trace('memory-capture:observe-failed', error instanceof Error ? error.message : String(error))
+      }
+    })
+    return () => {
+      dispose()
+      memoryCaptureRuntime.buffers.clear()
+    }
+  }, 'compression-tiers: memory capture')
 
   function dreamSettingsNow() {
     return readSettings(homeDir()).settings.memory.dream
@@ -1697,7 +1772,7 @@ export function apply(ctx) {
             const action = typeof body.action === 'string' ? body.action : ''
             let result = null
             if (action === 'index') rebuildIndex(workspace.path)
-            else if (action === 'propose' || action === 'dream') result = dream(workspace.path)
+            else if (action === 'propose' || action === 'dream') result = await dreamForProject(workspace.path, { ai: dreamAi() })
             else if (action === 'decide') {
               result = decideProposals(workspace.path, {
                 approve: body.approve,
@@ -1717,7 +1792,14 @@ export function apply(ctx) {
                   superseded: result.superseded.length,
                   open: result.open,
                 }
-                : { proposed: result.proposed, byKind: result.byKind, open: result.open }
+                : {
+                  proposed: result.proposed,
+                  byKind: result.byKind,
+                  open: result.open,
+                  ai: result.ai === true,
+                  applied: result.autoApplied || 0,
+                  fallback: result.fallback || '',
+                }
             sendJson(res, 200, { ok: true, action, workspace: workspace.id, result: summary, memory: memoryStatus(workspace.path) })
             return
           }

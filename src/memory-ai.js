@@ -4,18 +4,19 @@
  * The rule engine in `memory.js` finds duplicates by similarity and retirement
  * candidates by age; it cannot judge that two differently worded claims say the
  * same thing, or that a fact is superseded by a newer one in another entry. This
- * module lets the profile's default model propose that set, and then applies the
- * safe subset immediately (the user asked for AI to decide, not only propose).
+ * module lets the profile's default model propose that set; raw entries are
+ * never rewritten automatically. A proposal becomes a tombstone only through an
+ * explicit `decideProposals()` decision.
  *
  * Two hard rules keep that from becoming a silent memory shredder:
  *
  * 1. The model only chooses *what* to merge / retire / resolve; every payload
  *    (`claims`, `similarity`, `importance`, `ageDays`) is recomputed here from
  *    the real store. A hallucinated id is dropped, never written.
- * 2. Guarded entries are never auto-decided: `rule` / `decision` / an open
- *    `promise` always stay as an open proposal for a human (and a low-similarity
- *    merge is left open too). Only proposals whose targets are protected-free
- *    are passed to `decideProposals(..., { by: 'ai' })`.
+ * 2. `guardAutoApply()` remains the conservative predicate for any future
+ *    derived-layer automation: protected kinds (`rule` / `decision` / open
+ *    `promise`), numeric conflicts and merges below the weakest-pair floor are
+ *    never eligible. Raw entries have no automatic apply path at all.
  *
  * A model failure throws; the batch falls back to the deterministic rules and
  * reports `fallback: 'rules'`, so a missing provider or a rate limit never
@@ -23,12 +24,12 @@
  */
 
 import {
-  decideProposals,
   importanceOf,
   memoryRoot,
   readProposals,
   similarityV2,
   activeEntries,
+  touchStats,
   writeProposals,
 } from './memory.js'
 
@@ -40,8 +41,6 @@ export const AI_PASS = {
   /** Caps the JSON answer; a truncated answer falls back to the rules. */
   maxOutputTokens: 1_600,
   timeoutMs: 60_000,
-  /** Auto-decisions per project per pass; the rest stays open for a human. */
-  maxAutoApplied: 20,
   /** A merge below this similarity is only proposed, never auto-applied. */
   mergeMinScore: 0.45,
   /** Proposal records per pass, matching the rule engine's per-pass budget. */
@@ -72,6 +71,13 @@ function accessCountOf(entry) {
   return Number.isFinite(count) && count > 0 ? Math.round(count) : 0
 }
 
+function touchCountOf(entry, stats) {
+  const row = stats instanceof Map ? stats.get(entry && entry.id) : undefined
+  const count = Number(row && row.count)
+  if (Number.isFinite(count) && count > 0) return Math.round(count)
+  return accessCountOf(entry)
+}
+
 /** `rule` / `decision` / an open promise: never auto-decided, only proposed. */
 export function protectedEntry(entry) {
   if (!entry || typeof entry !== 'object') return false
@@ -83,7 +89,7 @@ export function protectedEntry(entry) {
  * The request: active entries as compact JSON plus the proposal keys already in
  * the queue (so the model does not re-propose a decided or rejected pair).
  */
-export function buildAiPrompt(entries, queueKeys, now = new Date()) {
+export function buildAiPrompt(entries, queueKeys, now = new Date(), stats = null) {
   const list = Array.isArray(entries) ? entries.slice() : []
   const rows = list.slice(0, AI_PASS.maxInputEntries).map((entry) => ({
     id: entry.id,
@@ -91,7 +97,7 @@ export function buildAiPrompt(entries, queueKeys, now = new Date()) {
     claim: clampText(entry.claim, AI_PASS.claimChars),
     ageDays: ageDaysOf(entry, now),
     confidence: entry.confidence || 'medium',
-    accessCount: accessCountOf(entry),
+    accessCount: touchCountOf(entry, stats),
   }))
   const system = [
     'You maintain the long-term memory store of a software project.',
@@ -137,7 +143,10 @@ function jsonBody(text) {
 export function parseAiProposals(text, entriesById) {
   const byId = entriesById instanceof Map ? entriesById : new Map()
   const body = jsonBody(text)
-  const raw = body && Array.isArray(body.proposals) ? body.proposals : []
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.proposals)) {
+    throw aiError('invalid-shape', 'the model answer must be an object with a proposals array')
+  }
+  const raw = body.proposals
   const proposals = []
   const seen = new Set()
   let dropped = 0
@@ -200,6 +209,9 @@ export function parseAiProposals(text, entriesById) {
     seen.add(key)
     proposals.push({ kind, ids: unique, suggestKeep, reason })
   }
+  if (raw.length > 0 && proposals.length === 0 && dropped > 0) {
+    throw aiError('invalid-proposals', 'none of the model proposals survived validation')
+  }
   return { proposals, dropped, entries: raw.length }
 }
 
@@ -207,22 +219,30 @@ function claimRow(entry) {
   return { id: entry.id, kind: entry.kind, claim: entry.claim }
 }
 
-function maxSimilarity(entries) {
-  let best = { score: 0, chars: 0, tokens: 0, containment: 0 }
+/**
+ * The similarity a merge is guarded by is the worst pair, not the best one:
+ * one good pair must never drag an unrelated member into a merge. Any numeric
+ * conflict anywhere in the group marks the whole summary as conflicting.
+ */
+function mergeSimilarity(entries) {
+  let worst = null
+  let conflict = false
   for (let i = 0; i < entries.length; i += 1) {
     for (let j = i + 1; j < entries.length; j += 1) {
       const ratio = similarityV2(entries[i].claim, entries[j].claim)
-      if (ratio.score > best.score) best = ratio
+      if (ratio.numericConflict) conflict = true
+      if (worst === null || ratio.score < worst.score) worst = ratio
     }
   }
-  return best
+  if (worst === null) return { score: 0, chars: 0, tokens: 0, containment: 0, numericConflict: false }
+  return { ...worst, numericConflict: worst.numericConflict || conflict }
 }
 
 /**
  * Turn validated choices into proposal candidates with locally computed
  * payloads. The model never supplies a claim, a similarity or an importance.
  */
-export function buildCandidates(proposals, entriesById, now = new Date()) {
+export function buildCandidates(proposals, entriesById, now = new Date(), stats = null) {
   const byId = entriesById instanceof Map ? entriesById : new Map()
   const candidates = []
   for (const proposal of Array.isArray(proposals) ? proposals : []) {
@@ -238,7 +258,7 @@ export function buildCandidates(proposals, entriesById, now = new Date()) {
         ids: entries.map((entry) => entry.id),
         drop,
         claims: [keepEntry, ...entries.filter((entry) => entry.id !== keep)].map(claimRow),
-        similarity: maxSimilarity(entries),
+        similarity: mergeSimilarity(entries),
         reason: proposal.reason || '',
         source: 'ai',
       }
@@ -247,8 +267,8 @@ export function buildCandidates(proposals, entriesById, now = new Date()) {
     }
     if (proposal.kind === 'retire') {
       const entry = entries[0]
-      const accessCount = accessCountOf(entry)
-      const importance = importanceOf(entry, { count: accessCount }, now)
+      const touch = stats instanceof Map ? stats.get(entry.id) || null : { count: accessCountOf(entry) }
+      const importance = importanceOf(entry, touch, now)
       const payload = {
         ids: [entry.id],
         claims: [claimRow(entry)],
@@ -288,7 +308,9 @@ export function guardAutoApply(candidate) {
   const entries = Array.isArray(candidate.entries) ? candidate.entries : []
   if (entries.some((entry) => protectedEntry(entry))) return false
   if (candidate.kind === 'merge') {
-    const score = Number(candidate.payload.similarity && candidate.payload.similarity.score)
+    const similarity = candidate.payload.similarity || {}
+    if (similarity.numericConflict === true) return false
+    const score = Number(similarity.score)
     if (!Number.isFinite(score) || score < AI_PASS.mergeMinScore) return false
   }
   return true
@@ -296,8 +318,10 @@ export function guardAutoApply(candidate) {
 
 /**
  * One AI pass over one project. Writes the model's proposals through the same
- * queue as the rules, applies the guarded subset, and leaves the rest open.
- * Throws when the model or its answer is unusable; the caller falls back.
+ * queue as the rules and leaves every raw entry untouched. Raw merges,
+ * retirements and conflict resolutions become tombstones only through an
+ * explicit decideProposals() call. Throws when the model or its answer is
+ * unusable; the caller falls back.
  */
 export async function aiDream(root, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date()
@@ -326,7 +350,8 @@ export async function aiDream(root, options = {}) {
       text: '记忆库是空的，没有需要整理的内容。',
     }
   }
-  const prompt = buildAiPrompt(entries, queue.proposals.map((proposal) => proposal.key).filter(Boolean), now)
+  const touches = touchStats(projectRoot)
+  const prompt = buildAiPrompt(entries, queue.proposals.map((proposal) => proposal.key).filter(Boolean), now, touches.stats)
   const answer = await options.call({
     provider: route.provider,
     model: route.model,
@@ -336,22 +361,14 @@ export async function aiDream(root, options = {}) {
     timeoutMs: AI_PASS.timeoutMs,
   })
   const parsed = parseAiProposals(answer, entriesById)
-  const candidates = buildCandidates(parsed.proposals, entriesById, now)
+  const candidates = buildCandidates(parsed.proposals, entriesById, now, touches.stats)
   const written = writeProposals(projectRoot, candidates, {
     now,
     by: 'ai',
     limit: Number.isFinite(Number(options.limit)) ? Number(options.limit) : AI_PASS.maxProposals,
   })
-  const autoIds = []
-  for (const record of written.created) {
-    const candidate = candidates.find((item) => item.payload === record.payload)
-    if (!candidate || !guardAutoApply(candidate)) continue
-    if (autoIds.length >= AI_PASS.maxAutoApplied) break
-    autoIds.push(record.id)
-  }
-  const decided = autoIds.length
-    ? decideProposals(projectRoot, { approve: autoIds }, { by: 'ai', now })
-    : { accepted: [], rejected: [], skipped: [], superseded: [], applied: false, open: readProposals(projectRoot).open.length, index: null }
+  // Raw entries are never auto-decided: the model's choices become ordinary
+  // open proposals, and only an explicit decideProposals() call may tombstone.
   const open = readProposals(projectRoot).open
   const counts = { merge: 0, retire: 0, conflict: 0 }
   for (const record of written.created) counts[record.kind] += 1
@@ -360,9 +377,7 @@ export async function aiDream(root, options = {}) {
     written.created.length
       ? `新增提案 ${written.created.length} 条（合并 ${counts.merge} / 退役 ${counts.retire} / 矛盾 ${counts.conflict}）`
       : '没有新的提案',
-    decided.accepted.length
-      ? `自动应用 ${decided.accepted.length} 条（tombstone ${(decided.superseded || []).length} 条）`
-      : '没有可自动应用的提案（受保护或相似度不足的留给人处理）',
+    '没有自动应用：原始条目不会由模型自动改写，请 review 后显式 decide（或由面板接受 / 驳回）',
     `待处理提案 ${open.length} 条`,
   ].join('\n')
   return {
@@ -371,8 +386,8 @@ export async function aiDream(root, options = {}) {
     model: route.model,
     proposed: written.created.length,
     skipped: written.skipped + parsed.dropped,
-    applied: decided.applied === true,
-    autoApplied: decided.accepted.length,
+    applied: false,
+    autoApplied: 0,
     pending: open.length,
     open: open.length,
     byKind: counts,
@@ -381,7 +396,7 @@ export async function aiDream(root, options = {}) {
     conflicts: counts.conflict,
     protectedCandidates: 0,
     created: written.created.map((record) => ({ id: record.id, kind: record.kind, key: record.key })),
-    index: decided.index || null,
+    index: null,
     text,
   }
 }

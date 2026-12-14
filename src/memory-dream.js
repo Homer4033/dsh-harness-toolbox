@@ -4,8 +4,8 @@
  * Consolidation itself lives in `memory.js` and `memory-ai.js`: one pass writes
  * merge / retire / conflict proposals into each project's own
  * `memory/proposals.jsonl`. Since 3.9.0 the profile's default model authors the
- * proposals and a guarded subset is applied immediately; without a model (or
- * when it fails) the deterministic rule engine proposes and nothing is applied.
+ * proposals; neither the model nor the rule engine rewrites raw entries. A
+ * proposal becomes a tombstone only through an explicit decision.
  * This module adds the three things a scheduled pass needs and a single project
  * does not: a due-time calculation, a batch runner that keeps going when one
  * project is broken, and a bounded report that can be persisted into
@@ -193,10 +193,10 @@ export function yieldToHost() {
 }
 
 /**
- * One project: the model authors and applies proposals when a route and a
- * caller are available; otherwise — or when the model fails — the deterministic
- * rules propose and nothing is applied. The fallback reason rides in the report
- * so the panel can say why a pass was rule-only.
+ * One project: the model authors proposals when a route and a caller are
+ * available; otherwise — or when the model fails — the deterministic rules
+ * propose. Nothing is applied in either path. The fallback reason rides in the
+ * report so the panel can say why a pass was rule-only.
  */
 export async function dreamForProject(root, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date()
@@ -311,9 +311,9 @@ export function dreamReportText(report) {
   const lines = []
   lines.push(`夜间做梦 · ${report.ranAt || ''}（${report.trigger || 'manual'}）`)
   lines.push(`工作区 ${totals.roots || 0} · 成功 ${totals.ok || 0} / 失败 ${totals.failed || 0}`)
-  lines.push(`新增提案 ${totals.proposed || 0} 条（合并 ${totals.merge || 0} / 退役 ${totals.retire || 0} / 矛盾 ${totals.conflict || 0}）· 自动应用 ${totals.applied || 0} 条 · 待处理 ${totals.open || 0}${totals.protectedCandidates ? ` · 受保护 ${totals.protectedCandidates}` : ''}`)
+  lines.push(`新增提案 ${totals.proposed || 0} 条（合并 ${totals.merge || 0} / 退役 ${totals.retire || 0} / 矛盾 ${totals.conflict || 0}）· 待处理 ${totals.open || 0}${totals.protectedCandidates ? ` · 受保护 ${totals.protectedCandidates}` : ''}`)
   lines.push(`AI 提案 ${totals.aiRoots || 0} 个工作区${totals.fallbackRoots ? ` · 回退规则 ${totals.fallbackRoots}` : ''}`)
-  lines.push(`自动应用经 decideProposals(by:'ai') 落 tombstone；rule / decision / 未决承诺与相似度不足的提案仍留给人处理`)
+  lines.push(`所有提案（包括 AI 生成）只写不改；原始条目的 tombstone 只由显式 decide 决定，AI 不会自动删除或合并记忆`)
   lines.push(`索引超限 ${totals.overIndex || 0} · 外部写入 ${totals.foreignIndex || 0} · 证据漂移 ${totals.missing || 0} · 过期条目 ${totals.expiredEntries || 0} · 逾期承诺 ${totals.overduePromises || 0}`)
   for (const root of report.roots || []) {
     const name = root.title || root.id || root.path

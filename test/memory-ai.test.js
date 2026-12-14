@@ -3,7 +3,16 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readMemory, readProposals, writeMemory } from '../src/memory.js'
+import {
+  decideProposals,
+  importanceOf,
+  readMemory,
+  readProposals,
+  recordTouches,
+  similarityV2,
+  touchStats,
+  writeMemory,
+} from '../src/memory.js'
 import { dreamForProject } from '../src/memory-dream.js'
 import {
   AI_PASS,
@@ -123,7 +132,7 @@ test('candidate payloads are recomputed locally and guarded by similarity and pr
   assert.equal(guardAutoApply(retire), true)
 })
 
-test('an AI pass writes proposals and auto-applies only the guarded ones', async () => {
+test('an AI pass only writes proposals; a retirement still needs an explicit decision', async () => {
   const project = tempProject()
   try {
     const stale = writeFact(project, '临时观察：周五下午常见丢包', 'episode')
@@ -136,13 +145,18 @@ test('an AI pass writes proposals and auto-applies only the guarded ones', async
     const result = await aiDream(project, { now: NOW, route: ROUTE, call })
     assert.equal(result.mode, 'ai')
     assert.equal(result.proposed, 1)
-    assert.equal(result.autoApplied, 1)
-    assert.equal(result.applied, true)
-    assert.equal(readMemory(project).active.length, 0, 'the retired entry is tombstoned')
+    assert.equal(result.autoApplied, 0)
+    assert.equal(result.applied, false)
+    assert.equal(readMemory(project).active.length, 1, 'the AI pass never tombstones a raw entry')
     const queue = readProposals(project)
-    assert.equal(queue.accepted.length, 1)
-    assert.equal(queue.accepted[0].decidedBy, 'ai')
-    assert.equal(queue.open.length, 0)
+    assert.equal(queue.accepted.length, 0)
+    assert.equal(queue.open.length, 1)
+    assert.match(result.text, /没有自动应用/)
+    // Only an explicit decision can apply it, and that decision records who made it.
+    const decided = decideProposals(project, { approve: [queue.open[0].id] }, { now: NOW, by: 'agent' })
+    assert.deepEqual(decided.accepted, [queue.open[0].id])
+    assert.equal(readMemory(project).active.length, 0)
+    assert.equal(readProposals(project).accepted[0].decidedBy, 'agent')
   } finally {
     rmSync(project, { recursive: true, force: true })
   }
@@ -219,6 +233,81 @@ test('an invalid answer is a failure the caller can fall back from', async () =>
     assert.equal(fallback.ai, false)
     assert.match(fallback.fallback, /invalid-json|JSON/)
     assert.equal(readMemory(project).active.length, 1, 'a failed AI pass changes no entry')
+    for (const bad of ['{}', '{"proposals":"not-an-array"}', '{"proposals":{"a":1}}']) {
+      assert.throws(() => parseAiProposals(bad, new Map()), (error) => error.code === 'invalid-shape', bad)
+    }
+    assert.throws(() => parseAiProposals('[]', new Map()), (error) => error.code === 'invalid-json')
+    assert.throws(
+      () => parseAiProposals('{"proposals":[{"kind":"nope","ids":["a"]}]}', new Map([['a', { id: 'a' }]])),
+      (error) => error.code === 'invalid-proposals',
+    )
+    const shapeFallback = await dreamForProject(project, {
+      now: NOW,
+      ai: { route: ROUTE, call: async () => '{"proposals":"not-an-array"}' },
+    })
+    assert.equal(shapeFallback.ai, false)
+    assert.match(shapeFallback.fallback, /invalid-shape|proposals array/)
+    assert.equal(shapeFallback.proposed, 0, 'the rule path has no duplicate to propose on a single entry')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('the merge guard uses the weakest pair and rejects a numeric-conflict summary', () => {
+  const mixed = new Map([
+    ['a', { id: 'a', kind: 'fact', claim: '渲染线程的纹理缓存上限是 512 张' }],
+    ['b', { id: 'b', kind: 'fact', claim: '渲染线程的纹理缓存上限是 512 张，所有实例共享' }],
+    ['c', { id: 'c', kind: 'fact', claim: '发布流程需要两份独立审批记录并存档三年' }],
+  ])
+  const cluster = buildCandidates([
+    { kind: 'merge', ids: ['a', 'b', 'c'], keep: 'a', reason: 'same' },
+  ], mixed, NOW)[0]
+  assert.ok(similarityV2(mixed.get('a').claim, mixed.get('b').claim).score >= 0.9, 'one good pair')
+  assert.equal(similarityV2(mixed.get('a').claim, mixed.get('c').claim).score, 0)
+  assert.equal(cluster.payload.similarity.score, 0, 'the guarded score is the worst pair, not the best')
+  assert.equal(guardAutoApply(cluster), false)
+
+  const conflicting = new Map([
+    ['a', { id: 'a', kind: 'fact', claim: 'cache-entry max 5000 entries' }],
+    ['b', { id: 'b', kind: 'fact', claim: 'cache-entry max 8000 entries' }],
+  ])
+  const numeric = buildCandidates([
+    { kind: 'merge', ids: ['a', 'b'], keep: 'a', reason: 'same' },
+  ], conflicting, NOW)[0]
+  assert.equal(numeric.payload.similarity.numericConflict, true)
+  assert.ok(numeric.payload.similarity.score < AI_PASS.mergeMinScore)
+  assert.equal(guardAutoApply(numeric), false)
+})
+
+test('touches.jsonl access counts reach the AI prompt and the locally recomputed retirement payload', async () => {
+  const project = tempProject()
+  try {
+    const old = new Date(NOW.getTime() - 300 * 86_400_000)
+    const entry = writeMemory(project, {
+      kind: 'episode',
+      claim: '旧部署脚本的详细回滚步骤记录在团队文档里',
+    }, { now: old }).entry
+    for (let index = 0; index < 25; index += 1) recordTouches(project, [entry.id], { now: NOW, source: 'search' })
+    const stats = touchStats(project).stats
+    assert.equal(stats.get(entry.id).count, 25)
+    const expected = importanceOf(entry, stats.get(entry.id), NOW)
+    let seenPrompt = null
+    const result = await aiDream(project, {
+      now: NOW,
+      route: ROUTE,
+      call: async (request) => {
+        seenPrompt = JSON.parse(request.user)
+        return JSON.stringify({ proposals: [{ kind: 'retire', ids: [entry.id], reason: 'stale' }] })
+      },
+    })
+    assert.equal(seenPrompt.entries[0].accessCount, 25)
+    assert.equal(result.proposed, 1)
+    assert.equal(result.autoApplied, 0)
+    assert.equal(readMemory(project).active.length, 1)
+    const proposal = readProposals(project).open[0]
+    assert.equal(proposal.payload.importance, expected.score)
+    assert.equal(proposal.payload.accessCount, 25)
+    assert.ok(expected.score > 0.6, 'heavy use keeps the retirement score above the rule candidate threshold')
   } finally {
     rmSync(project, { recursive: true, force: true })
   }

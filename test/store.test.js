@@ -237,6 +237,41 @@ test('nightly dream settings are stored, normalized and default to disabled', ()
   }
 })
 
+test('memory recall defaults on bounded, capture defaults off, and malformed values are clamped', () => {
+  const home = tempHome()
+  try {
+    const fresh = readSettings(home)
+    assert.equal(fresh.settings.memory.recall.enabled, true)
+    assert.equal(fresh.settings.memory.recall.timeoutMs, 3_000)
+    assert.equal(fresh.settings.memory.recall.maxChars, 6_000)
+    assert.equal(fresh.settings.memory.capture.enabled, false)
+    assert.equal(fresh.settings.memory.capture.maxChars, 4_000)
+    const saved = writeSettings(home, {
+      settings: {
+        memory: {
+          recall: { enabled: false, timeoutMs: 999_999, maxChars: 1, maxHits: 0, briefEntries: 100 },
+          capture: { enabled: true, maxChars: 999_999, maxToolNames: 100 },
+        },
+      },
+    })
+    assert.equal(saved.settings.memory.recall.enabled, false)
+    assert.equal(saved.settings.memory.recall.timeoutMs, 3_000)
+    assert.equal(saved.settings.memory.recall.maxChars, 256)
+    assert.equal(saved.settings.memory.recall.maxHits, 1)
+    assert.equal(saved.settings.memory.recall.briefEntries, 12)
+    assert.equal(saved.settings.memory.capture.enabled, true)
+    assert.equal(saved.settings.memory.capture.maxChars, 12_000)
+    assert.equal(saved.settings.memory.capture.maxToolNames, 24)
+    // A legacy file without the new blocks gets safe defaults rather than undefined.
+    writeFileSync(settingsPaths(home).settings, JSON.stringify({ level: 'max' }))
+    const legacy = readSettings(home)
+    assert.equal(legacy.settings.memory.recall.enabled, true)
+    assert.equal(legacy.settings.memory.capture.enabled, false)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
 test('local backup settings keep the per-turn state and reject a directory inside the home', () => {
   const home = tempHome()
   try {

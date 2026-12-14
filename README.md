@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.22.0-0f172a?style=flat-square" alt="Version 3.22.0" />
+  <img src="https://img.shields.io/badge/Version-3.23.0-0f172a?style=flat-square" alt="Version 3.23.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.4.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-553%20passing-16a34a?style=flat-square" alt="553 tests passing" />
@@ -53,7 +53,7 @@ DSH 自带一套上下文压缩、规则、记忆与工具面，但每次都要�
 
 要求 **Node.js `^24.22.3 || >=26.13.1`**、DSH 运行时在 **`0.2.2-rc.3`（含）到 `0.4.0`（不含）** 之间（`package.json` 的 `engines` 声明，加载器据此拒绝不兼容版本；0.3.0 的 alpha / rc / 正式版都在范围内）。
 
-1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.22.0`）；
+1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.23.0`）；
 2. 安装完成后打开新会话 → 左侧栏出现 **压缩分档** 面板；
 3. 面板第一页就是五个档位按钮，选一个即可。
 
@@ -73,7 +73,7 @@ DSH 自带一套上下文压缩、规则、记忆与工具面，但每次都要�
 - **本地模型进 DSH 的模型选择器**：三行 GGUF / diffusers 下载 + 托管的 `llama-server`，注册 `local-llama` 与 `local-qwen4` 两个 provider，「测试对话」走官方 `ctx.llm.stream`。见 [本地模型](docs/MODELS.md)。
 - **七套组件一个根目录**：GitHub CLI、git、ffmpeg / ffprobe、Python 与 uv 都能检测系统 PATH 副本或下载托管版，ComfyUI 与 ComfyUI MCP 是两棵源码树；断点续传、自检后原子替换、失败回滚，整个根目录可迁移。见 [七套托管组件](docs/COMPONENTS.md)。
 - **规则只有一份**：全局规则写 `<DSH home>/AGENTS.md`，工作区规则写各工作区根目录那份 `AGENTS.md` 里开头一个受管块，插件不复制、不缓存。
-- **项目记忆与提案制整理**：四个记忆工具 + 索引预算 + `memory_dream` 只产提案、由人或 AI 逐条决定。见 [使用](docs/USAGE.md#记忆)。
+- **项目记忆：自动召回 + 提案制整理（3.23.0）**：每回合一次有界、失败放行的自动召回（标为不可信历史线索，注入 user-role 上下文而不是系统规则），本地 BM25 混合检索，派生项目页与严格索引预算；`memory_dream` 只产提案且显式决定才落 tombstone，AI 不再自动删除原始条目；可选后台捕获默认关闭。见 [使用](docs/USAGE.md#记忆)。
 - **备份、导出与回收站**：每轮增量会话副本 + 自动整树快照（默认 24 小时，放在 DSH home 之外）、可导入包导出、两步删除会话。见 [使用](docs/USAGE.md)。
 - **一条发布入口**：`github_push` 体检 → 密钥扫描 → 60 秒超时推送 → 失败分类，输入框上方的仓库胶囊决定当前会话推到哪里。
 - **十一个智能体工具**：压缩、发布、记忆、Web / 应用内测试与媒体，共用一个控制租约与急停；桌面控制自 3.21.0 冻结，交给官方 Computer Use。见 [智能体工具](docs/TOOLS.md)。

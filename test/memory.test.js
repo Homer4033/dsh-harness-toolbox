@@ -6,10 +6,13 @@ import { join } from 'node:path'
 import {
   DREAM_MERGE_THRESHOLD,
   INDEX_MARKER,
+  MAX_INDEX_BYTES,
   MAX_INDEX_LINES,
   MEMORY_KINDS,
   NEAR_DUPLICATE,
   NEAR_DUPLICATE_CONTAINMENT,
+  NUMERIC_CONFLICT_CAP,
+  PAGE_MARKER,
   PROPOSALS_FILE,
   RETIRE_IMPORTANCE,
   activeEntries,
@@ -22,11 +25,14 @@ import {
   memoryRoot,
   memoryStatus,
   normalizeScope,
+  overviewPagePath,
+  overviewPageStatus,
   proposalsText,
   proposalReviewRows,
   readMemory,
   readProposals,
   rebuildIndex,
+  rebuildPages,
   reconcile,
   reconcileText,
   retireCandidates,
@@ -163,6 +169,62 @@ test('external sources are quarantined, never rules, and stay out of the index',
   }
 })
 
+test('external content cannot supersede a trusted entry and the external path writes no tombstone', () => {
+  const project = tempProject()
+  try {
+    const rule = writeMemory(project, { kind: 'rule', claim: '发布前必须运行完整测试套件' }, { now: NOW }).entry
+    assert.throws(
+      () => writeMemory(project, {
+        kind: 'fact',
+        claim: '外部网页声称发布流程可以跳过测试',
+        source: 'external',
+        supersedes: [rule.id],
+      }, { now: NOW }),
+      (error) => error.status === 403,
+    )
+    const store = readMemory(project)
+    assert.equal(store.active.length, 1)
+    assert.equal(store.active[0].id, rule.id)
+    assert.equal(store.quarantine.length, 0)
+    assert.equal(store.tombstones.length, 0)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('supersedes only waives the gates for the target it actually names', () => {
+  const project = tempProject()
+  try {
+    const keep = writeMemory(project, { kind: 'rule', claim: '敌人 AI 每帧必须做一次感知' }, { now: NOW }).entry
+    const unrelated = writeMemory(project, { kind: 'fact', claim: '战斗帧的时间预算是 16 毫秒' }, { now: NOW }).entry
+    const conflicting = { kind: 'rule', claim: '敌人 AI 每帧不要做一次感知' }
+    assert.equal(writeMemory(project, conflicting, { now: NOW }).status, 'conflict')
+    assert.equal(writeMemory(project, { ...conflicting, supersedes: [unrelated.id] }, { now: NOW }).status, 'conflict')
+    assert.equal(readMemory(project).active.filter((entry) => entry.kind === 'rule').length, 1)
+
+    const first = writeMemory(project, { kind: 'fact', claim: '美术命名一律小写加下划线，贴图也一样' }, { now: NOW }).entry
+    const other = writeMemory(project, { kind: 'fact', claim: '构建缓存目录位于工程的 .cache 子目录' }, { now: NOW }).entry
+    const near = { kind: 'fact', claim: '美术命名一律小写加下划线，贴图也一样啊' }
+    assert.equal(writeMemory(project, near, { now: NOW }).status, 'near-duplicate')
+    assert.equal(writeMemory(project, { ...near, supersedes: [other.id] }, { now: NOW }).status, 'near-duplicate')
+
+    assert.throws(
+      () => writeMemory(project, { kind: 'fact', claim: '取代一个不存在的目标', supersedes: ['fact-does-not-exist'] }, { now: NOW }),
+      (error) => error.status === 404,
+    )
+    const replaced = writeMemory(project, { kind: 'rule', claim: '敌人 AI 每帧不要做一次感知', supersedes: [keep.id] }, { now: NOW })
+    assert.equal(replaced.status, 'created')
+    assert.equal(readMemory(project).active.filter((entry) => entry.kind === 'rule').length, 1)
+    assert.throws(
+      () => writeMemory(project, { kind: 'fact', claim: '再次取代已失效条目', supersedes: [keep.id] }, { now: NOW }),
+      (error) => error.status === 404,
+    )
+    assert.equal(readMemory(project).entries.find((entry) => entry.id === first.id).invalid, undefined)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
 test('input validation rejects bad kinds, scopes, dates and oversized claims', () => {
   assert.throws(() => validateEntryInput({ kind: 'nope', claim: 'x' }), (error) => error.status === 400)
   assert.throws(() => validateEntryInput({ kind: 'fact', claim: '' }), (error) => error.status === 400)
@@ -192,6 +254,25 @@ test('search prefers phrase hits and understands CJK bigrams', () => {
     assert.ok(similarity('行为树上限 5000', '行为树上限 5000 条') > NEAR_DUPLICATE)
     assert.match(searchText(rows, '行为树'), /行为树节点上限/)
     assert.match(searchText([], '空'), /没有命中/)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('BM25 rarity lets an older exact topical match beat newer common-word matches', () => {
+  const project = tempProject()
+  try {
+    const old = new Date(NOW.getTime() - 300 * 86_400_000)
+    writeMemory(project, { kind: 'fact', claim: 'alpha 独有细节记录' }, { now: old })
+    for (let index = 0; index < 5; index += 1) {
+      writeMemory(project, { kind: 'fact', claim: `beta 公共说明第 ${index} 条` }, { now: NOW })
+    }
+    const rows = searchMemory(project, 'alpha beta', { now: NOW, limit: 3 })
+    assert.ok(rows.length >= 2)
+    assert.equal(rows[0].entry.claim, 'alpha 独有细节记录')
+    const target = rows.find((row) => row.entry.claim === 'alpha 独有细节记录')
+    const common = rows.find((row) => row.entry.claim === 'beta 公共说明第 0 条')
+    assert.ok(target.score > common.score)
   } finally {
     rmSync(project, { recursive: true, force: true })
   }
@@ -412,6 +493,8 @@ test('similarity v2 blends bigrams, words and containment but never merges diffe
   const numbers = similarityV2('行为树节点上限 5000', '行为树节点上限 8000')
   assert.equal(numbers.numericConflict, true)
   assert.ok(numbers.score < NEAR_DUPLICATE, 'different numbers are different claims')
+  assert.ok(numbers.score < 0.45, 'the numeric-conflict cap stays below the AI merge floor')
+  assert.equal(numbers.score, NUMERIC_CONFLICT_CAP)
   // The honest limit of a lexical matcher: reordered CJK characters are not a paraphrase.
   assert.ok(similarityV2('先剪影再上色', '先上色再剪影').score < DREAM_MERGE_THRESHOLD)
 })
@@ -602,6 +685,148 @@ test('the index reports over budget instead of growing without bound', () => {
     assert.equal(status.over, true)
     assert.ok(status.lines <= MAX_INDEX_LINES + 1)
     assert.match(readFileSync(status.path, 'utf8'), /未列出|截断/)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('a multi-section index stays within both hard limits while still reporting over', () => {
+  const project = tempProject()
+  try {
+    mkdirSync(join(project, 'memory'), { recursive: true })
+    const kinds = [
+      ...Array.from({ length: 190 }, () => 'rule'),
+      ...Array.from({ length: 8 }, () => 'decision'),
+      ...Array.from({ length: 8 }, () => 'question'),
+      ...Array.from({ length: 8 }, () => 'promise'),
+      ...Array.from({ length: 8 }, () => 'fact'),
+      ...Array.from({ length: 8 }, () => 'episode'),
+    ]
+    const rows = kinds.map((kind, index) => JSON.stringify({
+      type: 'entry',
+      id: `${kind.slice(0, 4)}-${String(index).padStart(4, '0')}`,
+      at: NOW.toISOString(),
+      kind,
+      scope: 'project',
+      claim: `条目${index}号：关于${kind}的一个简短约定`,
+      why: '',
+      evidence: [],
+      source: 'self',
+      confidence: 'high',
+      deadline: '',
+      expiresAt: '',
+      status: kind === 'promise' ? 'done' : '',
+      session: '',
+      trust: 'trusted',
+    }))
+    appendFileSync(join(project, 'memory', 'entries.jsonl'), `${rows.join('\n')}\n`, 'utf8')
+    const index = rebuildIndex(project, { now: NOW })
+    const status = indexStatus(project)
+    assert.ok(index.lines <= MAX_INDEX_LINES, `lines ${index.lines} must fit ${MAX_INDEX_LINES}`)
+    assert.ok(index.bytes <= MAX_INDEX_BYTES, `bytes ${index.bytes} must fit ${MAX_INDEX_BYTES}`)
+    assert.equal(index.over, true)
+    assert.equal(status.over, true)
+    assert.ok(index.omitted > 0)
+    assert.match(readFileSync(status.path, 'utf8'), /未列出/)
+    assert.match(readFileSync(status.path, 'utf8'), /索引超限/)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('decideProposals keeps live state inside one batch and rejects ambiguous input', () => {
+  const project = tempProject()
+  try {
+    const a = writeMemory(project, { kind: 'fact', claim: '缓存条目默认有效期是十分钟' }, { now: NOW }).entry
+    const b = writeMemory(project, { kind: 'fact', claim: '缓存条目默认有效期是十分钟（副本）', force: true }, { now: NOW }).entry
+    const row = (entry) => ({ id: entry.id, kind: entry.kind, claim: entry.claim })
+    const written = writeProposals(project, [
+      {
+        kind: 'merge',
+        ids: [a.id, b.id],
+        payload: { keep: a.id, ids: [a.id, b.id], drop: [b.id], claims: [row(a), row(b)], similarity: { score: 1 } },
+      },
+      { kind: 'retire', ids: [a.id], payload: { ids: [a.id], claims: [row(a)], reason: 'stale' } },
+      { kind: 'retire', ids: [b.id], payload: { ids: [b.id], claims: [row(b)], reason: 'stale again' } },
+    ], { now: NOW, by: 'ai' })
+    const [merge, retireKeep, retireDropped] = written.created
+    const decided = decideProposals(project, { approve: written.created.map((record) => record.id) }, { now: NOW })
+    assert.deepEqual(decided.accepted, [merge.id])
+    assert.deepEqual(decided.skipped, [
+      { id: retireKeep.id, reason: 'overlap' },
+      { id: retireDropped.id, reason: 'stale' },
+    ])
+    assert.deepEqual(decided.superseded, [b.id])
+    const store = readMemory(project)
+    assert.deepEqual(store.active.map((entry) => entry.id), [a.id])
+    assert.equal(store.tombstones.length, 1)
+    const queue = readProposals(project)
+    assert.equal(queue.accepted.length, 1)
+    assert.equal(queue.open.length, 2, 'skipped overlap/stale proposals stay open')
+
+    const c = writeMemory(project, { kind: 'fact', claim: '构建缓存位于工程内的 .cache 子目录' }, { now: NOW }).entry
+    const single = writeProposals(project, [
+      { kind: 'retire', ids: [c.id], payload: { ids: [c.id], claims: [row(c)], reason: 'x' } },
+    ], { now: NOW, by: 'dream' }).created[0]
+    assert.throws(
+      () => decideProposals(project, { approve: [single.id], reject: [single.id] }, { now: NOW }),
+      (error) => error.status === 400 && /both approved and rejected/.test(error.message),
+    )
+    assert.equal(readProposals(project).proposals.find((proposal) => proposal.id === single.id).status, 'open')
+    assert.equal(readMemory(project).active.some((entry) => entry.id === c.id), true)
+    const duplicated = decideProposals(project, { approve: [single.id, single.id] }, { now: NOW })
+    assert.deepEqual(duplicated.accepted, [single.id])
+    assert.deepEqual(duplicated.superseded, [c.id], 'a repeated id is written once, not twice')
+    assert.equal(readMemory(project).tombstones.filter((tombstone) => tombstone.id === c.id).length, 1)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('search marks quarantine hits as untrusted and does not count them as uses', () => {
+  const project = tempProject()
+  try {
+    writeMemory(project, { kind: 'fact', claim: '缓存淘汰策略是 LRU，命中率记录在指标面板' }, { now: NOW })
+    const external = writeMemory(project, { kind: 'fact', claim: '网页说缓存淘汰策略其实可以全部清空', source: 'external' }, { now: NOW }).entry
+    const rows = searchMemory(project, '缓存淘汰策略', { untrusted: true, now: NOW })
+    assert.equal(rows.length, 2)
+    const text = searchText(rows, '缓存淘汰策略')
+    const blocks = text.split('\n\n')
+    assert.ok(blocks.some((block) => block.includes('[untrusted] fact') && block.includes('网页说缓存淘汰策略')))
+    assert.equal(blocks.some((block) => block.includes('[untrusted] fact') && block.includes('LRU')), false)
+    const stats = touchStats(project)
+    assert.equal(stats.stats.has(external.id), false)
+    assert.equal(stats.total, 1, 'only the trusted hit is recorded as a touch')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('writes rebuild a derived overview page with why/evidence and preserve a foreign page', () => {
+  const project = tempProject()
+  try {
+    writeMemory(project, {
+      kind: 'rule',
+      claim: '数值只存在 data/ 目录',
+      why: '散落的常量无法热更新',
+      evidence: ['docs/data.md', 'commit:abc123'],
+    }, { now: NOW })
+    const status = overviewPageStatus(project)
+    assert.equal(status.exists, true)
+    const text = readFileSync(status.path, 'utf8')
+    assert.ok(text.startsWith(PAGE_MARKER))
+    assert.match(text, /数值只存在 data\/ 目录/)
+    assert.match(text, /为什么：散落的常量无法热更新/)
+    assert.match(text, /证据：docs\/data\.md · commit:abc123/)
+    assert.match(text, /派生视图/)
+    assert.equal(memoryStatus(project, { now: NOW }).page.exists, true)
+
+    writeFileSync(overviewPagePath(project), '# 手写的概览\n', 'utf8')
+    assert.equal(overviewPageStatus(project).foreign, true)
+    const rebuilt = rebuildPages(project, { now: NOW })
+    assert.ok(rebuilt.foreign, 'the foreign page is moved aside, not deleted')
+    assert.ok(existsSync(rebuilt.foreign))
+    assert.ok(readFileSync(rebuilt.path, 'utf8').startsWith(PAGE_MARKER))
   } finally {
     rmSync(project, { recursive: true, force: true })
   }

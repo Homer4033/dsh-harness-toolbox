@@ -21,9 +21,9 @@
 | `compression_compact` | 排队一次主动压缩，本轮结束后执行 |
 | `github_push` | 发布当前工作区：体检 → 密钥扫描 → 60 秒超时推送 → 失败分类 |
 | `memory_write` | 写一条项目记忆：去重、近似重复、规则矛盾三道闸 |
-| `memory_search` | 按词与字符二元组检索记忆，可按 kind / scope 过滤 |
+| `memory_search` | 短语 + BM25 稀有词 + 覆盖 + 新近 + 置信的本地混合检索，带 trust 标记与 kind / scope 过滤 |
 | `memory_reconcile` | 只读体检：逾期承诺、索引超限、证据漂移、过期、近重复、矛盾、隔离区 |
-| `memory_dream` | 提案制整理：`propose` / `review` / `decide` / `all: true` |
+| `memory_dream` | 提案制整理：`propose` / `review` / `decide` / `all: true`；AI 只提案，显式决定才落 tombstone |
 | `web_test` | 无头 CDP Web 测试，默认不移动真实鼠标，按会话分页 |
 | `app_test` | 应用内渲染自检：在 DSH 页面里驱动本插件自己的面板 |
 | ~~`computer_use`~~ | 3.21.0 冻结：不再注册；桌面控制交给官方 Computer Use |
@@ -45,12 +45,12 @@
 
 ## 记忆四件
 
-- `memory_write`：只存「以后会重新推导一遍」的东西——决策与理由、被否方案、验证过的规则、失败根因、承诺、待决问题。写之前过三道闸：完全重复返回原条目；近似重复要么 `supersedes` 旧条目要么显式 `force`；与既有规则矛盾的必须取代旧条目，否则拒绝。`source: "external"` 只能进隔离区，永远不能成为 `rule` / `decision`。
-- `memory_search`：按 CJK 二元组与 ASCII 词重叠打分，命中记一次访问（只用于遗忘分），默认排除隔离区。
+- `memory_write`：只存「以后会重新推导一遍」的东西——决策与理由、被否方案、验证过的规则、失败根因、承诺、待决问题。写之前过三道闸：完全重复返回原条目；近似重复只有 `supersedes` 点名该重复项或显式 `force` 才放行；与既有规则矛盾的必须用 `supersedes` 点名冲突项，否则拒绝。`supersedes` 只能指向仍活动的条目。`source: "external"` 只能进隔离区，永远不能成为 `rule` / `decision`，也不能 `supersedes` 受信任条目。
+- `memory_search`：确定性本地混合打分——短语命中、BM25 风格稀有词加权（只用当前候选集本地统计）、查询覆盖、新近与置信；命中记一次访问（只用于遗忘分），隔离命中不记。默认排除隔离区；`untrusted: true` 会混入隔离区，结果行与文本都带 trust 标记。
 - `memory_reconcile`：只读健康检查，报逾期承诺、索引超限、证据路径消失、过期、近重复、矛盾、待决提案、遗忘候选与隔离区。
-- `memory_dream`：`propose`（默认）只写合并 / 退役 / 矛盾提案，一条也不改；`review` 看 open 提案；`decide` 传 `approve` / `reject` / `keep` / `reason` 才落 tombstone；`all: true` 跨所有已注册工作区批量提案。
+- `memory_dream`：`propose`（默认）只写合并 / 退役 / 矛盾提案，一条也不改；优先用全局默认模型挑选对象，模型失败或输出非法时回退规则并报 `fallback`；AI 不自动应用原始条目。`review` 看 open 提案；`decide` 显式传 `approve` / `reject` / `keep` / `reason` 才落 tombstone（同批先接受的提案占住目标，重叠或过期目标跳过）；`all: true` 跨所有已注册工作区批量提案。
 
-记忆工具只写当前会话工作目录下 `<cwd>/memory/`，没有工作目录时直接拒绝；面板读写的是所选已注册工作区的记忆库。存储布局、索引预算与提案制细节见 [USAGE.md](USAGE.md#记忆)。
+记忆工具只写当前会话工作目录下 `<cwd>/memory/`，没有工作目录时直接拒绝；面板读写的是所选已注册工作区的记忆库。宿主还会在每回合自动召回可信活动条目（有界、失败放行、明确标为不可信历史线索），并在 `memory.capture.enabled` 打开时把已完成回合后台追加到 `captures.jsonl`（默认关闭，不自动升格）。存储布局、索引预算、自动召回与捕获设置见 [USAGE.md](USAGE.md#记忆)。
 
 ## 控制面：web_test / app_test / computer_use
 

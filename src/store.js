@@ -4,6 +4,8 @@ import { DEFAULT_LEVEL, compactLevel } from './levels.js'
 import { normalizeRoutes } from './routes.js'
 import { normalizeToolsPath } from './tools-path.js'
 import { defaultDreamSettings, normalizeDreamSettings } from './memory-dream.js'
+import { defaultRecallSettings, normalizeRecallSettings } from './memory-recall.js'
+import { defaultCaptureSettings, normalizeCaptureSettings } from './memory-capture.js'
 import { defaultBackupSettings, normalizeBackupSettings } from './backup.js'
 import { DEFAULT_STOP_HOTKEY, normalizeHotkey, normalizeLeaseMinutes } from './control.js'
 import { LOCAL_CONTEXT as LOCAL_DEFAULT_CONTEXT, LOCAL_CONTEXT_LEGACY, normalizeLocalContext } from './local-model.js'
@@ -79,7 +81,8 @@ export function defaultSettings() {
     // `<DSH home>/compression-tiers`, which is where earlier versions put them.
     toolsPath: '',
     // Nightly memory maintenance (2.10.0): schedule plus the last bounded report.
-    memory: { dream: defaultDreamSettings() },
+    // 3.23.0 adds the bounded auto-recall and the opt-in background capture.
+    memory: { dream: defaultDreamSettings(), recall: defaultRecallSettings(), capture: defaultCaptureSettings() },
     // Web testing and desktop control (3.0.0).
     computer: defaultComputerSettings(),
     webTest: defaultWebTestSettings(),
@@ -140,7 +143,11 @@ export function normalizeSettings(value, options = {}) {
   // The nightly pass keeps only a bounded report; an upgraded install without
   // this block starts disabled at the default interval.
   const memory = value && typeof value === 'object' && value.memory && typeof value.memory === 'object' ? value.memory : {}
-  next.memory = { dream: normalizeDreamSettings(memory.dream) }
+  next.memory = {
+    dream: normalizeDreamSettings(memory.dream),
+    recall: normalizeRecallSettings(memory.recall),
+    capture: normalizeCaptureSettings(memory.capture),
+  }
   // 3.0.0 adds two live surfaces. They are normalized here (not in the panel)
   // so a hand-edited settings.json cannot arm a hotkey the helper cannot parse
   // or a lease longer than an hour.

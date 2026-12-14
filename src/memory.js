@@ -31,6 +31,10 @@ export const QUARANTINE_FILE = 'quarantine.jsonl'
 export const PROPOSALS_FILE = 'proposals.jsonl'
 export const TOUCHES_FILE = 'touches.jsonl'
 export const INDEX_FILE = 'MEMORY.md'
+export const PAGES_DIR = 'pages'
+export const OVERVIEW_PAGE = 'overview.md'
+export const PAGE_MARKER = '<!-- compression-tiers:memory:page:overview -->'
+export const MAX_PAGE_BYTES = 24_000
 
 /** The index is injected at session start; going over it silently truncates. */
 export const MAX_INDEX_LINES = 200
@@ -68,6 +72,12 @@ export const NEAR_DUPLICATE = 0.8
 export const NEAR_DUPLICATE_CONTAINMENT = 0.9
 /** Dreaming clusters below the write gate: a proposal may be softer than a block. */
 export const DREAM_MERGE_THRESHOLD = 0.72
+/**
+ * A claim pair that names different numbers is a different claim. Keep the
+ * score strictly below the AI merge floor (0.45) so no gate can treat it as a
+ * merge candidate, and report the conflict to guards explicitly.
+ */
+export const NUMERIC_CONFLICT_CAP = 0.44
 /** Importance below this plus age above the minimum becomes a retire proposal. */
 export const RETIRE_IMPORTANCE = 0.6
 export const RETIRE_MIN_AGE_DAYS = 90
@@ -331,7 +341,7 @@ export function similarityV2(a, b) {
   const tokens = wordJaccard(wordSetOf(a), wordSetOf(b))
   const conflict = numericConflict(numbersOf(a), numbersOf(b))
   const containment = conflict ? 0 : containmentOf(left, right)
-  const score = conflict ? Math.min(blendedScore(chars, tokens, containment), 0.5) : blendedScore(chars, tokens, containment)
+  const score = conflict ? Math.min(blendedScore(chars, tokens, containment), NUMERIC_CONFLICT_CAP) : blendedScore(chars, tokens, containment)
   return {
     score: round(score),
     chars: round(chars),
@@ -484,15 +494,6 @@ function duplicateOf(active, claim) {
   return null
 }
 
-function contradictionOf(active, input) {
-  if (!TRUSTED_KINDS.has(input.kind)) return null
-  for (const entry of active) {
-    if (!TRUSTED_KINDS.has(entry.kind)) continue
-    if (contradicting(entry.claim, input.claim)) return entry
-  }
-  return null
-}
-
 /**
  * Store one memory. Returns `{status}` instead of throwing for the three gates
  * that are advice to the writer rather than errors: duplicate, near-duplicate
@@ -504,21 +505,27 @@ export function writeMemory(root, input, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date()
   const normalized = validateEntryInput(input)
   const store = readMemory(projectRoot)
+  // External content is quarantined data, never an actor: it may not replace,
+  // supersede or tombstone a trusted entry through the write gate.
+  if (normalized.source === 'external' && normalized.supersedes.length > 0) {
+    throw memoryError(403, 'external content is quarantined and cannot supersede a trusted memory')
+  }
   if (store.active.length >= MAX_ENTRIES) {
     throw memoryError(409, `the memory store already holds ${MAX_ENTRIES} active entries; run dreaming before adding more`)
   }
   const taken = new Set(store.entries.map((entry) => entry.id))
   const supersedes = []
+  const activeById = new Map(store.active.map((entry) => [entry.id, entry]))
   for (const id of normalized.supersedes) {
-    const previous = store.entries.find((entry) => entry.id === id)
-    if (!previous) throw memoryError(404, `unknown supersedes target: ${id}`)
-    supersedes.push(previous.id)
+    if (!activeById.has(id)) throw memoryError(404, `unknown or inactive supersedes target: ${id}`)
+    if (!supersedes.includes(id)) supersedes.push(id)
   }
   const duplicate = duplicateOf(store.active, normalized.claim)
   if (duplicate && duplicate.exact) {
     return { status: 'duplicate', entry: duplicate.entry, text: `memory already holds this claim (${duplicate.entry.id}); nothing written` }
   }
-  if (duplicate && supersedes.length === 0 && normalized.force !== true) {
+  const coveredBySupersedes = (id) => supersedes.includes(id)
+  if (duplicate && !coveredBySupersedes(duplicate.entry.id) && normalized.force !== true) {
     return {
       status: 'near-duplicate',
       entry: duplicate.entry,
@@ -527,8 +534,14 @@ export function writeMemory(root, input, options = {}) {
       text: `near-duplicate of ${duplicate.entry.id} (overlap ${duplicate.score}, containment ${duplicate.containment}); pass supersedes to replace it, or force to keep both`,
     }
   }
-  if (TRUSTED_KINDS.has(normalized.kind) && supersedes.length === 0) {
-    const conflict = contradictionOf(store.active, normalized)
+  if (TRUSTED_KINDS.has(normalized.kind)) {
+    // Every contradicting active rule/decision must be named explicitly; a
+    // supersedes list aimed at some unrelated entry never waves a conflict past.
+    const conflict = store.active.find((entry) =>
+      TRUSTED_KINDS.has(entry.kind) &&
+      contradicting(entry.claim, normalized.claim) &&
+      !coveredBySupersedes(entry.id)
+    )
     if (conflict) {
       return {
         status: 'conflict',
@@ -682,47 +695,70 @@ export function rebuildIndex(root, options = {}) {
   const store = readMemory(projectRoot)
   const trusted = store.active.filter((entry) => entry.trust !== 'untrusted')
   const buckets = promiseBuckets(trusted, now)
-  const lines = []
-  lines.push(INDEX_MARKER)
-  lines.push(`# MEMORY · ${basename(projectRoot) || projectRoot}`)
-  lines.push(`更新于 ${now.toISOString()} · ${trusted.length} 条记忆 · 承诺 未决 ${buckets.open.length} / 逾期 ${buckets.overdue.length} / 完成 ${buckets.done.length} / 放弃 ${buckets.dropped.length}`)
-  lines.push('')
-  let listed = 0
-  let omitted = 0
+  const header = [
+    INDEX_MARKER,
+    `# MEMORY · ${basename(projectRoot) || projectRoot}`,
+    `更新于 ${now.toISOString()} · ${trusted.length} 条记忆 · 承诺 未决 ${buckets.open.length} / 逾期 ${buckets.overdue.length} / 完成 ${buckets.done.length} / 放弃 ${buckets.dropped.length}`,
+    '',
+  ]
+  const sections = []
+  let totalRows = 0
   for (const section of INDEX_SECTIONS) {
     const rows = sortForIndex(trusted.filter((entry) => section.kinds.includes(entry.kind)))
     if (rows.length === 0) continue
-    const header = `## ${section.title}`
-    lines.push(header)
-    for (const entry of rows) {
-      const line = entryLine(entry)
-      // 200 lines is the read limit; keep two lines of slack for the trailer.
-      if (lines.length >= MAX_INDEX_LINES - 2) {
-        omitted += 1
-        continue
-      }
-      lines.push(line)
-      listed += 1
-    }
-    lines.push('')
+    const entries = rows.map(entryLine)
+    sections.push({ header: `## ${section.title}`, entries })
+    totalRows += entries.length
   }
-  if (omitted > 0) lines.push(`… 另有 ${omitted} 条未列出（索引超限：运行 memory_dream 提案并决定退役）`)
-  lines.push('<!-- 本文件由插件生成；手改会被下一次重建覆盖。条目在 memory/entries.jsonl。 -->')
-  let text = `${lines.join('\n')}\n`
-  let over = lines.length > MAX_INDEX_LINES || Buffer.byteLength(text) > MAX_INDEX_BYTES
-  if (Buffer.byteLength(text) > MAX_INDEX_BYTES) {
-    // Hard byte cap: drop from the tail until the file fits, and say so.
-    const kept = []
-    let size = 0
-    for (const line of lines) {
-      const cost = Buffer.byteLength(line) + 1
-      if (size + cost > MAX_INDEX_BYTES) break
-      kept.push(line)
-      size += cost
+  const footer = '<!-- 本文件由插件生成；手改会被下一次重建覆盖。条目在 memory/entries.jsonl。 -->'
+  const omittedNote = (count) => `… 另有 ${count} 条未列出（索引超限：运行 memory_dream 提案并决定退役）`
+  const costOf = (line) => Buffer.byteLength(line) + 1
+  const render = (counts, omitted) => {
+    const out = [...header]
+    for (let index = 0; index < sections.length; index += 1) {
+      const section = sections[index]
+      if (counts[index] === 0) continue
+      out.push(section.header, ...section.entries.slice(0, counts[index]), '')
     }
-    kept.push(`… 索引超出 ${MAX_INDEX_BYTES} 字节上限，已截断；运行 memory_dream 提案并决定退役。`)
-    text = `${kept.join('\n')}\n`
+    if (omitted > 0) out.push(omittedNote(omitted))
+    out.push(footer)
+    return out
+  }
+  let counts = sections.map((section) => section.entries.length)
+  let lines = render(counts, 0)
+  let text = `${lines.join('\n')}\n`
+  let over = false
+  let listed = counts.reduce((sum, count) => sum + count, 0)
+  let omitted = 0
+  if (lines.length > MAX_INDEX_LINES || Buffer.byteLength(text) > MAX_INDEX_BYTES) {
+    // Enforce both budgets on the written file (headers, blanks and the trailer
+    // included), while keeping an explicit over-budget marker for indexStatus().
     over = true
+    counts = sections.map(() => 0)
+    let usedLines = header.length
+    let usedBytes = header.reduce((sum, line) => sum + costOf(line), 0)
+    const reserveLines = 2 // omission note + footer
+    const reserveBytes = costOf(footer) + costOf(omittedNote(totalRows))
+    listed = 0
+    for (let index = 0; index < sections.length; index += 1) {
+      const section = sections[index]
+      let accepted = 0
+      for (const line of section.entries) {
+        const first = accepted === 0
+        const neededLines = first ? 3 : 1 // heading + first entry + trailing blank
+        const neededBytes = costOf(line) + (first ? costOf(section.header) + 1 : 0)
+        if (usedLines + neededLines + reserveLines > MAX_INDEX_LINES) break
+        if (usedBytes + neededBytes + reserveBytes > MAX_INDEX_BYTES) break
+        accepted += 1
+        listed += 1
+        usedLines += neededLines
+        usedBytes += neededBytes
+      }
+      counts[index] = accepted
+    }
+    omitted = totalRows - listed
+    lines = render(counts, omitted)
+    text = `${lines.join('\n')}\n`
   }
   const file = fileOf(projectRoot, INDEX_FILE)
   let foreign = null
@@ -734,6 +770,12 @@ export function rebuildIndex(root, options = {}) {
     }
   }
   atomicWrite(file, text)
+  let page = null
+  try {
+    page = rebuildPages(projectRoot, { now })
+  } catch {
+    // A derived page must never make the index (the memory write) fail.
+  }
   return {
     path: file,
     lines: text.split('\n').length - 1,
@@ -742,6 +784,7 @@ export function rebuildIndex(root, options = {}) {
     omitted,
     over,
     foreign,
+    page,
     maxLines: MAX_INDEX_LINES,
     maxBytes: MAX_INDEX_BYTES,
   }
@@ -755,15 +798,140 @@ export function indexStatus(root) {
   const text = readText(file)
   const lines = text ? text.split('\n').length - 1 : 0
   const bytes = Buffer.byteLength(text)
+  const markedOver = text.startsWith(INDEX_MARKER) && /索引超限|未列出|已截断/.test(text)
   return {
     path: file,
     exists: true,
     lines,
     bytes,
-    over: lines > MAX_INDEX_LINES || bytes > MAX_INDEX_BYTES,
+    over: lines > MAX_INDEX_LINES || bytes > MAX_INDEX_BYTES || markedOver,
     foreign: Boolean(text.trim()) && !text.startsWith(INDEX_MARKER),
     maxLines: MAX_INDEX_LINES,
     maxBytes: MAX_INDEX_BYTES,
+  }
+}
+
+/** Path of the generated, on-demand overview page (a derived view, not a source). */
+export function overviewPagePath(root) {
+  return join(memoryDir(root), PAGES_DIR, OVERVIEW_PAGE)
+}
+
+function pageEntryLines(entry) {
+  const claim = String(entry.claim || '').replace(/\s+/g, ' ').trim()
+  const lines = [`- [${entry.id}] ${claim}`]
+  if (entry.why) lines.push(`  - 为什么：${String(entry.why).replace(/\s+/g, ' ').trim()}`)
+  if (entry.kind === 'promise') {
+    const bits = []
+    if (entry.status) bits.push(entry.status)
+    if (entry.deadline) bits.push(`截止 ${entry.deadline}`)
+    if (bits.length) lines.push(`  - 承诺：${bits.join(' · ')}`)
+  }
+  if (entry.evidence && entry.evidence.length) lines.push(`  - 证据：${entry.evidence.join(' · ')}`)
+  lines.push('')
+  return lines
+}
+
+/**
+ * Rebuild the derived overview page from active trusted entries. This is a
+ * convenience view for reading/debugging; entries.jsonl remains the only
+ * source. Foreign files without our marker are preserved by renaming once.
+ */
+export function rebuildPages(root, options = {}) {
+  const projectRoot = memoryRoot(root)
+  const now = options.now instanceof Date ? options.now : new Date()
+  const store = readMemory(projectRoot)
+  const trusted = store.active.filter((entry) => entry.trust !== 'untrusted' && entry.source !== 'external')
+  const header = [
+    PAGE_MARKER,
+    `# 项目记忆页 · ${basename(projectRoot) || projectRoot}`,
+    `更新于 ${now.toISOString()} · ${trusted.length} 条记忆 · 派生视图（由 memory/entries.jsonl 重建，不是独立事实来源，可能滞后于最新写入）`,
+    '',
+  ]
+  const sections = []
+  let totalRows = 0
+  for (const section of INDEX_SECTIONS) {
+    const rows = sortForIndex(trusted.filter((entry) => section.kinds.includes(entry.kind)))
+    if (rows.length === 0) continue
+    sections.push({ header: `## ${section.title}`, blocks: rows.map(pageEntryLines) })
+    totalRows += rows.length
+  }
+  const footer = '<!-- 本页由插件从 memory/entries.jsonl 生成，是可重建的派生视图；原始条目才是来源。 -->'
+  const omittedNote = (count) => `… 另有 ${count} 条因页面 ${MAX_PAGE_BYTES} 字节上限未列出；可在 memory_search 或 memory/MEMORY.md 中查看。`
+  const costOf = (line) => Buffer.byteLength(line) + 1
+  const render = (counts, omitted) => {
+    const out = [...header]
+    for (let index = 0; index < sections.length; index += 1) {
+      const section = sections[index]
+      if (counts[index] === 0) continue
+      out.push(section.header)
+      for (const block of section.blocks.slice(0, counts[index])) out.push(...block)
+    }
+    if (omitted > 0) out.push(omittedNote(omitted))
+    out.push(footer)
+    return out
+  }
+  let counts = sections.map((section) => section.blocks.length)
+  let lines = render(counts, 0)
+  let text = `${lines.join('\n')}\n`
+  let over = false
+  let listed = counts.reduce((sum, count) => sum + count, 0)
+  let omitted = 0
+  if (Buffer.byteLength(text) > MAX_PAGE_BYTES) {
+    over = true
+    counts = sections.map(() => 0)
+    let usedBytes = header.reduce((sum, line) => sum + costOf(line), 0)
+    const reserveBytes = costOf(footer) + costOf(omittedNote(totalRows))
+    listed = 0
+    for (let index = 0; index < sections.length; index += 1) {
+      const section = sections[index]
+      let accepted = 0
+      for (const block of section.blocks) {
+        const extra = (accepted === 0 ? costOf(section.header) : 0) + block.reduce((sum, line) => sum + costOf(line), 0)
+        if (usedBytes + extra + reserveBytes > MAX_PAGE_BYTES) break
+        accepted += 1
+        listed += 1
+        usedBytes += extra
+      }
+      counts[index] = accepted
+    }
+    omitted = totalRows - listed
+    lines = render(counts, omitted)
+    text = `${lines.join('\n')}\n`
+  }
+  const file = overviewPagePath(projectRoot)
+  let foreign = null
+  if (existsSync(file)) {
+    const existing = readText(file)
+    if (existing.trim() && !existing.startsWith(PAGE_MARKER)) {
+      foreign = `${file}.foreign-${Date.now().toString(36)}`
+      renameSync(file, foreign)
+    }
+  }
+  atomicWrite(file, text)
+  return {
+    path: file,
+    bytes: Buffer.byteLength(text),
+    listed,
+    omitted,
+    over,
+    foreign,
+    entries: trusted.length,
+    maxBytes: MAX_PAGE_BYTES,
+  }
+}
+
+export function overviewPageStatus(root) {
+  const file = overviewPagePath(root)
+  if (!existsSync(file)) return { path: file, exists: false, bytes: 0, over: false, foreign: false, maxBytes: MAX_PAGE_BYTES }
+  const text = readText(file)
+  const bytes = Buffer.byteLength(text)
+  return {
+    path: file,
+    exists: true,
+    bytes,
+    over: text.startsWith(PAGE_MARKER) && /字节上限未列出|已截断/.test(text),
+    foreign: Boolean(text.trim()) && !text.startsWith(PAGE_MARKER),
+    maxBytes: MAX_PAGE_BYTES,
   }
 }
 
@@ -831,7 +999,7 @@ function preparedScore(left, right) {
     wordJaccard(left.words, right.words),
     conflict ? 0 : containmentOf(left.tokens, right.tokens),
   )
-  return conflict ? Math.min(score, 0.5) : score
+  return conflict ? Math.min(score, NUMERIC_CONFLICT_CAP) : score
 }
 
 /**
@@ -1198,15 +1366,23 @@ export function decideProposals(root, input, options = {}) {
   const now = options.now instanceof Date ? options.now : new Date()
   const at = now.toISOString()
   const by = PROPOSAL_DECIDERS.includes(options.by) ? options.by : 'agent'
-  const approve = asStringList(source.approve)
-  const reject = asStringList(source.reject)
+  const approve = Array.from(new Set(asStringList(source.approve)))
+  const reject = Array.from(new Set(asStringList(source.reject)))
   const keepHint = typeof source.keep === 'string' ? source.keep.trim() : ''
   const reason = typeof source.reason === 'string' ? source.reason.trim().slice(0, 300) : ''
   if (approve.length === 0 && reject.length === 0) {
     throw memoryError(400, 'decide needs at least one proposal id in approve or reject')
   }
+  const overlapInput = approve.filter((id) => reject.includes(id))
+  if (overlapInput.length > 0) {
+    throw memoryError(400, `the same proposal cannot be both approved and rejected: ${overlapInput.join(', ')}`)
+  }
   const store = readMemory(projectRoot)
-  const activeIds = new Set(store.active.map((entry) => entry.id))
+  // Live state is updated inside the batch: a later proposal whose target was
+  // already tombstoned by an earlier approval is stale, and the first accepted
+  // proposal owns its targets (`claimed`) so overlapping approvals stay open.
+  const live = new Set(store.active.map((entry) => entry.id))
+  const claimed = new Set()
   const queue = readProposals(projectRoot)
   const byId = new Map(queue.proposals.map((proposal) => [proposal.id, proposal]))
   const accepted = []
@@ -1223,6 +1399,11 @@ export function decideProposals(root, input, options = {}) {
       reason: reason || note,
       keep: keep || '',
     })
+    proposal.status = status
+    proposal.decidedAt = at
+    proposal.decidedBy = by
+    proposal.reason = reason || note
+    proposal.keep = keep || ''
   }
   for (const id of reject) {
     const proposal = byId.get(id)
@@ -1249,15 +1430,19 @@ export function decideProposals(root, input, options = {}) {
     }
     const payload = proposal.payload && typeof proposal.payload === 'object' ? proposal.payload : {}
     const ids = Array.isArray(payload.ids) ? payload.ids.filter((item) => typeof item === 'string') : []
-    const alive = ids.filter((entryId) => activeIds.has(entryId))
+    const alive = ids.filter((entryId) => live.has(entryId))
     if (alive.length === 0) {
       skipped.push({ id, reason: 'stale' })
+      continue
+    }
+    if (alive.some((entryId) => claimed.has(entryId))) {
+      skipped.push({ id, reason: 'overlap' })
       continue
     }
     if (proposal.kind === 'conflict') {
       const pair = ids
       const keep = [keepHint, payload.suggestKeep]
-        .find((candidate) => candidate && pair.includes(candidate) && activeIds.has(candidate)) || ''
+        .find((candidate) => candidate && pair.includes(candidate) && live.has(candidate)) || ''
       if (!keep) {
         skipped.push({ id, reason: 'needs-keep' })
         continue
@@ -1267,7 +1452,11 @@ export function decideProposals(root, input, options = {}) {
         skipped.push({ id, reason: 'stale' })
         continue
       }
-      for (const entryId of drop) tombstoneEntry(projectRoot, entryId, { by: keep, at, reason: 'conflict' })
+      for (const entryId of drop) {
+        tombstoneEntry(projectRoot, entryId, { by: keep, at, reason: 'conflict' })
+        live.delete(entryId)
+      }
+      for (const entryId of ids) claimed.add(entryId)
       decide(proposal, 'accepted', 'conflict-resolved', keep)
       accepted.push(id)
       superseded.push(...drop)
@@ -1280,14 +1469,22 @@ export function decideProposals(root, input, options = {}) {
         skipped.push({ id, reason: 'stale' })
         continue
       }
-      for (const entryId of drop) tombstoneEntry(projectRoot, entryId, { by: keep, at, reason: 'merged' })
+      for (const entryId of drop) {
+        tombstoneEntry(projectRoot, entryId, { by: keep, at, reason: 'merged' })
+        live.delete(entryId)
+      }
+      for (const entryId of ids) claimed.add(entryId)
       decide(proposal, 'accepted', 'merged', keep)
       accepted.push(id)
       superseded.push(...drop)
       continue
     }
     if (proposal.kind === 'retire') {
-      for (const entryId of alive) tombstoneEntry(projectRoot, entryId, { at, reason: 'retired' })
+      for (const entryId of alive) {
+        tombstoneEntry(projectRoot, entryId, { at, reason: 'retired' })
+        live.delete(entryId)
+      }
+      for (const entryId of ids) claimed.add(entryId)
       decide(proposal, 'accepted', 'retired', '')
       accepted.push(id)
       superseded.push(...alive)
@@ -1524,31 +1721,42 @@ export function dream(root, options = {}) {
   }
 }
 
-function matchStats(entry, queryTokens, normalizedQuery) {
-  const text = `${entry.claim} ${entry.why || ''} ${(entry.evidence || []).join(' ')}`
-  const hit = tokensOf(text)
+function searchDocumentOf(entry) {
+  const text = `${entry.claim || ''} ${entry.why || ''} ${(entry.evidence || []).join(' ')}`
+  const tokens = tokensOf(text)
+  return { tokens, length: Math.max(1, tokens.size) }
+}
+
+/**
+ * Deterministic hybrid score: exact phrase, BM25-style rare-term weighting over
+ * the local candidate set, query coverage, recency and confidence. The BM25
+ * channel uses only local statistics; no embedding endpoint or external index
+ * is required and the result stays reproducible for the same store.
+ */
+function scoreEntry(entry, doc, queryTokens, normalizedQuery, now, corpus) {
   let overlap = 0
-  for (const token of queryTokens) if (hit.has(token)) overlap += 1
+  let bm25 = 0
+  const k1 = 1.2
+  const b = 0.75
+  for (const token of queryTokens) {
+    if (!doc.tokens.has(token)) continue
+    overlap += 1
+    const df = corpus.df.get(token) || 0
+    const idf = Math.log(1 + (corpus.size - df + 0.5) / (df + 0.5))
+    const norm = 1 - b + b * (doc.length / corpus.avgLength)
+    bm25 += idf * ((k1 + 1) / (1 + k1 * norm))
+  }
   const phrase = normalizedQuery && normalizeText(entry.claim).includes(normalizedQuery) ? 1 : 0
-  return { overlap, phrase }
-}
-
-/** A hit must share a term or contain the query phrase; recency is not relevance. */
-function entryMatches(entry, queryTokens, normalizedQuery) {
-  const stats = matchStats(entry, queryTokens, normalizedQuery)
-  return stats.phrase === 1 || stats.overlap > 0
-}
-
-function scoreEntry(entry, queryTokens, normalizedQuery, now) {
-  const { overlap, phrase } = matchStats(entry, queryTokens, normalizedQuery)
+  if (phrase !== 1 && overlap === 0) return null
   const ratio = queryTokens.size === 0 ? 0 : overlap / queryTokens.size
+  const lexical = Math.min(4, Math.max(0, bm25))
   const ageDays = Math.max(0, (now.getTime() - new Date(entry.at || now).getTime()) / 86_400_000)
   const recency = Math.exp(-ageDays / 180)
   const confidence = entry.confidence === 'high' ? 0.3 : entry.confidence === 'low' ? 0 : 0.15
-  return Number((phrase * 3 + ratio * 2 + recency + confidence).toFixed(4))
+  return Number((phrase * 3 + ratio * 2 + lexical + recency + confidence).toFixed(4))
 }
 
-/** Deterministic hybrid search: phrase, term overlap, recency, confidence. */
+/** Deterministic hybrid search: phrase, BM25 rarity, term overlap, recency, confidence. */
 export function searchMemory(root, query, options = {}) {
   const projectRoot = memoryRoot(root)
   const text = typeof query === 'string' ? query.trim() : ''
@@ -1563,13 +1771,26 @@ export function searchMemory(root, query, options = {}) {
   const normalizedQuery = normalizeText(text)
   const kind = typeof options.kind === 'string' && options.kind ? options.kind : ''
   const scope = typeof options.scope === 'string' && options.scope ? options.scope : ''
+  const candidates = pool.filter((entry) => (!kind || entry.kind === kind) && (!scope || entry.scope === scope))
+  const docs = new Map()
+  const df = new Map()
+  let totalLength = 0
+  for (const entry of candidates) {
+    const doc = searchDocumentOf(entry)
+    docs.set(entry.id, doc)
+    totalLength += doc.length
+    for (const token of doc.tokens) df.set(token, (df.get(token) || 0) + 1)
+  }
+  const corpus = {
+    size: candidates.length,
+    avgLength: candidates.length > 0 ? totalLength / candidates.length : 1,
+    df,
+  }
   const rows = []
-  for (const entry of pool) {
-    if (kind && entry.kind !== kind) continue
-    if (scope && entry.scope !== scope) continue
-    const scored = scoreEntry(entry, queryTokens, normalizedQuery, now)
+  for (const entry of candidates) {
+    const scored = scoreEntry(entry, docs.get(entry.id), queryTokens, normalizedQuery, now, corpus)
     // Recency and confidence alone must not make an unrelated memory a hit.
-    if (!entryMatches(entry, queryTokens, normalizedQuery)) continue
+    if (scored === null) continue
     rows.push({ entry, score: scored })
   }
   rows.sort((a, b) => (b.score - a.score) || String(b.entry.at || '').localeCompare(String(a.entry.at || '')))
@@ -1578,7 +1799,8 @@ export function searchMemory(root, query, options = {}) {
   // not a memory write, and a locked file must never fail the search itself.
   if (hits.length && options.touch !== false) {
     try {
-      recordTouches(projectRoot, hits.map((row) => row.entry.id), { source: 'search', now })
+      const trustedHits = hits.filter((row) => row.entry.trust !== 'untrusted' && row.entry.source !== 'external')
+      recordTouches(projectRoot, trustedHits.map((row) => row.entry.id), { source: 'search', now })
     } catch {
       // Ignore: a missing touch only makes an entry look slightly less used.
     }
@@ -1590,7 +1812,8 @@ export function searchText(rows, query) {
   if (!rows.length) return `没有命中「${query}」的记忆。`
   return rows.map((row) => {
     const entry = row.entry
-    const bits = [`[${entry.id}] ${entry.kind}${entry.scope !== 'project' ? ` · ${entry.scope}` : ''} · ${row.score}`]
+    const untrusted = entry.trust === 'untrusted' || entry.source === 'external'
+    const bits = [`[${entry.id}] ${untrusted ? '[untrusted] ' : ''}${entry.kind}${entry.scope !== 'project' ? ` · ${entry.scope}` : ''} · ${row.score}`]
     bits.push(entry.claim)
     if (entry.why) bits.push(`为什么：${entry.why}`)
     if (entry.evidence && entry.evidence.length) bits.push(`证据：${entry.evidence.join(' · ')}`)
@@ -1626,6 +1849,7 @@ export function memoryStatus(root, options = {}) {
     entriesFile: fileOf(projectRoot, ENTRIES_FILE),
     quarantineFile: fileOf(projectRoot, QUARANTINE_FILE),
     proposalsFile: fileOf(projectRoot, PROPOSALS_FILE),
+    page: overviewPageStatus(projectRoot),
     recent,
     questions: trusted.filter((entry) => entry.kind === 'question').map((entry) => ({ id: entry.id, claim: entry.claim })),
     generatedAt: new Date().toISOString(),
