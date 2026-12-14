@@ -2,6 +2,15 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.23.1 — 2026-12-15
+
+- **按钮与背景改回 DSH 原生外观**（用户：「使用按钮和背景原生的外观，其他地方不变」）：`SKIN_FAMILIES.cool` 保留标签/强调/状态/图表/焦点类 token，但 `skinSpec()` 过滤掉 `--dsw-alias-bg-*` / `border-*` / `button-*` / `card-*` / `interactive-bg-*` / `settings-card-*` / `tooltip-*` / `toast-*` / `markdown-*` / `scrollbar-*` / `elevation-*` 及 `--dsw-specific-*` 的背景 token，不再经 `theme.overrideTokens` 改写宿主背景/按钮/卡片/弹层/阴影；`.ct-skin[data-palette='auto']` 浅/深局部块同步删掉背景、边框、交互底色与 `--ct-glass-*` 变量。
+- **动作按钮**：`.ct-btn` 改为原生 DSH Button 的紧凑规格——28px 高、0 10px 内边距、`--dsw-radius-sm` 圆角、12px 字号（`--ct-fs-sm`）、透明底 + `--dsh-button-outline-color` 发丝描边；`.ct-btn--primary` 用 `--dsw-alias-button-primary-fill` / hover / `--dsw-alias-label-primary-foreground` 填充并去描边；hover/active 用 `--dsw-alias-interactive-bg-hover` / `-active`；disabled 采用原生 `opacity: .4` + `not-allowed`；danger 仍只换错误色。
+- **背景**：`.ct-page` 用 `background: var(--dsw-alias-bg-base)` 的平面原生画布，删除两段径向/线性渐变与 `--ct-glass-*`；`.ct-nav` 与 `.ct-panel` 改用原生 settings-card 表面（`--dsw-alias-settings-card-fill` + `0.5px solid var(--dsw-alias-settings-card-stroke)` + `var(--dsw-radius-xl)`，无 `backdrop-filter` / `background-image` / 自定义 `box-shadow`）；`.ct-menu` / `.ct-vial-popover` 用 `--dsw-specific-menu` + `--dsw-elevation-panel`，`.ct-control-pill` 用原生菜单表面，背景模糊全部移除。页面布局、六个分页、记忆/规则/组件/备份等逻辑与文案不变。
+- 测试：`test/client.test.js` 更新为断言原生背景/卡片 token、全表无 `--ct-glass`、按钮原生 outline/primary/disabled 规则，以及皮肤不包含背景/边框/按钮/卡片/交互/阴影 token；总数仍 575（571 pass / 4 skip）。`npm run check:instructions` 通过（AGENTS 29,992 字节 / 128 行）。
+- 文档：AGENTS 皮肤与第 22 条、UI.md「表面与颜色 / 配色皮肤 / 间距圆角高度 / 卡片 / 下拉与弹层 / 落地映射 / 检查清单」、FACTS 皮肤行、INTERFACE 皮肤节、DETAIL 中英、UPGRADE 3.23.1 行；`package.json` 与 `client.js` 的 `PLUGIN_VERSION` 升到 3.23.1。
+- **渲染未验证**：本轮只跑单测与静态检查，未在重启后的真实 DSH 窗口里重新打开面板确认按钮/背景观感；未清除任何浏览器缓存或用户数据。
+
 ## 3.23.0 — 2026-12-15
 
 - **记忆顶层升级（阶段 0：缺陷与安全）**：`writeMemory()` 禁止 `source:'external'` 使用 `supersedes`（403）；`supersedes` 只接受仍活动的目标，且只有点中近似重复项 / 每个矛盾项才豁免对应闸门；`NUMERIC_CONFLICT_CAP` 从 0.5 降到 0.44（严格低于 AI 合并门槛 0.45）。AI 多条目合并护栏改用所有两两相似度的最弱一对并汇总 `numericConflict`；prompt 的 `accessCount` 与退役 payload 的 importance 改用 `touchStats()` 的真实访问统计；`parseAiProposals()` 对缺少 `proposals` 数组或全部提案校验失败抛错，让 `dreamForProject()` 真正回退规则路径；`decideProposals()` 批内维护实时 `live`/`claimed`，先批准的提案占住目标，后续重叠按 `overlap`、已失效按 `stale` 跳过，approve/reject 同一 id 返回 400，重复 id 去重。`searchMemory()` 命中行与 `searchText()` 带 trust 标记，隔离条目不计 touch。索引重建同时满足 200 行 / 25,000 字节硬上限，被截断时仍用 `索引超限` 标记报 `over`。新增派生页 `pages/overview.md`（`rebuildPages()` / `overviewPageStatus()`，24,000 字节硬上限，手写无标记先改名保留），随索引重建。

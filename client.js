@@ -32,7 +32,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-const PLUGIN_VERSION = '3.23.0'
+const PLUGIN_VERSION = '3.23.1'
     // Desktop control is frozen (3.21.0): the official Computer Use bundle owns
     // it now, so the panel keeps no computer page and the host registers no
     // `computer_use` tool. The page component stays in this file so thawing is
@@ -53,18 +53,14 @@ const PLUGIN_VERSION = '3.23.0'
     const APPEARANCE = { palette: 'auto', motion: 'full', art: true }
 
     /**
-     * Whole-app skins, as opposed to this plugin's own `.ct-skin` surfaces.
+     * Whole-app accents, as opposed to this plugin's own `.ct-skin` surfaces.
      *
      * DSH's theme service composes `overrideTokens(source, tokens)` layers on top
-     * of the active theme and its presenter writes them as inline CSS variables
-     * on <body> — so a palette here repaints the sidebar, message bubbles, the
-     * composer, menus, cards and code blocks, not just our panel. Every value
-     * must be a { light, dark } pair because the service rejects bare strings:
-     * a single value goes illegible the moment the user flips the colour scheme.
-     *
-     * The palettes are a structural ramp plus a tint (see `SKIN_TINTS`). Every
-     * palette ships both modes and the host service picks the one matching the
-     * active theme, so nothing here decides light or dark for the user.
+     * of the active theme. Since 3.23.1 the plugin only supplies labels, links,
+     * state and chart accents; every background, border, button, card, menu,
+     * elevation and interactive-surface token stays the host's own native value
+     * (see `NATIVE_SKIN_PREFIXES` / `NATIVE_SKIN_KEYS`). The host service picks
+     * the { light, dark } half matching the active scheme; no palette pins it.
      */
     const SKIN_FAMILIES = {
       cool: {
@@ -236,6 +232,41 @@ const PLUGIN_VERSION = '3.23.0'
      * the dark half is 深空黑曜. The host theme service picks by the active
      * scheme, so DSH's own 深色 / 亮色 switch is the only control.
      */
+    // Native DSH appearance wins for these surfaces. The SKIN_FAMILIES literals
+    // keep their historical colours as a data source, but skinSpec() must never
+    // override the host's background, border, button, card, menu or elevation
+    // tokens again: buttons and backgrounds are native DSH appearance.
+    const NATIVE_SKIN_PREFIXES = [
+      '--dsw-alias-bg-',
+      '--dsw-alias-border-',
+      '--dsw-alias-button-',
+      '--dsw-alias-card-',
+      '--dsw-alias-interactive-bg-',
+      '--dsw-alias-markdown-',
+      '--dsw-alias-menu-group-header-fill',
+      '--dsw-alias-scrollbar-',
+      '--dsw-alias-settings-card-',
+      '--dsw-alias-toast-',
+      '--dsw-alias-tooltip-',
+      '--dsw-elevation-',
+    ]
+    const NATIVE_SKIN_KEYS = new Set([
+      '--dsw-specific-bubble',
+      '--dsw-specific-bubble-highlight',
+      '--dsw-specific-input-major',
+      '--dsw-specific-menu',
+      '--dsw-specific-selector',
+      '--dsw-specific-sidebar-fill',
+      '--dsw-specific-sidebar-glass-fill',
+      '--dsw-specific-sidebar-glass-hover',
+      '--dsw-specific-sidebar-nav-item-active',
+      '--dsw-specific-sidebar-tint',
+      '--dsw-specific-tip',
+    ])
+    function isNativeAppearanceToken(name) {
+      return NATIVE_SKIN_KEYS.has(name) || NATIVE_SKIN_PREFIXES.some((prefix) => name.startsWith(prefix))
+    }
+
     const SKIN_PALETTES = { auto: { family: 'cool' } }
 
     /** The one skin as the { light, dark } pairs the theme service requires. */
@@ -245,6 +276,7 @@ const PLUGIN_VERSION = '3.23.0'
       const family = SKIN_FAMILIES[meta.family]
       const tokens = {}
       for (const name of Object.keys(family.dark)) {
+        if (isNativeAppearanceToken(name)) continue
         tokens[name] = { light: family.light[name], dark: family.dark[name] }
       }
       return { id: 'auto', tokens }
@@ -1150,21 +1182,9 @@ const PLUGIN_VERSION = '3.23.0'
   scrollbar-gutter: stable;
   padding: 22px 24px 48px;
   color: var(--dsw-alias-label-primary);
-  /* Liquid-glass canvas: two accent washes and a faint vertical tint give the
-     translucent rail and the cards something to refract. The washes are the
-     only decorative paint in the panel; everything else stays on theme tokens. */
-  background:
-    radial-gradient(820px 460px at 8% -2%, color-mix(in srgb, var(--dsw-alias-state-business-primary) 26%, transparent), transparent 70%),
-    radial-gradient(620px 360px at 102% 6%, color-mix(in srgb, var(--dsw-alias-state-business-primary) 15%, transparent), transparent 72%),
-    radial-gradient(560px 320px at 42% 106%, color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent), transparent 72%),
-    linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-bg-base) 93%, var(--dsw-alias-state-business-primary) 7%), var(--dsw-alias-bg-base) 62%);
-  /* One glass recipe for the navigation rail and every card. */
-  --ct-glass-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-3) 58%, transparent);
-  --ct-glass-rail: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 62%, transparent);
-  --ct-glass-sheen: linear-gradient(158deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 38%, rgba(255, 255, 255, 0) 64%);
-  --ct-glass-edge: var(--dsw-alias-border-l3);
-  --ct-glass-shadow: 0 24px 60px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.22);
-  --ct-glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+  /* Native page surface: the host paints the background; the plugin adds no
+     glass, sheen, gradient or shadow here. */
+  background: var(--dsw-alias-bg-base);
   /* The queries below measure this page, which is the panel's own width: a
      viewport media query would be wrong, because the sidebar takes a fixed slice
      of the window (a 1200px window leaves far less than 1200px here). The
@@ -1195,13 +1215,9 @@ const PLUGIN_VERSION = '3.23.0'
   gap: 3px;
   box-sizing: border-box;
   padding: 12px 10px;
-  border: 1px solid var(--ct-glass-edge);
-  border-radius: 20px;
-  background: var(--ct-glass-rail);
-  background-image: var(--ct-glass-sheen);
-  box-shadow: var(--ct-glass-shadow), var(--ct-glass-inner);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
 }
 .ct-nav-brand {
   display: flex;
@@ -1314,16 +1330,11 @@ const PLUGIN_VERSION = '3.23.0'
   display: grid;
   gap: 12px;
   padding: 16px 18px;
-  border: 1px solid var(--ct-glass-edge);
-  border-radius: 20px;
-  background: var(--ct-glass-fill);
-  background-image: var(--ct-glass-sheen);
-  box-shadow: var(--ct-glass-shadow), var(--ct-glass-inner);
-  /* No backdrop-filter on the cards on purpose: a page switch re-creates every
-     card, and each new blurred surface has to sample and blur the gradient
-     behind it — on a 4-core box that is the difference between a crisp switch
-     and a stutter. The rail keeps its blur; the cards get by on the translucent
-     fill plus the sheen. */
+  /* Native DSH settings-card surface: the same fill, hairline and radius the
+     host uses for its own cards; no glass, blur, sheen or custom shadow. */
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
   contain: paint;
 }
 .ct-levels {
@@ -1466,12 +1477,9 @@ const PLUGIN_VERSION = '3.23.0'
   max-width: min(560px, calc(100vw - 36px));
   box-sizing: border-box;
   padding: 8px 10px;
-  border: 1px solid var(--ct-glass-edge);
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: 999px;
-  background: var(--ct-glass-fill);
-  background-image: var(--ct-glass-sheen);
-  box-shadow: var(--ct-glass-shadow), var(--ct-glass-inner);
-  backdrop-filter: blur(14px);
+  background: var(--dsw-specific-menu);
 }
 .ct-control-hint {
   flex: 0 0 auto;
@@ -1693,22 +1701,26 @@ const PLUGIN_VERSION = '3.23.0'
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 30px;
+  gap: 4px;
+  height: 28px;
   margin: 0;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 10px;
+  padding: 0 10px;
+  border: 0.5px solid transparent;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
+  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsh-button-outline-color, var(--dsw-alias-border-l3));
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: var(--ct-fs-md);
+  font-size: var(--ct-fs-sm);
   line-height: 18px;
   white-space: nowrap;
   cursor: pointer;
 }
 .ct-btn--primary {
-  border-color: var(--dsw-alias-border-selected);
-  background: var(--dsw-alias-bg-module-platform);
+  border-color: var(--dsw-alias-button-primary-fill);
+  background: var(--dsw-alias-button-primary-fill);
+  box-shadow: none;
+  color: var(--dsw-alias-label-primary-foreground);
 }
 /* A destructive action keeps the same size and border as every other button and
    only takes the error colour; the primary modifier may be combined with it.
@@ -1720,15 +1732,22 @@ const PLUGIN_VERSION = '3.23.0'
   .ct-btn:hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
+  .ct-btn--primary:hover:not(:disabled) {
+    background: var(--dsw-alias-button-primary-hover);
+  }
+}
+.ct-btn:active:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+.ct-btn--primary:active:not(:disabled) {
+  background: var(--dsw-alias-button-primary-hover);
 }
 .ct-btn:disabled {
-  border-color: var(--dsw-alias-border-l2);
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: default;
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 .ct-btn:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 .ct-code {
@@ -2340,18 +2359,13 @@ body[data-ct-modal='on'] .ct-heat-layer {
   box-sizing: border-box;
   overflow: auto;
   padding: 6px;
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, var(--dsw-alias-border-l3));
+  border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: 16px;
-  background: var(--dsw-alias-bg-layer-3);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-3) 88%, transparent);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 46%);
-  box-shadow: 0 0 32px color-mix(in srgb, var(--dsw-alias-state-business-primary) 9%, transparent), 0 24px 64px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  background: var(--dsw-specific-menu);
+  box-shadow: var(--dsw-elevation-panel);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ct-fs-sm);
   line-height: 16px;
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
   transform-origin: bottom center;
   animation: ct-menu-rise 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -2506,18 +2520,9 @@ body[data-ct-modal='on'] .ct-heat-layer {
    is the only control. color-scheme is deliberately absent: html already
    carries the host's, and a local value here would fight it. */
 .ct-skin[data-palette='auto'] {
-  --dsw-alias-bg-base: #f4f7fb;
-  --dsw-alias-bg-layer-1: #e9eff8;
-  --dsw-alias-bg-layer-2: #eef3fa;
-  --dsw-alias-bg-layer-3: #ffffff;
-  --dsw-alias-bg-module-platform: #e8eef6;
-  --dsw-alias-border-l2: rgba(15, 23, 42, 0.11);
-  --dsw-alias-border-l3: rgba(15, 23, 42, 0.15);
-  --dsw-alias-border-selected: #2563eb;
   --dsw-alias-label-primary: #0f172a;
   --dsw-alias-label-secondary: #334155;
   --dsw-alias-label-tertiary: #4b5b73;
-  --dsw-alias-interactive-bg-hover: rgba(15, 23, 42, 0.06);
   --dsw-alias-state-business-primary: #2563eb;
   --dsw-alias-link: #1d4ed8;
   --dsw-alias-chart-system: #2563eb;
@@ -2525,25 +2530,11 @@ body[data-ct-modal='on'] .ct-heat-layer {
   --dsw-alias-chart-messages: #059669;
   --dsw-alias-state-warn-primary: #d97706;
   --dsw-alias-state-error-primary: #dc2626;
-  --ct-glass-fill: rgba(255, 255, 255, 0.86);
-  --ct-glass-rail: rgba(255, 255, 255, 0.72);
-  --ct-glass-sheen: linear-gradient(158deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.18) 40%, transparent 66%);
-  --ct-glass-shadow: 0 10px 28px -6px rgba(30, 58, 138, 0.1), 0 1px 3px rgba(15, 23, 42, 0.06);
-  --ct-glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(15, 23, 42, 0.05);
 }
 body[data-ds-dark-theme] .ct-skin[data-palette='auto'] {
-  --dsw-alias-bg-base: #0a0a0c;
-  --dsw-alias-bg-layer-1: #101013;
-  --dsw-alias-bg-layer-2: #17171b;
-  --dsw-alias-bg-layer-3: #202026;
-  --dsw-alias-bg-module-platform: #292930;
-  --dsw-alias-border-l2: rgba(255, 255, 255, 0.1);
-  --dsw-alias-border-l3: rgba(255, 255, 255, 0.18);
-  --dsw-alias-border-selected: #8fa6ff;
   --dsw-alias-label-primary: #f4f5f9;
   --dsw-alias-label-secondary: #c3c8d4;
   --dsw-alias-label-tertiary: #8a91a0;
-  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.08);
   --dsw-alias-state-business-primary: #6f9bff;
   --dsw-alias-link: #8fb4ff;
   --dsw-alias-chart-system: #6f9bff;
@@ -2551,11 +2542,6 @@ body[data-ds-dark-theme] .ct-skin[data-palette='auto'] {
   --dsw-alias-chart-messages: #5fd0c8;
   --dsw-alias-state-warn-primary: #f0b45c;
   --dsw-alias-state-error-primary: #ff7b72;
-  --ct-glass-fill: rgba(32, 32, 38, 0.6);
-  --ct-glass-rail: rgba(23, 23, 27, 0.7);
-  --ct-glass-sheen: linear-gradient(158deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 38%, transparent 64%);
-  --ct-glass-shadow: 0 28px 64px rgba(0, 0, 0, 0.5), 0 2px 10px rgba(0, 0, 0, 0.3);
-  --ct-glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
 }
 /* ---- Prism art layer (host surfaces) -------------------------------------
    The palette only repaints tokens, which leaves every host surface flat. The
@@ -2917,17 +2903,13 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   box-sizing: border-box;
   overflow: auto;
   padding: 12px;
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 30%, var(--dsw-alias-border-l3));
+  border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: 16px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-3) 92%, transparent);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 46%);
-  box-shadow: 0 0 32px color-mix(in srgb, var(--dsw-alias-state-business-primary) 9%, transparent), 0 24px 64px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  background: var(--dsw-specific-menu);
+  box-shadow: var(--dsw-elevation-panel);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ct-fs-sm);
   line-height: 16px;
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
   transform-origin: bottom left;
   animation: ct-menu-rise 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

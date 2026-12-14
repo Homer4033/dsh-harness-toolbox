@@ -438,9 +438,9 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
   // A stable gutter keeps the content box the same width on every page: an
   // appearing scrollbar used to narrow it and shift the centered shell.
   assert.match(pageCss[0], /scrollbar-gutter: stable/)
-  // Liquid-glass recipe shared by the rail and the cards.
-  assert.match(pageCss[0], /--ct-glass-fill:/)
-  assert.match(pageCss[0], /--ct-glass-sheen:/)
+  // Native page surface: flat host bg-base, no custom glass recipe or washes.
+  assert.match(pageCss[0], /background: var\(--dsw-alias-bg-base\)/)
+  assert.equal(/--ct-glass|radial-gradient|linear-gradient/.test(pageCss[0]), false, 'the page uses the native background')
   // The page is the query container, not the shell: a container query cannot
   // style its own container, so a shell-level query left the shell in two
   // columns and only flipped the rail inside a 196px slot.
@@ -472,13 +472,19 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
   // The narrow rail wraps its items; clipped pages are not an option.
   assert.match(styles[0].textContent, /flex-wrap: wrap/)
   const panelCss = String(styles[0].textContent).match(/\.ct-panel \{[^}]*\}/)
-  assert.match(panelCss[0], /border-radius: 20px/)
-  assert.match(panelCss[0], /--ct-glass-fill/)
-  // Cards stay un-blurred on purpose: every page switch re-creates them, and one
-  // blurred surface per card is what made the switch stutter.
+  assert.match(panelCss[0], /border: 0\.5px solid var\(--dsw-alias-settings-card-stroke\)/)
+  assert.match(panelCss[0], /border-radius: var\(--dsw-radius-xl\)/)
+  assert.match(panelCss[0], /background: var\(--dsw-alias-settings-card-fill\)/)
+  assert.equal(/--ct-glass|background-image|box-shadow/.test(panelCss[0]), false, 'cards use the native settings-card surface')
   assert.equal(/backdrop-filter: blur/.test(panelCss[0]), false, 'cards do not blur the page behind them')
   assert.match(panelCss[0], /contain: paint/)
-  assert.match(styles[0].textContent, /\.ct-nav \{[^}]*backdrop-filter: blur/s)
+  assert.match(navCss[0], /background: var\(--dsw-alias-settings-card-fill\)/)
+  assert.equal(/--ct-glass|backdrop-filter|box-shadow|background-image/.test(navCss[0]), false, 'the rail uses the native card surface')
+  assert.equal(/--ct-glass/.test(styles[0].textContent), false, 'the custom glass recipe is gone')
+  const localSkinCss = String(styles[0].textContent).match(/\.ct-skin\[data-palette='auto'\] \{[^}]*\}/)
+  assert.ok(localSkinCss, 'the scoped skin block exists')
+  assert.equal(/--dsw-alias-(bg-|border-|button-|interactive-bg-|card-|settings-card-)/.test(localSkinCss[0]), false, 'the scoped skin leaves native backgrounds and buttons alone')
+  assert.match(localSkinCss[0], /--dsw-alias-label-primary/)
   // The old single-scroll two-column page is gone on purpose.
   assert.equal(/\.ct-page-inner|\.ct-columns|\.ct-col \{/.test(styles[0].textContent), false, 'the two-column page is gone')
   // The removed license page leaves no stylesheet or dictionary behind.
@@ -506,6 +512,25 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
   assert.ok(dangerCss, 'the danger modifier exists')
   assert.match(dangerCss[0], /color: var\(--dsw-alias-state-error-primary\)/)
   assert.equal(/font-size|padding|height|border/.test(dangerCss[0]), false, 'it changes the colour only')
+  // Action buttons are the host's native compact Button: outline by default,
+  // filled primary, native radius/height/font and disabled opacity.
+  const btnCss = String(styles[0].textContent).match(/\.ct-btn \{[^}]*\}/)
+  assert.ok(btnCss, 'the base action button rule exists')
+  assert.match(btnCss[0], /height: 28px/)
+  assert.match(btnCss[0], /padding: 0 10px/)
+  assert.match(btnCss[0], /border-radius: var\(--dsw-radius-sm\)/)
+  assert.match(btnCss[0], /font-size: var\(--ct-fs-sm\)/)
+  assert.match(btnCss[0], /box-shadow: inset 0 0 0 var\(--dsh-hairline-width, 0\.5px\) var\(--dsh-button-outline-color, var\(--dsw-alias-border-l3\)\)/)
+  const primaryCss = String(styles[0].textContent).match(/\.ct-btn--primary \{[^}]*\}/)
+  assert.ok(primaryCss, 'the primary button rule exists')
+  assert.match(primaryCss[0], /background: var\(--dsw-alias-button-primary-fill\)/)
+  assert.match(primaryCss[0], /color: var\(--dsw-alias-label-primary-foreground\)/)
+  assert.match(primaryCss[0], /box-shadow: none/)
+  const disabledCss = String(styles[0].textContent).match(/\.ct-btn:disabled \{[^}]*\}/)
+  assert.ok(disabledCss, 'the disabled button rule exists')
+  assert.match(disabledCss[0], /cursor: not-allowed/)
+  assert.match(disabledCss[0], /opacity: 0\.4/)
+  assert.equal(/background:|border-color:|color:/.test(disabledCss[0]), false, 'disabled keeps the native variant and only dims it')
   // One type scale, two-digit steps only: every font-size reads a token, so a
   // one-off size (or a fluid clamp) can never sneak back into the sheet.
   const fontSizes = [...String(styles[0].textContent).matchAll(/font-size:\s*([^;]+);/g)].map((match) => match[1].trim())
@@ -2580,7 +2605,7 @@ test('the skin paints from constants at startup, without reading settings', () =
   assert.equal(attrs['data-ct-motion'], 'full')
 })
 
-test('the one auto skin repaints the app through the host theme service', () => {
+test('the auto skin keeps accent tokens but leaves backgrounds and buttons native', () => {
   const { module } = loadClient()
   const applied = []
   const disposed = []
@@ -2610,9 +2635,10 @@ test('the one auto skin repaints the app through the host theme service', () => 
   assert.equal(applied[0].source, 'compression-tiers')
   const tokens = applied[0].tokens
   const names = Object.keys(tokens)
-  assert.ok(names.length > 60, 'the skin covers the app surface tokens')
+  assert.ok(names.length > 15, 'the skin still carries the accent, label, state and chart tokens')
   for (const name of names) {
     assert.match(name, /^--dsw-/)
+    assert.equal(/^--dsw-alias-(bg-|border-|button-|card-|interactive-bg-|markdown-|menu-group-header-fill|scrollbar-|settings-card-|toast-|tooltip-)|^--dsw-elevation-/.test(name), false, name + ' must stay the host native value')
     const value = tokens[name]
     assert.equal(typeof value.light, 'string', name + ' has a light value')
     assert.equal(typeof value.dark, 'string', name + ' has a dark value')
@@ -2620,12 +2646,18 @@ test('the one auto skin repaints the app through the host theme service', () => 
     assert.notEqual(value.dark, '', name + ' has an empty dark value')
   }
 
-  // 白昼冷晶 is upstream Obsidian Prism's own light theme; 深空黑曜 its dark half,
-  // so the host's 深色 / 亮色 switch is the only control.
-  assert.equal(tokens['--dsw-alias-bg-base'].light, '#f4f7fb')
-  assert.equal(tokens['--dsw-alias-bg-layer-3'].light, '#ffffff')
+  // Backgrounds, borders and buttons are never repainted: they keep the host
+  // native appearance. Only labels, links, state and chart accents remain.
+  assert.equal('--dsw-alias-bg-base' in tokens, false)
+  assert.equal('--dsw-alias-bg-layer-3' in tokens, false)
+  assert.equal('--dsw-alias-border-l3' in tokens, false)
+  assert.equal('--dsw-alias-button-primary-fill' in tokens, false)
+  assert.equal('--dsw-alias-button-primary-hover' in tokens, false)
+  assert.equal('--dsw-alias-settings-card-fill' in tokens, false)
+  assert.equal('--dsw-alias-interactive-bg-hover' in tokens, false)
   assert.equal(tokens['--dsw-alias-state-business-primary'].light, '#2563eb')
-  assert.equal(tokens['--dsw-alias-bg-base'].dark, '#0a0a0c')
+  assert.equal(tokens['--dsw-alias-state-business-primary'].dark, '#6f9bff')
+  assert.equal(tokens['--dsw-alias-label-primary'].light, '#0f172a')
 
   // Only one palette exists now, and it carries no scheme to pin.
   assert.equal(skin.skinSpec('crystal'), null, 'the old palette ids are gone')

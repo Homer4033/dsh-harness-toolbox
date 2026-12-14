@@ -1,6 +1,6 @@
 # 面板 UI 规范（dsh-harness-toolbox）
 
-> 本文件约束本插件**自己画**的那部分界面：左侧栏「压缩分档」面板（液体玻璃外壳 + 左侧分页导航）、输入框上方那一行（空白会话的用量热力图、上下文试管与仓库胶囊）、「模型和组件」页的组件与本地模型列表行、「备份」页的快照列表、跟随 DSH 深浅的那一套皮肤（深色深空黑曜 / 浅色白昼冷晶）、注入官方模型菜单的推理滑块，以及全部自绘弹层。宿主主题与官方组件（侧边栏、输入框、标题栏）本身不在范围内，也不要试图改它们。
+> 本文件约束本插件**自己画**的那部分界面：左侧栏「压缩分档」面板（原生宿主外观 + 左侧分页导航）、输入框上方那一行（空白会话的用量热力图、上下文试管与仓库胶囊）、「模型和组件」页的组件与本地模型列表行、「备份」页的快照列表、只覆盖文字/强调/状态/图表色的皮肤（深空黑曜 / 白昼冷晶；背景与按钮保持宿主原生外观）、注入官方模型菜单的推理滑块，以及全部自绘弹层。宿主主题与官方组件（侧边栏、输入框、标题栏）本身不在范围内，也不要试图改它们。
 
 ## 目录
 
@@ -30,64 +30,49 @@
 
 ## 范围
 
-- 只用主题 token（`--dsw-alias-*`），不写死主题色；阴影、高光与玻璃高光允许 `rgba(0,0,0,…)` / `rgba(255,255,255,…)`。整份覆盖 token 的只有一套自适应皮肤（见下一节），它也只作用在插件自己的根节点上。
+- 只用主题 token（`--dsw-alias-*`），不写死主题色；背景、边框、按钮、卡片与弹层使用宿主原生 token，不再自定义玻璃/渐变/高光/模糊。皮肤只覆盖 label / link / state / chart 类 token，作用在插件自己的根节点上；全局 overrideTokens 也不包含背景与按钮 token。
 - 面板、输入框上方那一行与弹层必须在深色、浅色两套主题下都能读：任何「深色底 + 继承浅色字」的组合都不算可用设计。
 - 界面只放控件标签、当前值、路径与错误；教学性说明按 [AGENTS.md](../AGENTS.md) 第 15 条写进文档，不写进面板。
 
 ## 表面与颜色
 
-主题 token 与深色主题的解析值（浅色主题由宿主给出对应值，插件不感知）：
+3.23.1 起插件面板的**按钮与背景使用 DSH 原生外观**：背景、卡片、导航栏、菜单、弹层、边框、阴影和交互底色全部沿用宿主原生 token；插件不再画玻璃、渐变画布、斜向高光、重阴影或背景模糊，也不覆盖宿主的背景/按钮/卡片 token。
 
-| 用途 | token | 深色解析值 |
-| --- | --- | --- |
-| 页面底色 | `--dsw-alias-bg-base` | `#151517` |
-| 卡片、胶囊 | `--dsw-alias-bg-layer-2` | `#2c2c2e` |
-| 弹层、菜单 | `--dsw-alias-bg-layer-3` | `#353638` |
-| 选中底、主操作底 | `--dsw-alias-bg-module-platform` | `#353638` |
-| 一级描边 | `--dsw-alias-border-l2` | `rgba(255,255,255,.12)` |
-| 二级描边（玻璃边缘） | `--dsw-alias-border-l3` | `rgba(255,255,255,.16)` |
-| 选中描边 | `--dsw-alias-border-selected` | `#adb2b8` |
-| 正文 | `--dsw-alias-label-primary` | `#f9fafb` |
-| 次要文字 | `--dsw-alias-label-secondary` | `#cfd3d6` |
-| 弱化文字（路径、字符数） | `--dsw-alias-label-tertiary` | `#adb2b8` |
-| 悬停底 | `--dsw-alias-interactive-bg-hover` | `rgba(255,255,255,.08)` |
-| 强调色（accent） | `--dsw-alias-state-business-primary` | `#7aaaff` |
+| 用途 | token / 样式 |
+| --- | --- |
+| 页面底色 | `--dsw-alias-bg-base`（`.ct-page` 的 `background`，无渐变） |
+| 卡片、导航栏 | `--dsw-alias-settings-card-fill` + `0.5px solid var(--dsw-alias-settings-card-stroke)` + `var(--dsw-radius-xl)`，无 `backdrop-filter` / `background-image` / `box-shadow` |
+| 菜单、弹层、胶囊 | `--dsw-specific-menu` + `var(--dsw-elevation-panel)`；不透明原生表面 |
+| 主按钮 `ct-btn--primary` | `--dsw-alias-button-primary-fill` / `--dsw-alias-button-primary-hover` / `--dsw-alias-label-primary-foreground` |
+| 次按钮 `ct-btn` | 透明底 + `--dsh-button-outline-color` 发丝描边；hover/active 用 `--dsw-alias-interactive-bg-hover` / `-active` |
+| 禁用按钮 | 原生 `opacity: 0.4` + `cursor: not-allowed`，不覆写底色/描边/文字色 |
+| 正文 / 次要 / 弱化文字 | `--dsw-alias-label-primary` / `-secondary` / `-tertiary` |
+| 强调色 | `--dsw-alias-state-business-primary` |
 
-- **层级靠表面递进**：玻璃画布 → 导航栏/卡片（layer-3 与 layer-2 的半透明混合）→ 弹层（layer-3 不透明）。弹层不得继续用 layer-2：它和卡片同色，浮在页面上就像一行浮着的文字。
-- **允许在 accent 上做淡染**：`color-mix(in srgb, var(--dsw-alias-state-business-primary) 12–20%, transparent)` 用于悬停、选中、选中行的左竖条。
-- **液体玻璃只有一套配方**，在 `.ct-page` 上定义、由导航栏与所有卡片共用：
-
-| 变量 | 值 | 作用 |
-| --- | --- | --- |
-| `--ct-glass-fill` | layer-3 58% + transparent | 卡片底 |
-| `--ct-glass-rail` | layer-2 62% + transparent | 导航栏底（比卡片低一层） |
-| `--ct-glass-sheen` | `linear-gradient(158deg, rgba(255,255,255,.16), …0)` | 顶部斜向高光 |
-| `--ct-glass-edge` | `--dsw-alias-border-l3` | 1px 边缘 |
-| `--ct-glass-shadow` | `0 24px 60px rgba(0,0,0,.42)` + `0 2px 10px rgba(0,0,0,.22)` | 浮起 |
-| `--ct-glass-inner` | `inset 0 1px 0 rgba(255,255,255,.16)` + `inset 0 -1px 0 rgba(0,0,0,.2)` | 内高光与底边压暗 |
-
-- **画布要有可折射的东西**：`.ct-page` 的底色是三段 accent 径向渐变（左上 26%、右上 15%、左下 8%）加一层从 accent 轻染到 `bg-base` 的线性渐变；玻璃块没有背后的明暗差就只是一块灰。渐变是面板里唯一的装饰性画布，其余一律落在 token 上。
-- 玻璃块只有**导航栏**保留 `backdrop-filter: blur(16px) saturate(150%)`；卡片（`.ct-panel`）**不模糊**——切页会把所有卡片重建一遍，每张都是一个要重新采样背景的模糊面，是切页卡顿的来源；卡片靠 `--ct-glass-fill` 半透明底色 + 顶光 + `contain: paint` 撑住观感。边缘 1px `--ct-glass-edge`，不加第二层描边。
+- 动作按钮统一为原生 DSH Button 的紧凑形态：`height: 28px`、`padding: 0 10px`、`border-radius: var(--dsw-radius-sm)`、12px 字号（`--ct-fs-sm`）、4px 图标间距；默认 outline，主操作为填充 primary，危险按钮只换错误色。所有动作仍走 `actionButton()` / `.ct-actions`，条件不满足时 `disabled` + `title`。
+- 允许在 accent 上做淡染的只有控件状态（选中 / 悬停等）；页面、卡片、菜单和按钮底色不自定义。
+- `.ct-menu` / `.ct-vial-popover` / `.ct-control-pill` 用 `--dsw-specific-menu` 与 `--dsw-elevation-panel` 的原生浮层表面，不再有玻璃配方或背景模糊。
+- 图标、图表三色、试管颜色仍读 token；不写死主题色，暗/亮都跟随宿主。
 
 ## 配色皮肤
 
-2.8.2 取消了外观页，皮肤只剩**一套自适应的配对**（不再有「跟随宿主」与配色选择）：浅色宿主读 `.ct-skin[data-palette='auto']` 的默认块，深色宿主读同选择器下 `body[data-ds-dark-theme]` 的覆盖块。深色那半是深空黑曜，浅色那半是白昼冷晶——取自上游 Obsidian Prism 自己的浅色主题。
+2.8.2 取消了外观页；3.23.1 起背景、边框、按钮、卡片、弹层的外观归还宿主，皮肤只剩**一套自适应 accent / label / state / chart 配对**：浅色宿主读 `.ct-skin[data-palette='auto']` 的默认块，深色宿主读同选择器下 `body[data-ds-dark-theme]` 的覆盖块。名称仍是深空黑曜（深色）与白昼冷晶（浅色），但只决定文字层级、强调色、状态色与图表色，不再决定背景。
 
-| 半边 | `data-palette` + 模式 | 画布 `bg-base` | accent |
-| --- | --- | --- | --- |
-| 深空黑曜 | `auto` + `body[data-ds-dark-theme]` | `#0a0a0c` | `#6f9bff` |
-| 白昼冷晶 | `auto` + 默认（浅色宿主） | `#f4f7fb` | `#2563eb` |
+| 半边 | `data-palette` + 模式 | accent |
+| --- | --- | --- |
+| 深空黑曜 | `auto` + `body[data-ds-dark-theme]` | `#6f9bff` |
+| 白昼冷晶 | `auto` + 默认（浅色宿主） | `#2563eb` |
 
 1. **只挂在 `.ct-skin` 上**：面板页根、输入框上方那一行、portal 到 body 的菜单与试管浮窗各带一个 `.ct-skin` 与 `data-palette='auto'`。绝不往 `:root` / `body` 写变量——那会改到宿主界面（`body[data-ds-dark-theme]` 只作为**选择器条件**读，不写）。
-2. **浅色是我们的，深色也是我们的**：默认块给浅色宿主，`body[data-ds-dark-theme]` 块给深色宿主。官方主题 presenter 自己会设这个属性，所以它是唯一可靠的「宿主当前是深色」信号；不要用 `@media (prefers-color-scheme)`（系统偏好与 DSH 主题不是一回事），也不要在这里写 `color-scheme`（`html` 上已有宿主设的那份，本地再写会打架）。
-3. **玻璃变量跟着皮肤走**：深色那段的 `--ct-glass-fill` / `-rail` / `-sheen` / `-shadow` 用白高光 + 重阴影，浅色那段换成白底高透 + 冷色阴影，并补 `--ct-glass-inner` 的白色内高光。两段就是两套玻璃配方，不是只换底色。
+2. **浅色与深色都跟随宿主**：默认块给浅色宿主，`body[data-ds-dark-theme]` 块给深色宿主；官方主题 presenter 自己会设这个属性，不要用 `@media (prefers-color-scheme)`，也不要写 `color-scheme`。
+3. **不覆盖原生表面 token**：`SKIN_FAMILIES.cool` 仍保留历史 token 数据，但 `skinSpec()` 只输出 label / link / state / chart 及 `--dsw-focus-ring-color` 等强调类 token；`--dsw-alias-bg-*`、`border-*`、`button-*`、`card-*`、`interactive-bg-*`、`settings-card-*`、`tooltip-*`、`toast-*`、`markdown-*`、`scrollbar-*`、`elevation-*` 与 `--dsw-specific-*` 的背景 token 一律不覆盖、不写进 `.ct-skin` 局部块。宿主的原生背景与按钮因此保持原样。
 4. **图表三色**（`--dsw-alias-chart-system` / `-tools` / `-messages`）两段都要给，试管的三段构成条与图例直接用它们。
-5. **新增或调整配色要同时改三处**：`client.js` 的 `SKIN_FAMILIES.cool`（`light` / `dark` 两份 token）、`.ct-skin[data-palette='auto']` 的浅色段与 `body[data-ds-dark-theme]` 深色段，再补一条 `test/client.test.js` 断言。
+5. **新增或调整配色要同时改三处**：`client.js` 的 `SKIN_FAMILIES.cool`（`light` / `dark` 两份 token）、`.ct-skin[data-palette='auto']` 的浅色段与 `body[data-ds-dark-theme]` 深色段，再补一条 `test/client.test.js` 断言；断言里必须确认原生背景/按钮 token 没被重新写进皮肤。
 6. **没有第二套皮肤**：不要再加 `PALETTES` / 色板 / `LEGACY_PALETTES`；旧 `settings.json` 里的 `appearance` 块（含 2.0.0 的 `warm` / `alabaster`）在 `src/store.js` 读取时直接丢弃。
 
 ### 全局皮肤（宿主主题服务）
 
-上面那两套 token 只作用在插件自己的节点上；要让**整个 DSH 界面**一起换，走宿主官方的主题服务：
+只有剩余的 accent / label / state / chart token 会走宿主官方主题服务叠到整个 DSH 界面；背景、按钮、卡片、菜单等原生外观不在其中：
 
 ```js
 ctx.inject(['theme'], (scope) => {
@@ -96,11 +81,11 @@ ctx.inject(['theme'], (scope) => {
 })
 ```
 
-1. **成对值**：每个 token 必须是 `{ light, dark }`，服务会直接拒绝裸字符串——一个值在用户切换亮暗后必然读不清。两套模式都要给，宿主自己挑那一半。
+1. **成对值**：每个 token 必须是 `{ light, dark }`，服务会直接拒绝裸字符串——一个值在用户切换亮暗后必然读不清。
 2. **只叠一层**：`overrideTokens` 是命令式且返回自己的 disposer；换配色时先 dispose 旧的再装新的，不要在同一 source 上反复叠加。
-3. **别偷偷改用户的主题偏好**：2.0.0 选深色配色会把宿主外观偏好切到深色，2.2.0 去掉了这次 `setTheme` 写入。皮肤自带两套模式就够了，掰用户偏好的副作用（浅色用户被迫变深色）比收益大。
-4. **服务缺席要降级**：`theme` 是可选的，`ctx.inject` 拿不到时插件照常工作，只是不重绘整个界面。
-5. **不要用宿主 class 名硬改结构**：DSH 的界面是 CSS Modules 哈希类名，只有 token 是稳定契约；气泡、侧栏这类结构只用 `--dsw-specific-*` 换色，不改几何。
+3. **别偷偷改用户的主题偏好**：不调用 `theme.setTheme()`；宿主深色 / 浅色由用户控制。
+4. **服务缺席要降级**：`theme` 是可选的，`ctx.inject` 拿不到时插件照常工作，只是不重绘 accent / label / state / chart。
+5. **不要用宿主 class 名硬改结构**：DSH 界面是 CSS Modules 哈希类名，只有 token 是稳定契约；气泡、侧栏这类结构只用 `--dsw-specific-*` 换色，不改几何。
 
 ### 主题美术（宿主表面）
 
@@ -139,8 +124,8 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 
 | 圆角 | 用途 |
 | --- | --- |
-| 8px | 代码块、小标签 |
-| 10px | 按钮、输入框、弹层选项 |
+| 8px（`--dsw-radius-sm`） | 动作按钮（原生 Button sm）、代码块、小标签 |
+| 10px | 输入框、弹层选项 |
 | 12px | 导航项 |
 | 14px | 档位按钮、文本域 |
 | 16px | 弹层、窄面板的横向导航栏 |
@@ -150,7 +135,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 | 高度 | 用途 |
 | --- | --- |
 | 26px | 输入框上方的仓库胶囊、试管触发器 |
-| 30px | 面板动作按钮 |
+| 28px | 面板动作按钮（原生 Button sm） |
 | 34px | 导航项、下拉触发器、弹层选项、动效分段按钮 |
 
 ## 排版
@@ -159,7 +144,8 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 | --- | --- |
 | 导航栏品牌行 | 11 / 15 / 600，`letter-spacing: .1em`，大写，`label-tertiary` |
 | 导航项、卡片标题 `h3` | 13 / 20 与 15 / 22 / 600 |
-| 正文、按钮、字段标签 | 13 / 20 / 400 |
+| 正文、字段标签 | 13 / 20 / 400 |
+| 动作按钮 | 12 / 18 / 400（`--ct-fs-sm`，原生 Button sm） |
 | 状态行、次要说明 | 12 / 18 / 400 |
 | 弹层分组标题 | 11 / 15 / 600，`letter-spacing: .1em`，大写 |
 | 弹层元信息、scope 列表 | 10–11 / 14–16 / 400 |
@@ -181,7 +167,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 ## 分页导航
 
 1. 六个分页固定顺序：档位（`levels`）、记忆（`memory`）、规则（`rules`）、模型和组件（`components`）、GitHub（`github`）、备份（`backup`），由 `SECTIONS` 一处定义。电脑页 `computer` 自 3.21.0 冻结：`SECTIONS` 里仍留定义，但冻结常量把它过滤掉，导航项与页面都不渲染；`pages` 映射也不再构建该页。会话回收站**不是分页**：它在会话「…」菜单里占一行、在侧栏页脚有入口，面板与确认框是两个 `shell.overlay` 浮层（见「会话回收站」一节）。`SECTIONS` 常量统一给出（2.9.0 加入记忆页，2.8.2 删掉了外观页，3.0.0 加入电脑页，3.1.0 加入备份页，3.3.0 加入回收站页）。**六个分页始终都在导航里**：某个页面没有数据时页面照常打开、在页内说明状态，不能因为没数据就把页面或导航项拿掉——分页是固定的地图，不是可选清单。2.4.8 起全局规则与工作区规则合并在同一页（`rules` 一张卡放全局 `AGENTS.md`，下一张卡放所选工作区的补充规则），独立的「工作区」分页删除；2.5.0 起「组件」页改名「模型和组件」，页尾多一段本地模型；2.6.2 起七套组件与本地模型并成一张卡片里的两段列表（见「卡片」里的列表行）；2.9.0 起「记忆」页只有一张卡片：工作区选择器 + 状态行 + 最近记忆列表 + 三个常显动作。
-2. 导航栏 `.ct-nav`：`position: sticky; top: 0`，玻璃底（`--ct-glass-rail`）+ 20px 圆角 + 内高光；品牌行是 14px 的 accent 图标 + 11px 大写文字。**`top` 只能是 0**：正值会把导航栏相对滚动口重新定位，静止状态就往下一段，导航栏顶部与右侧第一张卡片对不齐（1400×792 实测 `top: 18px` 时档位页差 13px、规则页差 18px，用户看到的就是「点击规则的时候页面有小小的位移」）。`top: 0` 下静止时两列都在 `padding-top` 的 22px 处（实测差值 0），滚动时导航栏也不再跳动。改回正值前先读这一条。
+2. 导航栏 `.ct-nav`：`position: sticky; top: 0`，原生设置卡表面（`--dsw-alias-settings-card-fill` + `0.5px solid var(--dsw-alias-settings-card-stroke)` + `var(--dsw-radius-xl)`）；品牌行是 14px 的 accent 图标 + 11px 大写文字。**`top` 只能是 0**：正值会把导航栏相对滚动口重新定位，静止状态就往下一段，导航栏顶部与右侧第一张卡片对不齐（1400×792 实测 `top: 18px` 时档位页差 13px、规则页差 18px，用户看到的就是「点击规则的时候页面有小小的位移」）。`top: 0` 下静止时两列都在 `padding-top` 的 22px 处（实测差值 0），滚动时导航栏也不再跳动。改回正值前先读这一条。
 3. 导航项 `.ct-nav-item`：34px 高、12px 圆角、15px 图标 + 13px 文字、`justify-content: flex-start`；默认透明底 + 透明描边。
 4. 当前页用 `aria-current="page"` 标记，样式是 accent 16% 淡染 + 40% accent 描边 + `inset 2px 0 0` 左竖条 + 22px 柔光；图标转 accent。**不要**用右侧箭头或加粗字号来区分。
 5. 导航项必须是 `<button type="button">`，带 `data-section`（测试与样式共用），Enter/Space 切换；不用链接、不用 tab 角色。
@@ -209,7 +195,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 2. **内容**：字段（`.ct-field`）、状态行（`.ct-status`）、说明或路径（`.ct-note`）。
 3. **动作行**：`.ct-actions`，一行只放按钮；状态文字另起一行。列表页的行把 `.ct-actions` 放在行尾（`grid-column: 2`），里面同样只放按钮。
 
-样式：`border: 1px solid var(--ct-glass-edge)`、`border-radius: 20px`、`background: var(--ct-glass-fill)` + `--ct-glass-sheen`、`padding: 16px 18px`、内部 `gap: 12px`，配 `--ct-glass-shadow` 与 `--ct-glass-inner`。
+样式：`border: 0.5px solid var(--dsw-alias-settings-card-stroke)`、`border-radius: var(--dsw-radius-xl)`、`background: var(--dsw-alias-settings-card-fill)`、`padding: 16px 18px`、内部 `gap: 12px`；无 `backdrop-filter`、`background-image` 与自定义 `box-shadow`。
 
 - **授权范围** `.ct-scopes`：GitHub 页在账号行下面单独一行显示 `gh auth status` 报出的 token scope（`repo · read:org · workflow`），12px `label-tertiary`，`overflow-wrap: anywhere`（scope 是一个长串标识符，不能把卡片撑宽）。缺 `repo` 时另起一条 `role="alert"` 状态行说明只能读不能推；scope 由 `gh` 报出，插件不读、不存 token 本身。**被拒的 token 不能再显示成「已登录」（3.11.3）**：`auth.authenticated === false` 而 `auth.error` 有内容时，账号行写「未登录」，紧接一条 `.ct-note--error`（`role="alert"`）原样打印 `HTTP 401: Bad credentials …`；`gh` 2.104 对死 token 仍带 `login` 名字且退出码 0，所以「有 login」绝不能被当成登录成功。
 - **登录块**：永远渲染（`code.ct-code` + 复制验证码 / 打开授权页 / 取消登录 三个常显按钮）。`POST /api/github` 的 `login` / `cancel` 与 `GET` 同形（`{ ok, login: { active, state, code, url, note, error } }`），客户端只读 `body.login`；会话 `active` 时页面每 2 秒轮询一次，所以设备码在点击后一两秒内自己出现，成功后自动刷新账号与仓库列表（3.11.4）。没有会话时三个按钮置灰、`title` 写原因。
@@ -274,7 +260,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - 导航第六项 `computer`（中「电脑」/ 英 `Computer`），页内一张 `.ct-panel`：标题行（标题 + 当前状态）→ worker / web / control 三条状态 → 错误注记（有错才出现）→ 设置 `.ct-section`（停止键、租约分钟、保存）→ 审计 `.ct-audit`。
 - **这一页只有一个按钮：`computerSave`（保存设置）**。停止 / 恢复 / 释放 / 重新检测四个动作按钮已在 3.11.0 撤掉——它们在设置页里平时大半是灰的，用户不会为一次急停跑进来（用户：「不需要备用，单入口减少用户信息决策，三个按钮全撤」）。接管只有两个界面入口：**停止热键**与右下角**浮层**（有租约给「停止 / 释放」，被停止后只给「恢复」）；help 出错时页面上以 `.ct-note--error`（`--dsw-alias-state-warn-primary`，`overflow-wrap: anywhere`）直接列出 `hotkeyError` / `overlayError` 文本，不再藏进按钮。`POST /compression-tiers/api/control` 的 `probe` 动作保留给宿主侧与 `computer_use`，没有界面入口。
 - 审计行 `.ct-audit-row` 为 `132px 84px minmax(0,1fr) 18px` 四列（时间 / 动作 / 目标 / 结果），顶部发丝线；窄于 560px 收成 `104px 72px minmax(0,1fr) 18px`。目标用 `title` 放完整文本，行内省略。
-- 接管浮层 `.ct-control-layer` **portal 到 `<body>`**、`position: fixed; inset: 0; z-index: 60; pointer-events: none`（整层只做提示，不抢事件），所以它不占 dock 行、不参与 `.ct-repo-dock` 的布局；只有租约活跃或已停止时渲染。胶囊 `.ct-control-pill` 绝对定位到右下（`right/bottom: 18px`）、自己 `pointer-events: auto`、`border-radius: 999px`、玻璃表面与阴影；状态点 `.ct-control-dot` 活跃用 business accent、停止用 warn；文字 `.ct-control-label` 单行省略；活跃时还有 `.ct-control-hint` 显示「按 <热键> 中止」，热键取自 `control.stopHotkey`（默认 **Ctrl+Shift+E**）。active 显示 `controlStop` + `controlRelease`，stopped 只显示 `controlResume`（停止后租约已释放，再给「释放」只会让人以为还要点一次）。三个按钮都带 `title` 说明语义。
+- 接管浮层 `.ct-control-layer` **portal 到 `<body>`**、`position: fixed; inset: 0; z-index: 60; pointer-events: none`（整层只做提示，不抢事件），所以它不占 dock 行、不参与 `.ct-repo-dock` 的布局；只有租约活跃或已停止时渲染。胶囊 `.ct-control-pill` 绝对定位到右下（`right/bottom: 18px`）、自己 `pointer-events: auto`、`border-radius: 999px`、原生菜单表面（`--dsw-specific-menu` + `--dsw-elevation-panel`）；状态点 `.ct-control-dot` 活跃用 business accent、停止用 warn；文字 `.ct-control-label` 单行省略；活跃时还有 `.ct-control-hint` 显示「按 <热键> 中止」，热键取自 `control.stopHotkey`（默认 **Ctrl+Shift+E**）。active 显示 `controlStop` + `controlRelease`，stopped 只显示 `controlResume`（停止后租约已释放，再给「释放」只会让人以为还要点一次）。三个按钮都带 `title` 说明语义。
 - 页面内那圈 `.ct-control-edge`（`position: absolute; inset: 0`、**无边框、无圆角**，四层 `inset` 阴影叠成均匀内发光，`pointer-events: none`、停止后不画）**只在宿主根本画不出原生光晕时出现**（`computer.supported !== true` / `overlay.error` 非空；3.16.8 起 `web_test` 与桌面接管一样由原生彩色光晕负责）。它不再等「光晕是否 running」——那样在 helper 启动的 1–3 秒里会先闪一圈只框住 DSH 窗口的旧边缘。desktop 租约正常时由 `src/native/windows-overlay.ps1` 的原生光晕负责——覆盖整个虚拟屏幕的 topmost 透明窗口，按每块屏画四条满幅边条（青 → 紫 → 粉 → 琥珀，亮边缓慢旋转 + 呼吸）：`Rectangle` + `OpacityMask` 从屏幕边缘均匀淡出，`CornerRadius` 为 0、四角重叠填满，不是三圈实心环也不再是圆角框，主屏底部胶囊写「AI 接管中 · 按 <热键> 中止」，鼠标穿透、不抢焦点、不进 Alt+Tab；这不是网页元素，`app_test` 的选择器看不到也点不到它。
 - 浮层与面板都只读写 `GET/POST /compression-tiers/api/control`；不得在客户端伪造租约、不得提供 agent 可调的 resume。**租约消失不一定要人操作（3.11.0）**：agent 自停与空闲 120 秒自动收尾都只是 `release`，浮层随即消失、面板回到「没有活跃控制」的置灰态；只有 `stopped` 才是需要人点「恢复」的那种状态。
 - 页面与浮层**不在本次视觉复验范围内**（没有在装好的 DSH 窗口里打开），按「渲染未验证」记录。
@@ -324,7 +310,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 1. **只自绘**：面板与胶囊里不得出现原生 `<select>`。它的弹层由操作系统绘制，深色主题下是「浅底 + 继承来的浅字」，选项在白底上不可见。
 2. **挂载**：`createPortal` 到 `document.body` + `position: fixed`。输入框附近与面板滚动容器里的 `fixed` 后代必须 portal，否则会被裁剪。
 3. **定位**：统一走 `placeMenu()`——默认**上拉**（`bottom = 视口高 − 触发器顶 − 8`），`max-height` 取该侧空间（上限 320px）；上方不足 200px 且小于下方时翻成 `data-side='down'` 并改按 `top` 定位。右对齐的触发器（仓库胶囊）用 `align: 'end'`，让菜单向右边缘对齐、朝页面中间展开。
-4. **表面**：layer-3 + 玻璃 + 顶部高光 + 大阴影；16px 圆角；`z-index: 2147483000`。
+4. **表面**：原生菜单表面 `var(--dsw-specific-menu)` + `var(--dsw-elevation-panel)`；16px 圆角；`z-index: 2147483000`；不再用玻璃、背景高光或背景模糊。
 5. **结构**：分组标题（大写、11px、前面 2px accent 竖条）→ 渐变分隔线 → 选项。选项 34px 高、10px 圆角：悬停/键盘高亮用 accent 13–15% 淡染，选中项 20% 淡染 + 左侧 2px accent 竖条 + 勾选位；私有等元信息用右侧 pill 标签。
 6. **交互**：点触发器开关；点外部、Esc、窗口 resize 关闭；打开后焦点进入 listbox；↑ / ↓ / Home / End 移动，Enter / Space 选中；触发器与 listbox 都带 `aria-haspopup` / `aria-expanded` / `aria-activedescendant`。
 7. **进场**：`data-side` 决定位移方向，140ms 淡入 + 6px 位移 + 0.98 缩放。
@@ -364,7 +350,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - ❌ 用 `overflow-x` 横滚的导航条（窄面板必须换行）。
 - ❌ 往对话区画背景：3.15.0 已取消底光，任何 `background-image` 渐变、seat `::before` 复制层、`--ct-glow-height` 实测代码与 canvas 都不许加回（`background-color` 一旦写上去，正文就会被盖住或被透出来）。
 - ❌ 为了看背景去关掉 seat 遮罩、把输入卡改半透明——正文必须在卡上方就被裁住。
-- ❌ 给同一个面板换第二套卡片圆角或第二套玻璃配方。
+- ❌ 重新引入玻璃 / 渐变画布 / 重阴影 / 背景模糊，或把宿主的背景、边框、按钮、卡片 token 写回皮肤覆盖。
 - ❌ 给 `.ct-nav` 写正的 `sticky` `top`（导航栏会离第一张卡片一个偏移），或在分页进场里加位移/缩放。
 - ❌ 往 `:root` / `body` 写配色变量，或在 `.ct-skin` 里写 `color-scheme`（皮肤靠 `body[data-ds-dark-theme]` 跟随宿主，自己设会打架）。
 - ❌ 调 `theme.setTheme()` 改用户的外观偏好（2.2.0 已删除这次写入；皮肤自带亮暗两半）。
@@ -380,11 +366,11 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 
 | 类名 | 作用 |
 | --- | --- |
-| `.ct-page` | 面板滚动容器 + 玻璃画布 + 容器查询的容器（`container-type: inline-size`） |
+| `.ct-page` | 面板滚动容器 + 原生 `bg-base` 页面底色 + 容器查询的容器（`container-type: inline-size`） |
 | `.ct-shell` | 外壳栅格：196px 导航栏 + 当前页 |
 | `.ct-nav` / `.ct-nav-brand` / `.ct-nav-item` | 导航栏 / 品牌行 / 导航项（`aria-current='page'`） |
 | `.ct-content` | 当前页容器（分页进场动效） |
-| `.ct-panel` | 卡片（玻璃） |
+| `.ct-panel` | 卡片（原生 settings-card 表面） |
 | `.ct-rules-head` / `.ct-actions` | 卡片标题行 / 动作行 |
 | `.ct-levels` / `.ct-level` | 档位按钮组 / 单个档位 |
 | `.ct-compact-summary` / `.ct-compact-summary-text` | 档位卡片里「上次压缩摘要」的原生 `details` 折叠条（`summary` 用 `--dsw-alias-label-tertiary`，正文 `pre-wrap` + 最多 220px 滚动）；只在 `lastCompact.summary` 非空且不是失败记录时渲染，默认收起 |
@@ -423,7 +409,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 记忆页：索引超限与外部写入直接写在索引行；三个动作按钮常显（无工作区时置灰）；列表为空时写「还没有记忆条目」而不是留白。
 - [ ] 记忆页提案段：每条都有接受 / 驳回两个常显按钮；矛盾行在点之前就写出 `suggestKeep`；决策中按钮置灰；空队列写「没有待处理提案」而不是留白。
 - [ ] `container-type` 在 `.ct-page` 上；面板 ≤720px 时导航栏是换行的横向条，没有被裁掉的页面。
-- [ ] 卡片仍是 20px 圆角、同一套玻璃配方；导航栏比卡片低一层。
+- [ ] 卡片与导航栏使用原生 settings-card 表面（`--dsw-alias-settings-card-fill` / `-stroke` / `--dsw-radius-xl`）；全表无 `--ct-glass-*`、背景模糊或渐变画布。
 - [ ] 导航栏 `sticky` 的 `top` 是 0，导航栏顶部与第一张卡片同一水平线；`.ct-page` 有 `scrollbar-gutter: stable`，切分页时外壳不会横向挪动。
 - [ ] 导航里**没有第六个分页**（电脑页 3.21.0 冻结），`pages` 里也不构建它；解冻后才检查页面本身（`computerSave` 一个动作按钮、状态三条 + 错误注记、审计行四列）。浮层固定在右下角、active/stopped 两种按钮，不占 dock 行，冻结后仍然如此。
 - [ ] 备份页：第六个分页在导航里，页面只有值 / 路径 / 结果，没有教学段；六个动作按钮常显（保存干净时置灰、拍快照时禁用「立即备份」「打开」与「导出可导入包」并写原因、平台不支持打开目录时禁用「打开」、SQLite 会话存储时禁用导出并写原因），快照列表为空时写「还没有快照」；自动快照有开关、1–168 小时间隔与下次时间，每轮备份只显示开关与保留轮数（没有间隔 / 下次）。SQLite 时另有一条 `.ct-note--error` 说明快照不含会话日志。
@@ -433,7 +419,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 没有原生 `<select>`；弹层是 layer-3 + portal + `data-side`，表面不是 layer-2。
 - [ ] 键盘：↑ / ↓ / Home / End / Enter / Esc 与外部点击都能走通。
 - [ ] 仓库胶囊右缘与输入卡右缘对齐（`min()` + `margin: 0 auto`，没有负 margin）。
-- [ ] 皮肤只有一套配对的 token，写在 `.ct-skin[data-palette='auto']` 上：默认块=白昼冷晶（浅色宿主），`body[data-ds-dark-theme]` 块=深空黑曜（深色宿主）；没有「跟随宿主」、没有色板。
+- [ ] 皮肤只有一套配对的 accent/label/state/chart token，写在 `.ct-skin[data-palette='auto']` 上：默认块=白昼冷晶（浅色宿主），`body[data-ds-dark-theme]` 块=深空黑曜（深色宿主）；`skinSpec()` 不含任何背景/边框/按钮/卡片/弹层/阴影 token；没有「跟随宿主」、没有色板。
 - [ ] 外观页已取消：导航里没有 `appearance`，面板里没有色板 / 动效分段 / 光学外观按钮，样式表里也没有 `.ct-swatch*` / `.ct-segment*` 规则。
 - [ ] 「模型和组件」页是**一张卡片里的两段列表**（组件七行 + 本地模型三行，`.ct-item`）：每行行尾三个按钮常显（下载 / 重新检测 / 打开文件目录）、状态未到时置灰，行内不显示路径（只保留进度 / 二进制名称与来源 / 错误），打开目录按钮在没有文件夹时置灰并写原因，单行不套卡片；下载目录是列表下方的 `.ct-section`。
 - [ ] 「本地推理」段六个按钮全常显：启动 / 停止 / 重新检测 / 测试对话 / 注册到 DSH / 移除注册，不可用时置灰并在 `title` 写原因；注册行写明是否已注册与设置条目 id；测试对话的回复与错误都落在段内 `.ct-note`，不进会话。
@@ -448,5 +434,5 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 输入卡归宿主：没有改 `[data-composer-card]` 的底色，seat 的遮罩、`background-image` 与其它属性也没动，seat 上不再有 `::before` 复制层；正文在卡上方就被裁住。**例外只有空白会话那一处**：`body[data-ct-blank='on']` 下的 `translateY(var(--ct-seat-shift))`，有读数时属性与变量都必须消失（2.7.4）。
 - [ ] 宿主那颗 `○ 5%`（`[data-composer-dock]` 里 `aria-haspopup='dialog'` 的按钮）在美术层里不显示；美术层常开，没有为它新增开关。
 - [ ] 对话区不画底光：样式表里没有 `[data-conversation-region='chat']` 的 `background-image`、没有 composer 的 `::before` 复制层、没有 `--ct-glow-height` / `measureGlow` / `watchGlow`，也没有 canvas、背景关键帧或动画。
-- [ ] `npm test` 通过（`test/client.test.js` 覆盖外壳、导航、分页、玻璃变量、授权范围行、规则页两张卡、单一皮肤的 token 与旧 `appearance` 丢弃、试管、热力图、模型行、备份页与自绘下拉；`test/usage-heatmap.test.js` 覆盖四桶求和、26 周对齐与强度分档；`test/workspace-rules.test.js` 覆盖受管块的读写；`test/backup.test.js` 覆盖源清单、manifest、轮转与报告上限；`test/vendor.test.js` 覆盖移植模块与 GPL 文件）。
+- [ ] `npm test` 通过（`test/client.test.js` 覆盖外壳、导航、分页、原生背景与按钮 token、授权范围行、规则页两张卡、单一皮肤的 token 与旧 `appearance` 丢弃、试管、热力图、模型行、备份页与自绘下拉；`test/usage-heatmap.test.js` 覆盖四桶求和、26 周对齐与强度分档；`test/workspace-rules.test.js` 覆盖受管块的读写；`test/backup.test.js` 覆盖源清单、manifest、轮转与报告上限；`test/vendor.test.js` 覆盖移植模块与 GPL 文件）。
 - [ ] 视觉效果无法在真实窗口确认时，交付说明写「渲染未验证」。

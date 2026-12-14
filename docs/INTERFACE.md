@@ -19,7 +19,7 @@
 | 画面 | 文件 |
 | :--- | :--- |
 | 对话：上下文试管与输入框上方那一行 | [`docs/screenshots/hero.png`](screenshots/hero.png) |
-| 面板：玻璃外壳 + 六个分页 | [`docs/screenshots/panel.png`](screenshots/panel.png) |
+| 面板：原生宿主外观 + 六个分页 | [`docs/screenshots/panel.png`](screenshots/panel.png) |
 | 空白会话：本机用量看板 | [`docs/screenshots/heat.png`](screenshots/heat.png) |
 
 ## 上下文试管与输入框上方那一行
@@ -65,14 +65,14 @@
 
 ## 皮肤：深色深空黑曜，浅色白昼冷晶
 
-外观页在 2.8.2 取消：没有配色选择器、没有「跟随宿主」、也没有动效档位与光学外观开关。皮肤只有一套配对，由 DSH 自己的深色 / 浅色决定用哪一半，切 DSH 主题就跟着切，不用回面板：
+外观页在 2.8.2 取消：没有配色选择器、没有「跟随宿主」、也没有动效档位与光学外观开关。3.23.1 起**背景、边框、按钮、卡片与弹层的颜色和形状全部使用 DSH 宿主原生外观**，皮肤只剩一套 accent / label / state / chart 配对，由 DSH 自己的深色 / 浅色决定用哪一半：
 
-| 主题 | 属性 | 画布 | accent | 说明 |
-| :--- | :--- | :--- | :--- | :--- |
-| **深空黑曜** | `body[data-ds-dark-theme]` | `#0A0A0C` | `#6F9BFF` | DSH 深色时启用：近黑石板 + 靛蓝 accent |
-| **白昼冷晶** | 默认（浅色） | `#F4F7FB` | `#2563EB` | DSH 浅色时启用：上游 Obsidian Prism 的白（`#F4F7FB` 画布、`#FFF` 卡片、`#2563EB` accent） |
+| 主题 | 属性 | accent | 说明 |
+| :--- | :--- | :--- | :--- |
+| **深空黑曜** | `body[data-ds-dark-theme]` | `#6F9BFF` | DSH 深色时启用：只换强调/文字层级/状态/图表色 |
+| **白昼冷晶** | 默认（浅色） | `#2563EB` | DSH 浅色时启用：`#2563EB` accent、`#0F172A` 正文 |
 
-皮肤走宿主官方的主题服务（`overrideTokens`）：面板页、输入框上方那一行、portal 到 body 的菜单各带一份 token，同时把整套 token 叠加到宿主主题上，于是侧栏、消息气泡、输入框、菜单与代码块一起换色。旧配置里的 `appearance`（包括 2.0.0 的 `warm` / `alabaster`）读取时丢弃，不影响升级。
+皮肤走宿主官方的主题服务（`overrideTokens`）：只把剩余的 accent / label / state / chart token 叠到宿主主题上；背景、边框、按钮、卡片、菜单、阴影等原生 token 不在覆盖范围内。面板动作按钮采用原生 DSH Button 的紧凑形态（outline 默认、primary 填充），面板背景为原生 `--dsw-alias-bg-base`，卡片/导航栏为原生 settings-card 表面。旧配置里的 `appearance`（包括 2.0.0 的 `warm` / `alabaster`）读取时丢弃，不影响升级。
 
 ## 主题美术
 
