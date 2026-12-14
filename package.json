@@ -1,9 +1,9 @@
 {
   "name": "dsh-harness-toolbox",
-  "version": "3.23.1",
+  "version": "3.24.0",
   "private": false,
   "type": "module",
-  "description": "A DeepSeek Harness workbench around five-tier context compaction: a live context vial above the composer, one palette that follows the host light/dark theme, a sidebar panel for tiers, rules, memory, usage, backups, managed components and local models (including a managed llama.cpp route), plus eleven agent tools for publishing, memory, web testing and media (desktop control is frozen since 3.21.0).",
+  "description": "A DeepSeek Harness workbench around five-tier context compaction: a live context vial above the composer, native DSH buttons/backgrounds with accent-only skin tokens, a sidebar panel for tiers, rules, memory, usage, backups, API keys, managed components and local models, plus twelve agent tools for publishing, memory, web testing, media and image generation (desktop control is frozen since 3.21.0).",
   "license": "GPL-3.0-only",
   "publishConfig": {
     "access": "public"
@@ -89,6 +89,7 @@
   },
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
+    "tools:tokens": "node scripts/tool-tokens.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:instructions": "node scripts/check-instructions.mjs"
   },

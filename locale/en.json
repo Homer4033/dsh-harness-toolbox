@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Compression tiers & workbench",
-    "description": "Five-tier context compression plus a workbench: the vial above the composer shows live context usage and its split, one palette follows the host light/dark theme, and the sidebar \"Compression tiers\" panel switches tiers for every preset engine at once without a restart. The same panel edits global and workspace rules, manages project memory, shows usage and local backups, starts and registers a local llama.cpp model, and downloads seven managed components plus three local models. Eleven tools cover publishing, memory, web testing and media (video / subtitles / audio); desktop control is frozen since 3.21.0 and belongs to the official Computer Use bundle.",
+    "description": "Five-tier context compression plus a workbench: the vial above the composer shows live context usage and its split, buttons and backgrounds use native DSH appearance, and the sidebar \"Compression tiers\" panel switches tiers for every preset engine at once without a restart. The same panel edits global and workspace rules, manages project memory, shows usage and local backups, starts and registers a local llama.cpp model, and downloads seven managed components plus three local models. Twelve tools cover publishing, memory, web testing, media (video / subtitles / audio) and image generation; a dedicated Keys page stores OpenAI-compatible keys encrypted with Windows DPAPI and only shows masked last-4 hints. Desktop control is frozen since 3.21.0 and belongs to the official Computer Use bundle.",
     "detail": "docs/DETAIL.md"
   }
 }

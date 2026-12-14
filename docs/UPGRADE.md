@@ -43,6 +43,7 @@
 | 3.22.0 | 整树快照恢复自动（`backup.auto`，默认 24 小时、1–168 可调），备份页六个常显按钮 | 无。升级后首次激活时若上次快照已超过间隔，会自动补拍一份 |
 | 3.23.0 | 记忆增加有界自动召回（`memory.recall` 默认开）、可选后台捕获（`memory.capture` 默认关）、派生页与 BM25 本地检索；AI 不再自动应用原始条目 | 无破坏性迁移。旧 `memory.dream` 报告仍可读；新字段由 store 自动补默认值。已有 `memory/` 保持原样 |
 | 3.23.1 | 面板按钮与背景改用 DSH 原生外观（宿主 bg/settings-card/button/menu/elevation token；皮肤只留 accent/label/state/chart） | 无。原生背景与按钮 token 不再由插件覆盖；旧 `appearance` 仍读时丢弃 |
+| 3.24.0 | 面板新增 Key 管理分页（Windows DPAPI 加密）；新增 `image_generate` 工具与 `npm run tools:tokens` 估算；精简 web_test / media / app_test 的描述 | 无破坏性迁移。Key 单独存 `<DSH home>/compression-tiers/keys/keys.json`，不进 settings / 备份；需在面板保存 OpenAI 兼容 Key 后才能生图 |
 | 3.13.0 | 记忆页去掉「重建索引」「取消剩余」两个按钮 | 无。索引由宿主自动补齐 |
 | 3.14.0 | 新增 `media` 工具 | 需要在线视频再装 yt-dlp；语音转写要先启用官方 voice-input bundle |
 | 3.16.4 | 本地推理默认窗口改 65536 | **重启本地服务**（`-c` 是进程级参数） |

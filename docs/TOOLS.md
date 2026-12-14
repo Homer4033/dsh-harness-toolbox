@@ -10,6 +10,7 @@
 - [记忆四件](#记忆四件)
 - [控制面：web_test / app_test / computer_use](#控制面webtest--apptest--computeruse)
 - [media](#media)
+- [生图：image_generate](#生图imagegenerate)
 - [边界](#边界)
 
 ## 工具一览
@@ -28,6 +29,7 @@
 | `app_test` | 应用内渲染自检：在 DSH 页面里驱动本插件自己的面板 |
 | ~~`computer_use`~~ | 3.21.0 冻结：不再注册；桌面控制交给官方 Computer Use |
 | `media` | 视频 / 在线视频 / GIF / 字幕 / 音频：探测、下载、取帧、字幕、转写 |
+| `image_generate` | 用 Key 管理页已保存的 OpenAI 兼容 Key 生成一张图，保存并返回路径/附件 |
 
 ## 压缩三件
 
@@ -65,6 +67,12 @@
 ## media
 
 一个工具覆盖本地 / 在线视频、GIF、字幕与音频：`probe` 读元数据，`frames` 按精确时间、时间段 + 帧率、均匀 N 帧或场景切换取帧，帧以图片附件回对话并带时间戳；`subtitles` 先于语音，`transcribe` 复用官方 SenseVoice；在线源走托管 yt-dlp，不带 cookies、不碰 DRM 与登录墙，缓存只写 `<DSH home>/compression-tiers/media/`，`cleanup` 只清缓存。参数与故障排查见 [MEDIA.md](MEDIA.md)。
+
+## 生图：image_generate
+
+参数只有 `prompt`（必填，1–4000 字符）、`size`（默认 `1024x1024`，接受 `auto` 或 `宽x高`）、`model`（可选，覆盖 Key 条目的模型）、`keyAlias`（可选，默认 Key 管理页的默认别名）、`saveDir`（可选，必须是绝对路径；默认 `<DSH home>/compression-tiers/images/`）。
+
+它调用已保存 Base URL 下的 `/images/generations`，返回图片附件和保存路径。API Key 只从 DPAPI 密文解出并放进这一次请求的 `Authorization: Bearer` 头；如果提供方返回 `url`，二次下载不带 Authorization。错误按 `auth-failed` / `rate-limited` / `provider-rejected` / `timeout` / `invalid-response` 等分类，消息会脱敏，结果不含密钥。Key 在面板「Key 管理」分页维护，见 [USAGE.md](USAGE.md#key-管理与生图)。工具定义前暂无 Key 或未配置默认别名时会返回明确的失败文本，不会要求模型索要密钥。
 
 ## 边界
 

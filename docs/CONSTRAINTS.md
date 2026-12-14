@@ -202,3 +202,8 @@ ffmpeg / ffprobe 下载用 `SOURCES` 里的 URL 与 HTTP Range 续传；解压�
 
 **自动注册只在请求上下文里做**：设置写入走 config editor 的 HMR 事务，**在 compose 阶段调用会报 `HMR transactions cannot be nested`**（实测：装完插件 hot-reload 时自动注册必失败）。因此自动注册由 `GET /compression-tiers/api/models` 触发，并同时要求：GGUF 完整、`settings.json` 的 `local.autoRegister` 不为 false、距上次尝试超过 60 秒。「移除注册」把它置 false（用户意图，下次启动也不写回），「注册到 DSH」置回 true。面板的「测试对话」必须走官方 `ctx.llm.stream`（provider `local-llama`、model 别名、`AbortController` 超时），不得直接打 `/v1/chat/completions` 冒充「DSH 能对话」。
 
+### 第 31 条
+
+**Key 管理与生图（3.24.0）**：API Key 的唯一落盘是 `<DSH home>/compression-tiers/keys/keys.json`，每个 apiKey 用 Windows DPAPI `CurrentUser` 加密（`ProtectedData.Protect`，固定应用 entropy），Node 以标准输入把 base64 交给 PowerShell，密钥不出现在 argv / 环境变量中；非 Windows 平台不保存也不解密。写文件必须先临时文件再 rename、权限 0600，文件上限 256KB、最多 50 个条目；坏 JSON 或未知版本读成空存储，不得让面板或生图工具崩溃。面板列表只返回 alias、baseUrl、model、遮罩末 4 位、默认标记与时间，**禁止返回 cipher/apiKey**；没有 Key 读写工具，只有 `/compression-tiers/api/keys` 的 GET 与 POST（save / default / remove）。该文件不写入 `settings.json`，不进备份源清单、仓库、日志、记忆或工具结果；编辑元数据时留空 apiKey 必须保留原密文，新条目必须提供 apiKey。
+
+**image_generate**：只调用 `src/image-gen.js`；从已保存 key 取 baseUrl / model / apiKey，密钥只放该次请求的 Authorization: Bearer 头。请求体 `{ model, prompt, n: 1, size }`，prompt 1–4000 字符、size 为 `auto` 或 `宽x高`，模型可覆盖。优先解析 `data[0].b64_json`；`data[0].url` 的二次下载必须不带 Authorization，并只允许 https（本机 http 例外）。字节按 PNG/JPEG/WebP/GIF 魔数校验，最大 30MB，请求 120 秒、下载 60 秒限时；默认保存 `<home>/compression-tiers/images/`，`saveDir` 必须是绝对路径。HTTP 非 2xx、无效 JSON、无图片或不支持格式都返回有分类的失败结果，错误和结果文本都必须把 API key 替换成 `[redacted]`，不得把它交给模型、日志或 renderer。工具描述只保留精简语义（3.24.0 实测：web_test/media/app_test 的长描述在系统提示中重复，缩短后估算工具定义从约 4654 → 4229 tokens；`npm run tools:tokens` 可重新量，数字是估算不是精确 tokenizer）。

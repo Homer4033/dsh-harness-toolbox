@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://www.npmjs.com/package/dsh-harness-toolbox"><img src="https://img.shields.io/npm/v/dsh-harness-toolbox?style=flat-square&color=3186ff&label=npm" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/Version-3.23.1-0f172a?style=flat-square" alt="Version 3.23.1" />
+  <img src="https://img.shields.io/badge/Version-3.24.0-0f172a?style=flat-square" alt="Version 3.24.0" />
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.3%20~%200.4.0-1e293b?style=flat-square" alt="DSH runtime range" />
   <a href="https://github.com/Homer4033/dsh-harness-toolbox/actions"><img src="https://img.shields.io/github/actions/workflow/status/Homer4033/dsh-harness-toolbox/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Tests-553%20passing-16a34a?style=flat-square" alt="553 tests passing" />
@@ -53,7 +53,7 @@ DSH 自带一套上下文压缩、规则、记忆与工具面，但每次都要�
 
 要求 **Node.js `^24.22.3 || >=26.13.1`**、DSH 运行时在 **`0.2.2-rc.3`（含）到 `0.4.0`（不含）** 之间（`package.json` 的 `engines` 声明，加载器据此拒绝不兼容版本；0.3.0 的 alpha / rc / 正式版都在范围内）。
 
-1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.23.1`）；
+1. DSH → **插件 → 添加插件**，输入包名 `dsh-harness-toolbox`（要锁版本就写 `dsh-harness-toolbox@3.24.0`）；
 2. 安装完成后打开新会话 → 左侧栏出现 **压缩分档** 面板；
 3. 面板第一页就是五个档位按钮，选一个即可。
 
@@ -76,14 +76,15 @@ DSH 自带一套上下文压缩、规则、记忆与工具面，但每次都要�
 - **项目记忆：自动召回 + 提案制整理（3.23.1）**：每回合一次有界、失败放行的自动召回（标为不可信历史线索，注入 user-role 上下文而不是系统规则），本地 BM25 混合检索，派生项目页与严格索引预算；`memory_dream` 只产提案且显式决定才落 tombstone，AI 不再自动删除原始条目；可选后台捕获默认关闭。见 [使用](docs/USAGE.md#记忆)。
 - **备份、导出与回收站**：每轮增量会话副本 + 自动整树快照（默认 24 小时，放在 DSH home 之外）、可导入包导出、两步删除会话。见 [使用](docs/USAGE.md)。
 - **一条发布入口**：`github_push` 体检 → 密钥扫描 → 60 秒超时推送 → 失败分类，输入框上方的仓库胶囊决定当前会话推到哪里。
-- **十一个智能体工具**：压缩、发布、记忆、Web / 应用内测试与媒体，共用一个控制租约与急停；桌面控制自 3.21.0 冻结，交给官方 Computer Use。见 [智能体工具](docs/TOOLS.md)。
+- **Key 管理与生图（3.24.0）**：独立 Key 管理页用 Windows DPAPI 加密保存 OpenAI 兼容的 Key / Base URL / 模型，列表只显示末 4 位；新增 `image_generate` 工具调用 `/images/generations`，保存图片并返回路径 / 附件，错误不回显密钥。见 [使用](docs/USAGE.md#key-管理与生图) 与 [智能体工具](docs/TOOLS.md)。
+- **十二个智能体工具**：压缩、发布、记忆、Web / 应用内测试、媒体与生图，共用一个控制租约与急停；桌面控制自 3.21.0 冻结，交给官方 Computer Use。工具定义可用 `npm run tools:tokens` 估算占用。见 [智能体工具](docs/TOOLS.md)。
 
 ## 目录结构
 
 ```text
 dsh-harness-toolbox/
 ├── index.js              # Host 入口：工具、系统提示、面板路由、reconciler、vendor 路由
-├── client.js             # 客户端：侧栏面板（六个分页）、输入框 dock、试管、看板、浮层
+├── client.js             # 客户端：侧栏面板（七个分页）、输入框 dock、试管、看板、浮层
 ├── src/                  # 档位、预设同步、规则、记忆、组件、模型、备份、发布、控制面
 ├── vendor/               # 移植的 UMD 模块（vial-core.js）
 ├── docs/                 # 文档索引与分页文档（见下方「文档」一节）
@@ -101,7 +102,7 @@ dsh-harness-toolbox/
 
 | 文档 | 内容 |
 | :--- | :--- |
-| [使用](docs/USAGE.md) | 面板六个分页、规则、记忆、备份与导出、回收站 |
+| [使用](docs/USAGE.md) | 面板七个分页、Key 管理与生图、规则、记忆、备份与导出、回收站 |
 | [五档参数](docs/LEVELS.md) | 五档数值、阈值公式、预设同步、本地路由余量 |
 | [本地模型与托管推理](docs/MODELS.md) | 三行模型、下载端点、两个本地 provider、超时与思考档 |
 | [七套托管组件](docs/COMPONENTS.md) | 组件来源与版本、安装规则、下载根迁移 |

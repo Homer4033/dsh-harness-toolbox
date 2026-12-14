@@ -6,7 +6,7 @@
 
 **Five compression tiers and a full workbench for DeepSeek Harness**
 
-Five tiers · context vial · local usage board · local models and seven managed components · rules / memory / backup / publishing · eleven agent tools
+Five tiers · context vial · local usage board · local models and seven managed components · rules / memory / backup / publishing · API keys / image generation · twelve agent tools
 
 [**简体中文**](../README.md) | [**English**](README.en.md) · [**Docs index**](INDEX.md) · [**Changelog**](CHANGELOG.md) · [**Issues**](https://github.com/Homer4033/dsh-harness-toolbox/issues) · [**npm**](https://www.npmjs.com/package/dsh-harness-toolbox) · [**Plugin details**](DETAIL.md)
 
@@ -74,7 +74,8 @@ You can also ask the agent in a session to install this package with `plugin_man
 - **Project memory: bounded auto-recall + proposal-first tidying (3.23.0)**: one fail-open recall per accepted direct-user turn, injected as untrusted historical context in a user-role message (never as system rules), local BM25 hybrid search, a derived overview page and strict index budgets. `memory_dream` only proposes; tombstones need an explicit decision and AI never auto-deletes raw entries. Optional background capture is off by default. See [usage](USAGE.md).
 - **Backup, export and trash**: incremental per-turn session copies + a manual full-tree snapshot (kept outside the DSH home), importable-bundle export, and two-step session deletion. See [usage](USAGE.md).
 - **One publishing entry**: `github_push` probe → secret scan → 60-second push → failure classification; the repository pill above the input decides where the current session publishes.
-- **Eleven agent tools**: compression, publishing, memory, web / in-app testing and media, sharing one control lease and emergency stop; desktop control is frozen since 3.21.0 and belongs to the official Computer Use bundle. See [agent tools](TOOLS.md).
+- **API keys & image generation (3.24.0)**: a dedicated Keys page stores OpenAI-compatible key metadata and secrets with Windows DPAPI and only shows masked last-4 hints; the new `image_generate` tool calls `/images/generations`, saves the image and returns its path / attachment without echoing the key in errors. See [usage](USAGE.md) and [agent tools](TOOLS.md).
+- **Twelve agent tools**: compression, publishing, memory, web / in-app testing, media and image generation share one control lease and emergency stop; desktop control is frozen since 3.21.0 and belongs to the official Computer Use bundle. Tool-definition footprint can be estimated with `npm run tools:tokens`. See [agent tools](TOOLS.md).
 
 ## Repository layout
 

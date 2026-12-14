@@ -4,16 +4,17 @@
 
 ## 目录
 
-- [面板的六个分页](#面板的六个分页)
+- [面板的七个分页](#面板的七个分页)
+- [Key 管理与生图](#key-管理与生图)
 - [规则：全局与工作区](#规则全局与工作区)
 - [记忆](#记忆)
 - [本地备份](#本地备份)
 - [导出可导入包](#导出可导入包)
 - [回收站：两步删除会话](#回收站两步删除会话)
 
-## 面板的六个分页
+## 面板的七个分页
 
-面板挂在左侧栏的「压缩分档」上，一次只显示一页，顺序固定：**档位 / 记忆 / 规则 / 模型和组件 / GitHub / 备份**（电脑页自 3.21.0 撤掉）。六页的入口永远都在导航里——数据空着时页面照样渲染，只是把状态写在卡片里（例如没有注册工作区时，规则页那张卡照旧存在并写「目前无工作区」）。
+面板挂在左侧栏的「压缩分档」上，一次只显示一页，顺序固定：**档位 / 记忆 / 规则 / 模型和组件 / GitHub / Key 管理 / 备份**（电脑页自 3.21.0 撤掉）。七页的入口永远都在导航里——数据空着时页面照样渲染，只是把状态写在卡片里（例如没有注册工作区时，规则页那张卡照旧存在并写「目前无工作区」）。
 
   分页   做什么   唯一事实来源  
   :---   :---   :---  
@@ -22,9 +23,18 @@
   **规则**   全局规则整份编辑；下半张卡编辑所选工作区的补充规则（插到它 `AGENTS.md` 开头）   `<DSH home>/AGENTS.md`、`<DSH home>/storages/workspace.json` + 各工作区 `AGENTS.md`  
   **模型和组件**   六套组件的状态、下载、重新检测与下载根目录，以及三行本地模型与本地推理   [`src/components.js`](../src/components.js) 的 `COMPONENTS`、[`src/models.js`](../src/models.js) 的 `MODELS`  
   **GitHub**   账号、token scope、设备码登录、网络体检   `gh` 自己的存储（插件不读凭据）  
+  **Key 管理**   API Key 别名、Base URL、模型、遮罩末 4 位、默认项；保存 / 编辑 / 删除只在本页，明文不回显   插件状态目录的 `keys/keys.json`（Windows DPAPI CurrentUser 密文，不进 settings / 备份 / 仓库）
   **备份**   每轮增量会话副本（默认保留 50 轮）+ 自动整树快照（默认 24 小时，也可立即备份）：目录、两档保留份数、上次结果与下次时间   [`src/backup.js`](../src/backup.js)、`settings.json` 的 `backup`  
 
 电脑页自 3.21.0 撤掉（桌面控制交给官方 Computer Use）；`web_test` 的急停仍走全局停止热键与右下角浮层。所有动作按钮都常显：条件不满足时渲染成置灰并用 `title` 写原因，不会整块消失。面板宽度 ≤ 720px 时导航条变横向并换行。模型和组件页的两段列表见 [MODELS.md](MODELS.md) 与 [COMPONENTS.md](COMPONENTS.md)。
+
+## Key 管理与生图
+
+**Key 管理**是独立分页，只在 Windows 上可用（用 Windows DPAPI CurrentUser 加密）。每个条目有别名（1–32 位字母、数字、点、横线、下划线）、OpenAI 兼容 Base URL（默认 `https://api.openai.com/v1`，只接受 https 或本机 http）、模型名（默认 `gpt-image-1`）与 API Key。列表只显示遮罩末 4 位；保存新 Key、编辑元数据（留空 API Key 保留原密文）、替换 Key、设为默认、删除。面板只通过 `GET/POST /compression-tiers/api/keys` 读写，**不注册任何 Key 读写工具**，也不会把密文或明文返回给模型。
+
+密钥文件是 `<DSH home>/compression-tiers/keys/keys.json`（原子写、0600），不写入 `settings.json`，不进本机备份、仓库与日志，读取时坏 JSON 回落空存储。非 Windows 平台仍能查看元数据，但不能保存或解密 Key。
+
+**生图**走 `image_generate` 工具：用已保存的别名（不传则用默认 Key）调用 OpenAI 兼容 `POST <baseUrl>/images/generations`，请求 `{ model, prompt, n: 1, size }`。返回图片保存到 `<DSH home>/compression-tiers/images/`（可用绝对路径 `saveDir` 覆盖），作为图片附件与路径返回；支持 PNG / JPEG / WebP / GIF 魔数校验，单张上限 30 MB，请求超时 120 秒、URL 下载 60 秒。若提供方返回图片 URL，二次下载不携带 Authorization 头；错误信息会替换掉 Key，任何结果都不回显密钥。Key 的 Base URL / 模型可在面板里改，**插件不代填也不猜测厂商**。
 
 ## 规则：全局与工作区
 

@@ -2,6 +2,14 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.24.0 — 2026-12-15
+
+- **新增 Key 管理分页（第七个面板分页，GitHub 之后、备份之前）**：独立组件 KeysPage + `/compression-tiers/api/keys`（GET 列表，POST `save` / `default` / `remove`）。新增 [src/keys.js](../src/keys.js)：在 Windows 上用 Windows DPAPI `CurrentUser` 加密 API Key（`ProtectedData.Protect`，固定应用 entropy，PowerShell 只经 stdin 收 base64），密文以原子写（临时文件 + rename、0600）保存到 `<DSH home>/compression-tiers/keys/keys.json`；文件不进 settings / 备份 / 仓库 / 日志。列表只返回 alias、baseUrl、model、遮罩末 4 位、默认标记与时间，绝不返回 cipher/apiKey；没有 Key 读写工具。别名 1–32 位字母数字点横线，最多 50 条；Base URL 默认 `https://api.openai.com/v1`，只接受 https 或 localhost http；模型默认 `gpt-image-1`。面板支持新增、编辑元数据（留空 apiKey 保留旧密文）、替换 Key、设为默认与删除；非 Windows 显示明确不可用并禁用保存。旧 `appearance` 与 settings 结构不变。
+- **新增第十二个启用工具 `image_generate`**：新增 [src/image-gen.js](../src/image-gen.js)，按 `keyAlias`（默认面板默认 Key）取 DPAPI 密文解出后调用 `<baseUrl>/images/generations`，请求 `{model,prompt,n:1,size}`；API Key 只进入该次请求的 Authorization 头。支持 `data[0].b64_json`，若提供方给 `data[0].url` 则二次下载且**不带 Authorization**；按 PNG/JPEG/WebP/GIF 魔数验证、最大 30MB、请求 120s/下载 60s；默认保存到 `<DSH home>/compression-tiers/images/`（绝对 `saveDir` 可覆盖），返回 `{ok,path,mediaType,bytes,model,size,keyAlias,text}`；index.js 把它注册为 `image_generate`（prompt/size/model/keyAlias/saveDir），保存后通过 `attachments.saveImage` 返回图片块。错误分类为 auth-failed / rate-limited / provider-rejected / timeout 等，消息与结果都替换掉 API key，不回显密钥。
+- **工具 token 审计**：新增 [scripts/tool-tokens.mjs](../scripts/tool-tokens.mjs) 与 `npm run tools:tokens`（只读估算，CJK 1 字≈1 token、ASCII 4 字符≈1 token，不是精确 tokenizer）。改前 12 个启用工具估算约 **4,654 tokens**，web_test（1,168）/ media（1,017）合计约 47%；精简 web_test、media、app_test 与系统提示重复的长描述后约 **4,229 tokens**（约 -425，-9.1%），新增的 image_generate 为 212 tokens；未合并工具名、未缩减参数校验。系统提示已有完整的 Web/媒体工作流说明，工具 schema 只保留精简摘要。
+- **测试**：新增 `test/keys.test.js`（DPAPI 真实往返 + 加密/遮罩/保留/轮换/默认/删除/非法/损坏）、`test/image-gen.test.js`（b64 与 URL、无密钥二次下载、错误脱敏、输入校验）、`test/client.test.js` 新增 Key 管理页渲染与不可用/加载态用例，分页期望更新为七页；总数 **586**（582 pass / 4 skip）。`npm run check:instructions` 通过（AGENTS 29,939 字节 / 130 行）。渲染未验证：新页面只在测试沙箱中渲染，尚未在重启后的真实 DSH 窗口打开确认。
+- **文档与版本**：AGENTS（范围、Key/生图事实、约束 31、七页）、FACTS、CONSTRAINTS 第 31 条、USAGE（Key 管理与生图）、TOOLS（image_generate）、VERIFY、UI、INDEX、INTERFACE、DETAIL 中英、README 中英、UPGRADE、locale、package.json 描述与版本；`client.js` 的 `PLUGIN_VERSION` 升到 3.24.0。
+
 ## 3.23.1 — 2026-12-15
 
 - **按钮与背景改回 DSH 原生外观**（用户：「使用按钮和背景原生的外观，其他地方不变」）：`SKIN_FAMILIES.cool` 保留标签/强调/状态/图表/焦点类 token，但 `skinSpec()` 过滤掉 `--dsw-alias-bg-*` / `border-*` / `button-*` / `card-*` / `interactive-bg-*` / `settings-card-*` / `tooltip-*` / `toast-*` / `markdown-*` / `scrollbar-*` / `elevation-*` 及 `--dsw-specific-*` 的背景 token，不再经 `theme.overrideTokens` 改写宿主背景/按钮/卡片/弹层/阴影；`.ct-skin[data-palette='auto']` 浅/深局部块同步删掉背景、边框、交互底色与 `--ct-glass-*` 变量。

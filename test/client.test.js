@@ -572,6 +572,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
       'stateMissing', 'statePartial', 'stateFailed', 'stateSystem',
       'repoSelectLabel', 'repoNone', 'repoTitle', 'repoTruncated',
       'navAria', 'navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navBackup',
+      'navKeys', 'keysTitle', 'keysStatus', 'keysUnavailable', 'keysFile', 'keysDefault', 'keysAlias', 'keysAliasPlaceholder', 'keysBaseUrl', 'keysBaseUrlPlaceholder', 'keysModel', 'keysModelPlaceholder', 'keysApiKey', 'keysApiKeyPlaceholder', 'keysEditApiKeyPlaceholder', 'keysSave', 'keysEdit', 'keysSetDefault', 'keysRemove', 'keysNew', 'keysSaved', 'keysDefaultSet', 'keysRemoved', 'keysWorking', 'keysLoadFailed', 'keysActionFailed', 'keysEmpty', 'keysBusy', 'keysAliasInvalid', 'keysApiKeyRequired',
       'trashEntry', 'trashEntryAria', 'trashDialogTitle', 'trashClose',
       'trashTitle', 'trashBin', 'trashOrphans', 'trashEmpty', 'trashNoOrphans',
       'trashLive', 'trashSubagents', 'trashForks', 'trashMove', 'trashRestore', 'trashPurge', 'trashEmptyAll',
@@ -1367,8 +1368,8 @@ test('a workspace with no rules file says so, and editing enables saving', () =>
 test('the workspace block stays on the rules page and says there is no workspace yet', () => {
   const nodes = renderSection('rules', { workspaceRules: workspaceRulesPayload([]) })
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  // Six pages, always: an empty registry is a state, not a missing page.
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
+  // Seven pages, always: an empty registry is a state, not a missing page.
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'keys', 'backup'])
   const content = nodes.find((node) => String(node.props.className || '') === 'ct-content')
   assert.match(deepText(content), /workspaceRulesTitle/)
   assert.match(deepText(content), /workspaceNone/)
@@ -1400,8 +1401,8 @@ test('the panel is a shell: one navigation rail and one page at a time', () => {
   assert.equal(nav.type, 'nav')
   assert.equal(nav.props['aria-label'], 'navAria')
   const items = nodes.filter((node) => String(node.props.className || '') === 'ct-nav-item')
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
-  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navBackup'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'keys', 'backup'])
+  assert.deepEqual(items.map((node) => deepText(node)), ['navLevels', 'navMemory', 'navRules', 'navComponents', 'navGithub', 'navKeys', 'navBackup'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1, 'exactly one page is current')
   assert.equal(current[0].props['data-section'], 'components')
@@ -1573,6 +1574,75 @@ function renderBackupPage(states) {
   const plugin = module.factory(() => fakeReact(states))
   return collect(plugin.__test.backup.page({ t: (key) => key }))
 }
+
+/** Render the Key management page with one state per `useState` in call order. */
+function renderKeysPage(states) {
+  const { module } = loadClient()
+  const plugin = module.factory(() => fakeReact(states))
+  assert.equal(plugin.__test.keys.api, '/compression-tiers/api/keys')
+  return collect(plugin.__test.keys.page({ t: (key) => key }))
+}
+
+test('the Key management page shows masked entries and native actions without secrets', () => {
+  const payload = {
+    ok: true,
+    backend: 'windows-dpapi',
+    available: true,
+    file: 'C:/dsh/compression-tiers/keys/keys.json',
+    defaultAlias: 'one',
+    entries: [
+      { alias: 'one', baseUrl: 'https://api.example.test/v1', model: 'gpt-image-1', masked: '••••1234', isDefault: true },
+      { alias: 'two', baseUrl: 'https://images.example.test/v1', model: 'image-x', masked: '••••5678', isDefault: false },
+    ],
+  }
+  const nodes = renderKeysPage([payload, '', 'https://api.openai.com/v1', 'gpt-image-1', '', 'one', '', false])
+  assert.ok(nodes.some((node) => node.type === 'h3' && deepText(node) === 'keysTitle'))
+  assert.ok(nodes.some((node) => node.props['data-key-alias'] === 'one'))
+  assert.ok(nodes.some((node) => node.props['data-key-alias'] === 'two'))
+  const text = deepText({ props: { children: nodes } })
+  assert.match(text, /keysStatus/)
+  assert.match(text, /keysFile/)
+  assert.match(text, /••••1234/)
+  assert.match(text, /••••5678/)
+  assert.equal(text.includes('cipher'), false)
+  assert.equal(text.includes('sk-'), false)
+  const actions = nodes.filter((node) => node.type === 'button' && node.props['data-action']).map((node) => node.props['data-action'])
+  assert.deepEqual(actions, [
+    'keyEdit:one', 'keyDefault:one', 'keyRemove:one',
+    'keyEdit:two', 'keyDefault:two', 'keyRemove:two',
+    'keysSave', 'keysNew',
+  ])
+  assert.equal(buttonOf(nodes, 'keyDefault:one').props.disabled, true)
+  assert.equal(buttonOf(nodes, 'keyDefault:two').props.disabled, false)
+  assert.equal(buttonOf(nodes, 'keysSave').props.disabled, false)
+  const inputs = nodes.filter((node) => node.type === 'input')
+  assert.equal(inputs.length, 4)
+  assert.equal(inputs.filter((node) => node.props.type === 'password').length, 1)
+  assert.equal(inputs.find((node) => node.props.type === 'password').props.value, '')
+  assert.equal(inputs.find((node) => node.props.type === 'password').props.placeholder, 'keysEditApiKeyPlaceholder')
+  assert.equal(text.includes('intro'), false)
+})
+
+test('the Key management page keeps actions visible when loading or when DPAPI is unavailable', () => {
+  const loading = renderKeysPage([null, '', '', '', '', '', '', false])
+  assert.ok(loading.some((node) => node.type === 'h3' && deepText(node) === 'keysTitle'))
+  assert.match(deepText({ props: { children: loading } }), /loading/)
+  assert.equal(buttonOf(loading, 'keysSave').props.disabled, true)
+  assert.ok(buttonOf(loading, 'keysNew'))
+  assert.equal(loading.filter((node) => node.type === 'input').length, 4)
+  const unavailable = renderKeysPage([{
+    ok: true,
+    backend: 'windows-dpapi',
+    available: false,
+    file: 'C:/dsh/compression-tiers/keys/keys.json',
+    defaultAlias: '',
+    entries: [],
+  }, '', '', '', '', '', '', false])
+  assert.equal(buttonOf(unavailable, 'keysSave').props.disabled, true)
+  assert.equal(buttonOf(unavailable, 'keysSave').props.title, 'keysUnavailable')
+  assert.match(deepText({ props: { children: unavailable } }), /keysEmpty/)
+  assert.match(deepText({ props: { children: unavailable } }), /keysUnavailable/)
+})
 
 test('the backup page shows values, paths and the last result, with every action visible', () => {
   const payload = backupPayload(backupState())
@@ -2101,7 +2171,7 @@ test('the appearance page is gone: no rail entry and no palette controls', () =>
   // An old bookmark to the page falls back to the first page instead of a blank.
   const nodes = renderSection('appearance')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'keys', 'backup'])
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-swatch')), false)
   assert.equal(nodes.some((node) => node.props.role === 'radio' && hasClass(node, 'ct-segment')), false)
   assert.equal(buttonOf(nodes, 'appearanceArt'), null, 'the art switch went with the page')
@@ -2211,7 +2281,7 @@ test('the computer lane is frozen: no rail entry and no page content', () => {
   const plugin = module.factory(() => fakeReact(null))
   assert.equal(plugin.__test.freeze.computerControl, true)
   // Spread into a host-realm array: the client runs inside a vm context.
-  assert.deepEqual([...plugin.__test.freeze.sections], ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
+  assert.deepEqual([...plugin.__test.freeze.sections], ['levels', 'memory', 'rules', 'components', 'github', 'keys', 'backup'])
   // The page component stays in the bundle, so thawing is one constant.
   assert.equal(typeof plugin.__test.control.page, 'function')
 })
@@ -2219,7 +2289,7 @@ test('the computer lane is frozen: no rail entry and no page content', () => {
 test('a four-page rail keeps every page in the navigation', () => {
   const nodes = renderSection('components')
   const items = nodes.filter((node) => hasClass(node, 'ct-nav-item'))
-  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'backup'])
+  assert.deepEqual(items.map((node) => node.props['data-section']), ['levels', 'memory', 'rules', 'components', 'github', 'keys', 'backup'])
   const current = items.filter((node) => node.props['aria-current'] === 'page')
   assert.equal(current.length, 1)
   assert.equal(current[0].props['data-section'], 'components')

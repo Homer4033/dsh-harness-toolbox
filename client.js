@@ -27,12 +27,13 @@ const MEMORY_API = '/compression-tiers/api/memory'
 const DREAM_API = '/compression-tiers/api/memory/dream'
 const CONTROL_API = '/compression-tiers/api/control'
     const BACKUP_API = '/compression-tiers/api/backup'
+    const KEYS_API = '/compression-tiers/api/keys'
     const TRASH_API = '/compression-tiers/api/session-purge'
     const APP_TEST_API = '/compression-tiers/api/app-test'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-const PLUGIN_VERSION = '3.23.1'
+const PLUGIN_VERSION = '3.24.0'
     // Desktop control is frozen (3.21.0): the official Computer Use bundle owns
     // it now, so the panel keeps no computer page and the host registers no
     // `computer_use` tool. The page component stays in this file so thawing is
@@ -390,6 +391,7 @@ const PLUGIN_VERSION = '3.23.1'
       { id: 'components', navLabel: 'navComponents', icon: 'M6 2.5h4v3H6zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z' },
       { id: 'github', navLabel: 'navGithub', icon: 'M8 2.5a5.5 5.5 0 0 0-1.7 10.7c.3.1.4-.1.4-.3v-1c-1.5.3-1.9-.7-1.9-.7-.2-.6-.6-.8-.6-.8-.5-.3 0-.3 0-.3.5 0 .8.5.8.5.5.9 1.3.6 1.6.5 0-.4.2-.6.3-.7-1.2-.1-2.5-.6-2.5-2.7 0-.6.2-1.1.5-1.5-.1-.1-.2-.7 0-1.4 0 0 .5-.2 1.5.5a5 5 0 0 1 2.8 0c1-.7 1.5-.5 1.5-.5.3.7.1 1.3.1 1.4.3.4.5.9.5 1.5 0 2.1-1.3 2.6-2.5 2.7.2.2.4.5.4 1v1.5c0 .2.1.4.4.3A5.5 5.5 0 0 0 8 2.5z' },
       { id: 'computer', navLabel: 'navComputer', icon: 'M2.5 4.5h11v6.5h-11zM6 13.5h4M8 11v2.5' },
+      { id: 'keys', navLabel: 'navKeys', icon: 'M10.5 2.5a3 3 0 1 0-2.6 4.5L3 12v1.5h2.5l1-1v-1h1v-1h1l1.4-1.4a3 3 0 0 0 1.6-4.1zM11 5.5h.01' },
       { id: 'backup', navLabel: 'navBackup', icon: 'M3 2.5h10v2.5H3zM2.5 6.5h11v7h-11zM8 8v3.5M6.5 10.5L8 12l1.5-1.5' },
     ].filter((section) => !(COMPUTER_CONTROL_FROZEN && section.id === 'computer'))
 
@@ -656,6 +658,36 @@ const PLUGIN_VERSION = '3.23.1'
         repoSaveFailed: '保存失败：',
         navComputer: '电脑',
         navBackup: '备份',
+        navKeys: 'Key 管理',
+        keysTitle: 'Key 管理',
+        keysStatus: 'Windows DPAPI · 仅当前用户可解密',
+        keysUnavailable: '当前平台不支持 Windows DPAPI；只能查看元数据，不能保存或解密 Key',
+        keysFile: '密钥文件',
+        keysDefault: '默认',
+        keysAlias: '别名',
+        keysAliasPlaceholder: '例如 openai-images',
+        keysBaseUrl: 'Base URL',
+        keysBaseUrlPlaceholder: 'https://api.openai.com/v1',
+        keysModel: '模型',
+        keysModelPlaceholder: 'gpt-image-1',
+        keysApiKey: 'API Key',
+        keysApiKeyPlaceholder: 'sk-…',
+        keysEditApiKeyPlaceholder: '留空保持原 Key',
+        keysSave: '保存 Key',
+        keysEdit: '编辑',
+        keysSetDefault: '设为默认',
+        keysRemove: '删除',
+        keysNew: '新建',
+        keysSaved: 'Key 已保存',
+        keysDefaultSet: '已设为默认 Key',
+        keysRemoved: 'Key 已删除',
+        keysWorking: '处理中…',
+        keysLoadFailed: '读取 Key 管理失败：',
+        keysActionFailed: '操作失败：',
+        keysEmpty: '还没有保存的 Key',
+        keysBusy: '正在处理，请稍候',
+        keysAliasInvalid: '别名只能用字母、数字、点、短横线或下划线，最长 32 个字符',
+        keysApiKeyRequired: '新增 Key 必须填写 API Key',
         trashEntry: '回收站',
         trashEntryAria: '打开会话回收站',
         trashDialogTitle: '删除会话',
@@ -1036,6 +1068,36 @@ const PLUGIN_VERSION = '3.23.1'
         repoSaveFailed: 'Could not save: ',
         navComputer: 'Computer',
         navBackup: 'Backups',
+        navKeys: 'Keys',
+        keysTitle: 'API keys',
+        keysStatus: 'Windows DPAPI · current user only',
+        keysUnavailable: 'Windows DPAPI is unavailable on this platform; metadata is readable but keys cannot be saved or decrypted.',
+        keysFile: 'Key file',
+        keysDefault: 'Default',
+        keysAlias: 'Alias',
+        keysAliasPlaceholder: 'e.g. openai-images',
+        keysBaseUrl: 'Base URL',
+        keysBaseUrlPlaceholder: 'https://api.openai.com/v1',
+        keysModel: 'Model',
+        keysModelPlaceholder: 'gpt-image-1',
+        keysApiKey: 'API key',
+        keysApiKeyPlaceholder: 'sk-…',
+        keysEditApiKeyPlaceholder: 'blank keeps the stored key',
+        keysSave: 'Save key',
+        keysEdit: 'Edit',
+        keysSetDefault: 'Make default',
+        keysRemove: 'Delete',
+        keysNew: 'New',
+        keysSaved: 'Key saved',
+        keysDefaultSet: 'Default key changed',
+        keysRemoved: 'Key deleted',
+        keysWorking: 'Working…',
+        keysLoadFailed: 'Could not read key management: ',
+        keysActionFailed: 'Action failed: ',
+        keysEmpty: 'No keys saved yet',
+        keysBusy: 'Busy, please wait',
+        keysAliasInvalid: 'Alias must be 1-32 letters, digits, dots, dashes or underscores',
+        keysApiKeyRequired: 'API key is required for a new entry',
         trashEntry: 'Recycle bin',
         trashEntryAria: 'Open the session recycle bin',
         trashDialogTitle: 'Delete session',
@@ -5684,6 +5746,236 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
      * the platform cannot open a folder; the state lines are values, paths and
      * the last result only.
      */
+    function KeysPage(props) {
+      const t = props.t
+      const [payload, setPayload] = React.useState(null)
+      const [alias, setAlias] = React.useState('')
+      const [baseUrl, setBaseUrl] = React.useState('https://api.openai.com/v1')
+      const [model, setModel] = React.useState('gpt-image-1')
+      const [apiKey, setApiKey] = React.useState('')
+      const [editing, setEditing] = React.useState('')
+      const [message, setMessage] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const mounted = React.useRef(true)
+      const entries = payload && Array.isArray(payload.entries) ? payload.entries : []
+      const available = payload ? payload.available !== false : true
+
+      React.useEffect(function () {
+        mounted.current = true
+        load()
+        return function () { mounted.current = false }
+      }, [])
+
+      function load() {
+        setBusy(true)
+        fetch(KEYS_API, { credentials: 'same-origin' })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            setPayload(body)
+            if (body && typeof body.error === 'string') setMessage(t('keysLoadFailed') + body.error)
+          })
+          .catch(function (error) {
+            if (mounted.current) setMessage(t('keysLoadFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
+      function apply(body) {
+        setPayload(body)
+      }
+
+      function act(action, label) {
+        if (busy) return
+        setBusy(true)
+        setMessage(t('keysWorking'))
+        fetch(KEYS_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(action),
+        })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            apply(body)
+            setMessage(label)
+          })
+          .catch(function (error) {
+            if (mounted.current) setMessage(t('keysActionFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
+      function beginEdit(entry) {
+        setEditing(entry.alias)
+        setAlias(entry.alias)
+        setBaseUrl(entry.baseUrl || '')
+        setModel(entry.model || '')
+        setApiKey('')
+        setMessage('')
+      }
+
+      function beginNew() {
+        setEditing('')
+        setAlias('')
+        setBaseUrl('https://api.openai.com/v1')
+        setModel('gpt-image-1')
+        setApiKey('')
+        setMessage('')
+      }
+
+      function save() {
+        if (busy) return
+        const cleanAlias = alias.trim()
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(cleanAlias)) {
+          setMessage(t('keysAliasInvalid'))
+          return
+        }
+        const existing = entries.some(function (entry) { return entry.alias === cleanAlias })
+        if (!existing && !apiKey.trim()) {
+          setMessage(t('keysApiKeyRequired'))
+          return
+        }
+        setBusy(true)
+        setMessage(t('keysWorking'))
+        fetch(KEYS_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save',
+            alias: cleanAlias,
+            baseUrl: baseUrl.trim(),
+            model: model.trim(),
+            apiKey: apiKey.trim(),
+          }),
+        })
+          .then(readJson)
+          .then(function (body) {
+            if (!mounted.current) return
+            apply(body)
+            setEditing(cleanAlias)
+            setApiKey('')
+            setMessage(t('keysSaved'))
+          })
+          .catch(function (error) {
+            if (mounted.current) setMessage(t('keysActionFailed') + messageOf(error))
+          })
+          .then(function () {
+            if (mounted.current) setBusy(false)
+          })
+      }
+
+      const statusText = payload
+        ? (available ? t('keysStatus') : t('keysUnavailable'))
+        : t('loading')
+      const rows = entries.length
+        ? entries.map(function (entry) {
+          return h('div', { className: 'ct-item', key: entry.alias, 'data-key-alias': entry.alias },
+            h('div', { className: 'ct-item-main' },
+              h('strong', { className: 'ct-item-name' }, entry.alias),
+              entry.isDefault ? h('span', { className: 'ct-item-pin' }, t('keysDefault')) : null,
+              h('span', { className: 'ct-item-state' }, entry.masked + ' · ' + entry.model),
+              h('div', { className: 'ct-item-path' }, entry.baseUrl)),
+            actionRow([
+              actionButton('keyEdit:' + entry.alias, t('keysEdit'), {
+                disabled: busy,
+                title: busy ? t('keysBusy') : '',
+                onClick: function () { beginEdit(entry) },
+              }),
+              actionButton('keyDefault:' + entry.alias, t('keysSetDefault'), {
+                disabled: busy || entry.isDefault,
+                title: entry.isDefault ? t('keysDefault') : (busy ? t('keysBusy') : ''),
+                onClick: function () { act({ action: 'default', alias: entry.alias }, t('keysDefaultSet')) },
+              }),
+              actionButton('keyRemove:' + entry.alias, t('keysRemove'), {
+                danger: true,
+                disabled: busy,
+                title: busy ? t('keysBusy') : '',
+                onClick: function () { act({ action: 'remove', alias: entry.alias }, t('keysRemoved')) },
+              }),
+            ]))
+        })
+        : [h('p', { className: 'ct-note', key: 'keys-empty' }, t('keysEmpty'))]
+
+      return h('section', { className: 'ct-panel', key: 'keys', 'data-keys': true },
+        h('div', { className: 'ct-rules-head' },
+          h('h3', null, t('keysTitle')),
+          h('p', { className: 'ct-note', role: 'status' }, statusText)),
+        payload && payload.file
+          ? h('p', { className: 'ct-note' }, t('keysFile') + t('sep') + payload.file)
+          : null,
+        h('div', { className: 'ct-list', 'data-keys-list': true, key: 'keys-list' }, rows),
+        h('h4', { className: 'ct-list-head' }, editing || t('keysNew')),
+        h('label', { className: 'ct-field' },
+          h('span', null, t('keysAlias')),
+          h('input', {
+            className: 'ct-input',
+            type: 'text',
+            spellCheck: false,
+            autoComplete: 'off',
+            value: alias,
+            placeholder: t('keysAliasPlaceholder'),
+            disabled: busy,
+            onChange: function (event) { setAlias(event.target.value) },
+          })),
+        h('label', { className: 'ct-field' },
+          h('span', null, t('keysBaseUrl')),
+          h('input', {
+            className: 'ct-input',
+            type: 'text',
+            spellCheck: false,
+            autoComplete: 'off',
+            value: baseUrl,
+            placeholder: t('keysBaseUrlPlaceholder'),
+            disabled: busy,
+            onChange: function (event) { setBaseUrl(event.target.value) },
+          })),
+        h('label', { className: 'ct-field' },
+          h('span', null, t('keysModel')),
+          h('input', {
+            className: 'ct-input',
+            type: 'text',
+            spellCheck: false,
+            autoComplete: 'off',
+            value: model,
+            placeholder: t('keysModelPlaceholder'),
+            disabled: busy,
+            onChange: function (event) { setModel(event.target.value) },
+          })),
+        h('label', { className: 'ct-field' },
+          h('span', null, t('keysApiKey')),
+          h('input', {
+            className: 'ct-input',
+            type: 'password',
+            spellCheck: false,
+            autoComplete: 'new-password',
+            value: apiKey,
+            placeholder: editing ? t('keysEditApiKeyPlaceholder') : t('keysApiKeyPlaceholder'),
+            disabled: busy,
+            onChange: function (event) { setApiKey(event.target.value) },
+          })),
+        actionRow([
+          actionButton('keysSave', t('keysSave'), {
+            primary: true,
+            disabled: busy || !payload || !available,
+            title: !available ? t('keysUnavailable') : (busy ? t('keysBusy') : ''),
+            onClick: save,
+          }),
+          actionButton('keysNew', t('keysNew'), {
+            disabled: busy,
+            title: busy ? t('keysBusy') : '',
+            onClick: beginNew,
+          }),
+        ]),
+        h('p', { className: 'ct-status', role: 'status', 'aria-live': 'polite' }, message))
+    }
+
     function BackupPage(props) {
       const t = props.t
       const [payload, setPayload] = React.useState(null)
@@ -8155,6 +8447,7 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         rules: [rulesPanel, workspacePanel],
         components: [componentsPanel],
         github: [ghAuthPanel],
+        keys: [h(KeysPage, { key: 'keys-page', t: t })],
         backup: [h(BackupPage, { key: 'backup-page', t: t })],
         // Frozen: no nav entry reaches this page, so it is not built at all.
         ...(COMPUTER_CONTROL_FROZEN ? {} : { computer: [h(ComputerPage, { key: 'computer-page', t: t })] }),
@@ -8631,6 +8924,10 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
         // Local backups: the panel page is reachable without a host renderer.
         backup: {
           page: BackupPage,
+        },
+        keys: {
+          page: KeysPage,
+          api: KEYS_API,
         },
         // The session recycle bin: menu row, footer entry and two overlays.
         trash: {
