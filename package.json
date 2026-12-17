@@ -1,6 +1,6 @@
 {
   "name": "dsh-harness-toolbox",
-  "version": "3.24.0",
+  "version": "3.24.1",
   "private": false,
   "type": "module",
   "description": "A DeepSeek Harness workbench around five-tier context compaction: a live context vial above the composer, native DSH buttons/backgrounds with accent-only skin tokens, a sidebar panel for tiers, rules, memory, usage, backups, API keys, managed components and local models, plus twelve agent tools for publishing, memory, web testing, media and image generation (desktop control is frozen since 3.21.0).",

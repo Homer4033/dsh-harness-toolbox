@@ -102,7 +102,7 @@ DSH 只能归档会话、不能删除。删除是**会话级动作**：会话「
 
 ## 安装
 
-DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.24.0`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js `^24.22.3 || >=26.13.1`、DSH 运行时 `0.2.2-rc.3`（含）到 `0.4.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
+DSH → **插件 → 添加插件**，输入 `dsh-harness-toolbox`（要锁版本写 `dsh-harness-toolbox@3.24.1`），装完打开新会话即可在左侧栏看到「压缩分档」。要求 Node.js `^24.22.3 || >=26.13.1`、DSH 运行时 `0.2.2-rc.3`（含）到 `0.4.0`（不含）。完整的安装、升级、组件与模型说明见 [README](../README.md)，逐版本变更见 [CHANGELOG](CHANGELOG.md)。
 
 ## 边界与许可
 

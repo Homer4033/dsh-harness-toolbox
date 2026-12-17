@@ -36,13 +36,14 @@
 
 ## 表面与颜色
 
-3.23.1 起插件面板的**按钮与背景使用 DSH 原生外观**：背景、卡片、导航栏、菜单、弹层、边框、阴影和交互底色全部沿用宿主原生 token；插件不再画玻璃、渐变画布、斜向高光、重阴影或背景模糊，也不覆盖宿主的背景/按钮/卡片 token。
+3.23.1 起插件面板的**按钮与背景使用 DSH 原生外观**：背景、卡片、导航栏、菜单、弹层、边框、阴影和交互底色全部沿用宿主原生 token；插件不再画自定义玻璃配方、渐变画布、斜向高光或重阴影，也不覆盖宿主的背景/按钮/卡片 token。3.24.1 起按 DSH 0.3.0-rc.3 的原生 recipe：菜单/弹层/胶囊/热力卡使用 `--dsw-menu-surface-fill`（即 `--dsw-specific-menu`）的**半透明底 + `var(--dsw-menu-backdrop-filter)` 背景模糊**；模态遮罩使用 `--dsw-alias-bg-mask-1` + `var(--dsw-mask-blur)`。卡片与导航栏仍无 `backdrop-filter`。
 
 | 用途 | token / 样式 |
 | --- | --- |
 | 页面底色 | `--dsw-alias-bg-base`（`.ct-page` 的 `background`，无渐变） |
 | 卡片、导航栏 | `--dsw-alias-settings-card-fill` + `0.5px solid var(--dsw-alias-settings-card-stroke)` + `var(--dsw-radius-xl)`，无 `backdrop-filter` / `background-image` / `box-shadow` |
-| 菜单、弹层、胶囊 | `--dsw-specific-menu` + `var(--dsw-elevation-panel)`；不透明原生表面 |
+| 菜单、弹层、胶囊、热区 | `--dsw-menu-surface-fill` / `--dsw-specific-menu` + `var(--dsw-menu-backdrop-filter)` + `var(--dsw-elevation-panel)`；rc.3 为半透明底 + 原生背景模糊 |
+| 模态遮罩 | `--dsw-alias-bg-mask-1`（半透明黑，随宿主亮暗变）+ `var(--dsw-mask-blur)`；**不得用 `--dsw-alias-bg-overlay`**（rc.3 中它是不透明表面色，会把窗口后面涂成一片灰） |
 | 主按钮 `ct-btn--primary` | `--dsw-alias-button-primary-fill` / `--dsw-alias-button-primary-hover` / `--dsw-alias-label-primary-foreground` |
 | 次按钮 `ct-btn` | 透明底 + `--dsh-button-outline-color` 发丝描边；hover/active 用 `--dsw-alias-interactive-bg-hover` / `-active` |
 | 禁用按钮 | 原生 `opacity: 0.4` + `cursor: not-allowed`，不覆写底色/描边/文字色 |
@@ -51,7 +52,7 @@
 
 - 动作按钮统一为原生 DSH Button 的紧凑形态：`height: 28px`、`padding: 0 10px`、`border-radius: var(--dsw-radius-sm)`、12px 字号（`--ct-fs-sm`）、4px 图标间距；默认 outline，主操作为填充 primary，危险按钮只换错误色。所有动作仍走 `actionButton()` / `.ct-actions`，条件不满足时 `disabled` + `title`。
 - 允许在 accent 上做淡染的只有控件状态（选中 / 悬停等）；页面、卡片、菜单和按钮底色不自定义。
-- `.ct-menu` / `.ct-vial-popover` / `.ct-control-pill` 用 `--dsw-specific-menu` 与 `--dsw-elevation-panel` 的原生浮层表面，不再有玻璃配方或背景模糊。
+- `.ct-menu` / `.ct-vial-popover` / `.ct-control-pill` / `.ct-heat` 用 `--dsw-menu-surface-fill`（rc.3 为 64% 半透明底）配 `backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%))` 与 `var(--dsw-elevation-panel)`；只配半透明底不加原生模糊会让菜单变成可透视的文字叠层，实际显示为「半透明坏掉」。不再有自定义玻璃配方。
 - 图标、图表三色、试管颜色仍读 token；不写死主题色，暗/亮都跟随宿主。
 
 ## 配色皮肤
@@ -162,7 +163,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - **窄面板（≤720px）**：导航栏变成页面上方的横向条（`flex` + `flex-wrap: wrap`，6px 内边距、16px 圆角、品牌行隐藏），导航项 `width: auto`、34px 高。必须换行，不能用 `overflow-x` 横滚——被裁掉的页面等于没有入口。
 - 卡片高度由内容决定（`align-items: start`）。
 - 不允许用负 margin 贴边；需要与宿主的 dock 行对齐时用 `--dsh-composer-side-clearance`、`--dsh-composer-dock-inset` 与 `--dsh-composer-card-max-width` 把行**收窄并居中**（见「控件」里的胶囊）。
-- **dock 行的表面色跟宿主走**：试管触发器 `.ct-vial` 用 `background: var(--dsw-specific-menu)`——宿主的任务栏（`TodoPanel`）就画这个 token；用 `--dsw-alias-bg-layer-2` 会比任务栏和输入卡都暗一档（2.6.4 的实机观感，2.6.5 修正）。
+- **dock 行的表面色跟宿主走**：试管触发器 `.ct-vial` 用 `background: var(--dsw-specific-menu)` 并配 `backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%))`——宿主的任务栏（`TodoPanel`）就画这个 token；用 `--dsw-alias-bg-layer-2` 会比任务栏和输入卡都暗一档（2.6.4 的实机观感，2.6.5 修正）。
 
 ## 分页导航
 
@@ -244,7 +245,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 1. **画在哪儿**：宿主把会话标成空白（`session.blank === true` 且 `awaitingFirstTurn !== true`；旧宿主没给这个字段时才回落到「没有 `contextPressure` 读数」）时，这一行**不再渲染**，`RepoBinding` 直接返回 `HeatOverlay`：卡片经 `ReactDOM.createPortal` 挂到 `document.body` 的 `.ct-heat-layer` 上（`position: fixed`、`pointer-events: none`、`container-type: inline-size`、`z-index: 20`），卡片自己 `pointer-events: auto`。这样宿主自己的空会话 hero（问候语 + 快捷按钮）保持在原版位置，输入卡仍在窗口最底部——上游就是「热力图在中间、对话栏在底下」。**`blank === false` 时必须只画 dock 行**：切换会话时新会话的投影还没到（冷会话根本不发 `contextPressure`），用「没有读数」推断空白会把卡片画进有消息的会话里，还会连带把宿主那一段推下去（2.7.6）。
 2. **怎么定位**：`placeHeatLayer()` 读 `[data-conversation-region='chat']` 与 `[data-conversation-region='composer']` 的矩形，水平居中于聊天区，**底边贴着输入区上沿 16px**（`HEAT_BOTTOM_GAP`；顶到聊天区顶时保底 12px）——空聊天区里不要浮在半空。宽度从 900px 起，放不下就每档减 40px（下限 360px），绝不盖住宿主 hero。`HeatOverlay` 用 `resize` + `ResizeObserver`（层 / chat / composer）重算。
 3. **空白会话把宿主那一段往下推（2.7.4；2.7.5 起热力图不跟**：宿主在空会话里把「欢迎语 + 快捷按钮 + 输入卡」整块居中在聊天区（1584×905 实测 seat `265 → 680`，下方空着 225px 死区），插件行在不在都不改变它——用户要「红圈地方往下移」的就只能是这块。`placeHeatLayer()` **先清掉 `--ct-seat-shift` 再量 seat**，按量到的宿主原始座位算 `shift = max(0, chatBottom − 24 − seatBottom)`（`HEAT_SEAT_GAP` = 24px）写回 `:root` 的 `--ct-seat-shift`；样式表里只有一条 `body[data-ct-blank='on'] [data-conversation-region='composer'] { transform: translateY(var(--ct-seat-shift, 0px)) }`。**卡片一律按清零后量到的原始座位定位**，不按移位后的座位贴边——用户只要求把这块往下移，热力图不能跟着动。`data-ct-blank` 由 `HeatOverlay` 挂载时写入、卸载时与变量一起删除，有 `contextPressure` 读数时整条规则不成立；除这两个开关外仍然只读宿主几何、不写宿主节点。
-3. **双栏底盘**：`.ct-heat` 里是 `.ct-heat-chassis`（`grid-template-columns: 62fr 38fr`，左右栏之间 1px `border-l1` 分隔线），窄于 660px（`@container`）时堆叠成单栏、分隔线转成上边框。卡面 `--dsw-specific-menu` 底、1px `border-l2`、14px 圆角、`overflow: hidden`。
+3. **双栏底盘**：`.ct-heat` 里是 `.ct-heat-chassis`（`grid-template-columns: 62fr 38fr`，左右栏之间 1px `border-l1` 分隔线），窄于 660px（`@container`）时堆叠成单栏、分隔线转成上边框。卡面 `--dsw-specific-menu` 底并配原生背景模糊 `--dsw-menu-backdrop-filter`、1px `border-l2`、14px 圆角、`overflow: hidden`。
 4. **左栏（热力图）**：`.ct-heat-zone` 内边距 15/18/14、行距 11px——标题行 `.ct-heat-head`（左「活跃轨迹」12px/600，右分段控件）→ `.ct-heat-grid`（`repeat(26, minmax(0, 1fr))` + `repeat(7, auto)` + `grid-auto-flow: column` + gap 3px，格子 `aspect-ratio: 1`、2px 圆角）→ `.ct-heat-foot`（`padding: 13px 18px 15px` + `border-top`，里面是 `.ct-heat-hero`：`clamp(20px, 2vw, 25px)` / 500 / `-0.02em` 的大号总量 + 12px 的「Tokens」与「（近 26 周）」，下面 11px mono 摘要）。
 5. **右栏（模型用量）**：`.ct-heat-right` 内边距 15/18，标题行（左「模型用量」、右 mono 10px「按会话归属」）→ `.ct-heat-pools`（gap 13px）里每个模型一行 `.ct-heat-pool`：`.ct-heat-pool-top`（左名称 12px/500、右 mono 11px「百分比 + 会话数」）→ `.ct-heat-track`（5px 高、内阴影、`--ct-heat-pool` 取 `--dsw-alias-chart-1..6`、兜底 accent）→ `.ct-heat-track-fill`（`width` 按份额，`min-width: 5px`，顶部一条白色高光）。份额四舍五入到 0 但确实有量时写 `<1%`。底部 `.ct-heat-right-foot`（`border-top` + 10px mono）写「连续活跃 N 天 · 窗口 起 – 止」。
 6. **分段控件**：`.ct-heat-ranges` 是 2px 内边距的 999px 胶囊（1px `border-l1`、5% 淡底），`.ct-heat-range` 11px、圆角 999px，选中 `data-active='true'` 用 8% 淡底 + 内高光 + 0.5px 描边。切窗口**重新取数**（`GET /api/usage?range=7d|30d|all`），强度按窗口内峰值重算，右栏与卡脚同步——不要在前端对 26 周数据做纯视觉过滤。
@@ -285,7 +286,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - **会话「…」菜单一行**：注册在 `sidebar.workspaces.session.menu.item`（id `compression-tiers.trash.menu`，order 500，排在宿主归档行之后）。用一条 1px `.ct-trash-menu-sep` 分隔，行内是 `role="menuitem"` 的 `.ct-trash-menu-item.ct-trash-menu-item--danger`（垃圾桶图标 + 「删除会话」；3.13.3 起这一行用错误色 `--dsw-alias-state-error-primary`，悬停底色用 `--dsw-alias-state-error-secondary`）。点击先 `useMenuOpenState()` 收起菜单，再抬起确认浮层。
 - **侧栏页脚入口**：注册在 `sidebar.footer.action`（id `compression-tiers.trash.bin`，order 600）。`.ct-bin-entry` 是 28px 高的胶囊按钮（垃圾桶图标 + 「回收站」+ 待删数量徽标；3.13.3 起图标与文字都是错误色，悬停底色改 `--dsw-alias-state-error-secondary`），徽标数字 = 回收站里的条目数 + 孤儿会话数；点开浮层。
 - **确认浮层**（`shell.overlay`，id `compression-tiers.trash.dialog`）：先 `plan` 再展示——`.ct-note` 写将移出的目录数与分叉数（有 live 目标时追加「运行中」），隐藏子会话时给一个原生复选框，标题 `删除会话` 用错误色（`.ct-trash-title-danger`），动作行 `确认删除`（主操作 + `ct-btn--danger`）/ `取消`。确认后才 `move`；成功后关闭并刷新页脚数量。
-- **回收站浮层**（`shell.overlay`，id `compression-tiers.trash.panel`）：`.ct-trash-backdrop` 铺满视口（`--dsw-alias-bg-overlay`），`.ct-trash-modal.ct-trash-modal-wide` 居中、最大 `80vh` 滚动，右上角 `.ct-trash-close`（×）。里面只有两段：待删除（`恢复` 在左、`立刻删除` 在右，两段点击确认）、孤儿会话；底部是「清空回收站」（两段确认）/「刷新」。**3.16.3 起不再有「可删除的会话」那一段**：浮层只画回收站目录里的条目（`payload.pending`），仍在 DSH 里的会话绝不会显示成回收站条目——删除入口是那个会话自己的「…」菜单；孤儿段保留，因为孤儿没有侧栏行、这里是它们唯一的入口，但已进回收站的 id 会从孤儿段剔除。Esc 与点遮罩关闭。**任一插件浮层打开时 `<body>` 带 `data-ct-modal='on'`**（3.13.2）：空白会话的用量浮层随之 `visibility: hidden` 让位——它在 body 这一层、`shell.overlay` 的叠加根更低，否则卡片会盖在对话框上（用户实机截图：回收站页面被用量卡片压住）。对话框因此永远在最上面，不需要和宿主比 `z-index`。
+- **回收站浮层**（`shell.overlay`，id `compression-tiers.trash.panel`）：`.ct-trash-backdrop` 铺满视口（`background: var(--dsw-alias-bg-mask-1, rgba(0,0,0,.24))` + `backdrop-filter: var(--dsw-mask-blur, none)`；**不得用 `--dsw-alias-bg-overlay`**——0.3.0-rc.3 里它是不透明表面色而非遮罩，会把弹窗后面涂成一片灰），`.ct-trash-modal.ct-trash-modal-wide` 居中、最大 `80vh` 滚动，右上角 `.ct-trash-close`（×）。里面只有两段：待删除（`恢复` 在左、`立刻删除` 在右，两段点击确认）、孤儿会话；底部是「清空回收站」（两段确认）/「刷新」。**3.16.3 起不再有「可删除的会话」那一段**：浮层只画回收站目录里的条目（`payload.pending`），仍在 DSH 里的会话绝不会显示成回收站条目——删除入口是那个会话自己的「…」菜单；孤儿段保留，因为孤儿没有侧栏行、这里是它们唯一的入口，但已进回收站的 id 会从孤儿段剔除。Esc 与点遮罩关闭。**任一插件浮层打开时 `<body>` 带 `data-ct-modal='on'`**（3.13.2）：空白会话的用量浮层随之 `visibility: hidden` 让位——它在 body 这一层、`shell.overlay` 的叠加根更低，否则卡片会盖在对话框上（用户实机截图：回收站页面被用量卡片压住）。对话框因此永远在最上面，不需要和宿主比 `z-index`。
 - 恢复成功后的状态行必须写「重启 DSH 后才能继续对话」——运行时与页面状态是启动时建立的。
 - **SQLite 会话存储（3.11.6）**：`payload.storage === 'sqlite'` 时（服务端 `storageKind()`），根路径行下面多一条 `.ct-note--error`（`trashSqliteNote`）；孤儿行的 `删除会话` 与 `恢复` 置灰并把原因写进 `title`，`清空回收站` / `刷新` 照常可用（回收站里已有的目录仍能真删）。列表和入口都不隐藏。
 - 空状态按段写：「回收站为空」/「没有孤儿会话」，不隐藏浮层、不隐藏入口。浮层标题旁的状态行只写回收站条数（`待删除 N`）。数据只走 `GET/POST /compression-tiers/api/session-purge`。
@@ -310,7 +311,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 1. **只自绘**：面板与胶囊里不得出现原生 `<select>`。它的弹层由操作系统绘制，深色主题下是「浅底 + 继承来的浅字」，选项在白底上不可见。
 2. **挂载**：`createPortal` 到 `document.body` + `position: fixed`。输入框附近与面板滚动容器里的 `fixed` 后代必须 portal，否则会被裁剪。
 3. **定位**：统一走 `placeMenu()`——默认**上拉**（`bottom = 视口高 − 触发器顶 − 8`），`max-height` 取该侧空间（上限 320px）；上方不足 200px 且小于下方时翻成 `data-side='down'` 并改按 `top` 定位。右对齐的触发器（仓库胶囊）用 `align: 'end'`，让菜单向右边缘对齐、朝页面中间展开。
-4. **表面**：原生菜单表面 `var(--dsw-specific-menu)` + `var(--dsw-elevation-panel)`；16px 圆角；`z-index: 2147483000`；不再用玻璃、背景高光或背景模糊。
+4. **表面**：原生菜单表面 `var(--dsw-menu-surface-fill, var(--dsw-specific-menu))` + `backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%))` + `var(--dsw-elevation-panel)`；16px 圆角；`z-index: 2147483000`；不再用自定义玻璃、背景高光或手写模糊半径。
 5. **结构**：分组标题（大写、11px、前面 2px accent 竖条）→ 渐变分隔线 → 选项。选项 34px 高、10px 圆角：悬停/键盘高亮用 accent 13–15% 淡染，选中项 20% 淡染 + 左侧 2px accent 竖条 + 勾选位；私有等元信息用右侧 pill 标签。
 6. **交互**：点触发器开关；点外部、Esc、窗口 resize 关闭；打开后焦点进入 listbox；↑ / ↓ / Home / End 移动，Enter / Space 选中；触发器与 listbox 都带 `aria-haspopup` / `aria-expanded` / `aria-activedescendant`。
 7. **进场**：`data-side` 决定位移方向，140ms 淡入 + 6px 位移 + 0.98 缩放。
@@ -350,7 +351,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - ❌ 用 `overflow-x` 横滚的导航条（窄面板必须换行）。
 - ❌ 往对话区画背景：3.15.0 已取消底光，任何 `background-image` 渐变、seat `::before` 复制层、`--ct-glow-height` 实测代码与 canvas 都不许加回（`background-color` 一旦写上去，正文就会被盖住或被透出来）。
 - ❌ 为了看背景去关掉 seat 遮罩、把输入卡改半透明——正文必须在卡上方就被裁住。
-- ❌ 重新引入玻璃 / 渐变画布 / 重阴影 / 背景模糊，或把宿主的背景、边框、按钮、卡片 token 写回皮肤覆盖。
+- ❌ 重新引入自定义玻璃 / 渐变画布 / 重阴影 / 手写背景模糊，或把宿主的背景、边框、按钮、卡片 token 写回皮肤覆盖。原生菜单/胶囊/热区必须使用宿主 `--dsw-menu-backdrop-filter`（只写半透明 `--dsw-specific-menu` 底而不配模糊会变成透视叠层），模态必须使用 `--dsw-alias-bg-mask-1` + `--dsw-mask-blur`。
 - ❌ 给 `.ct-nav` 写正的 `sticky` `top`（导航栏会离第一张卡片一个偏移），或在分页进场里加位移/缩放。
 - ❌ 往 `:root` / `body` 写配色变量，或在 `.ct-skin` 里写 `color-scheme`（皮肤靠 `body[data-ds-dark-theme]` 跟随宿主，自己设会打架）。
 - ❌ 调 `theme.setTheme()` 改用户的外观偏好（2.2.0 已删除这次写入；皮肤自带亮暗两半）。
@@ -409,7 +410,7 @@ token 换色只解决颜色，宿主表面仍然是平的一片。2.3.0 起把�
 - [ ] 记忆页：索引超限与外部写入直接写在索引行；三个动作按钮常显（无工作区时置灰）；列表为空时写「还没有记忆条目」而不是留白。
 - [ ] 记忆页提案段：每条都有接受 / 驳回两个常显按钮；矛盾行在点之前就写出 `suggestKeep`；决策中按钮置灰；空队列写「没有待处理提案」而不是留白。
 - [ ] `container-type` 在 `.ct-page` 上；面板 ≤720px 时导航栏是换行的横向条，没有被裁掉的页面。
-- [ ] 卡片与导航栏使用原生 settings-card 表面（`--dsw-alias-settings-card-fill` / `-stroke` / `--dsw-radius-xl`）；全表无 `--ct-glass-*`、背景模糊或渐变画布。
+- [ ] 卡片与导航栏使用原生 settings-card 表面（`--dsw-alias-settings-card-fill` / `-stroke` / `--dsw-radius-xl`），且无 `backdrop-filter`；全表无 `--ct-glass-*`、渐变画布。菜单/弹层/胶囊/热区有原生 `--dsw-menu-surface-fill` + `--dsw-menu-backdrop-filter`；模态遮罩有 `--dsw-alias-bg-mask-1` + `--dsw-mask-blur`，且没有把 `--dsw-alias-bg-overlay` 当遮罩。
 - [ ] 导航栏 `sticky` 的 `top` 是 0，导航栏顶部与第一张卡片同一水平线；`.ct-page` 有 `scrollbar-gutter: stable`，切分页时外壳不会横向挪动。
 - [ ] 导航里**没有电脑页**（3.21.0 冻结），`pages` 里也不构建它；解冻后才检查页面本身（`computerSave` 一个动作按钮、状态三条 + 错误注记、审计行四列）。浮层固定在右下角、active/stopped 两种按钮，不占 dock 行，冻结后仍然如此。
 - [ ] Key 管理页在 GitHub 之后、备份之前；标题「Key 管理」，只有 4 个输入（别名 / Base URL / 模型 / 密码型 API Key）与常显动作；行只显示遮罩末 4 位，不回显密文或明文；非 Windows 时保存置灰并写原因。

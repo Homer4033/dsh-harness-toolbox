@@ -428,6 +428,7 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
   const vialCss = String(styles[0].textContent).match(/\.ct-vial \{[^}]*\}/)
   assert.ok(vialCss, 'the vial trigger keeps its own rule')
   assert.match(vialCss[0], /background: var\(--dsw-specific-menu/)
+  assert.match(vialCss[0], /backdrop-filter: var\(--dsw-menu-backdrop-filter, blur\(40px\) saturate\(150%\)\)/)
   // No tab-strip slot survives: the pill is no longer appended to the header.
   assert.doesNotMatch(styles[0].textContent, /\.ct-repo-slot/)
   // The main panel is its own scrollport, so the page cannot grow the frame.
@@ -495,6 +496,29 @@ test('the client factory registers a sidebar panel and a composer dock entry', (
   assert.match(styles[0].textContent, /\.ct-menu\[data-side='down'\]/)
   assert.match(styles[0].textContent, /@keyframes ct-menu-rise/)
   assert.match(styles[0].textContent, /\.ct-menu-option-active/)
+  // rc.3's --dsw-specific-menu is a 64% translucent fill meant to be paired
+  // with the native blur. Without it a menu reads as see-through text. The
+  // trash dialog likewise must not use --dsw-alias-bg-overlay: in rc.3 that
+  // is an opaque surface colour, not the dialog mask.
+  const menuCss = String(styles[0].textContent).match(/\.ct-menu \{[^}]*\}/)
+  assert.ok(menuCss, 'the menu keeps its own rule')
+  assert.match(menuCss[0], /background: var\(--dsw-menu-surface-fill, var\(--dsw-specific-menu\)\)/)
+  assert.match(menuCss[0], /-webkit-backdrop-filter: var\(--dsw-menu-backdrop-filter, blur\(40px\) saturate\(150%\)\)/)
+  assert.match(menuCss[0], /backdrop-filter: var\(--dsw-menu-backdrop-filter, blur\(40px\) saturate\(150%\)\)/)
+  const menuPopoverCss = String(styles[0].textContent).match(/\.ct-vial-popover \{[^}]*\}/)
+  assert.ok(menuPopoverCss, 'the vial popover keeps its own rule')
+  assert.match(menuPopoverCss[0], /background: var\(--dsw-menu-surface-fill, var\(--dsw-specific-menu\)\)/)
+  assert.match(menuPopoverCss[0], /backdrop-filter: var\(--dsw-menu-backdrop-filter/)
+  assert.match(styles[0].textContent, /\.ct-heat \{[^}]*background: var\(--dsw-specific-menu\);\s*-webkit-backdrop-filter: var\(--dsw-menu-backdrop-filter[\s\S]*?\}/)
+  const controlPillCss = String(styles[0].textContent).match(/\.ct-control-pill \{[^}]*\}/)
+  assert.ok(controlPillCss, 'the takeover pill keeps its own rule')
+  assert.match(controlPillCss[0], /backdrop-filter: var\(--dsw-menu-backdrop-filter/)
+  const trashBackdropCss = String(styles[0].textContent).match(/\.ct-trash-backdrop \{[^}]*\}/)
+  assert.ok(trashBackdropCss, 'the trash dialog backdrop keeps its rule')
+  assert.match(trashBackdropCss[0], /background: var\(--dsw-alias-bg-mask-1, rgba\(0, 0, 0, 0\.24\)\)/)
+  assert.match(trashBackdropCss[0], /backdrop-filter: var\(--dsw-mask-blur, none\)/)
+  assert.equal(/--dsw-alias-bg-overlay/.test(trashBackdropCss[0]), false, 'rc.3 bg-overlay is opaque, not a dialog mask')
+  assert.equal(/var\(--dsw-menu-backdrop-filter, blur\(18px\)/.test(styles[0].textContent), false, 'the old fabricated 18px blur is gone')
   assert.match(styles[0].textContent, /\.ct-select \{/)
   assert.equal(/\.ct-repo-option|\.ct-repo-menu/.test(styles[0].textContent), false, 'the old menu classes are gone')
   // Components and local models are one list, not one card per item: the page

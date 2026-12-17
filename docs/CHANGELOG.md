@@ -2,6 +2,12 @@
 
 > 版本号以 `package.json` 为准，每个发布版本对应一个 `vX.Y.Z` tag。安装方可以锁 `git+https://github.com/Homer4033/dsh-harness-toolbox.git#v2.5.0`。
 
+## 3.24.1 — 2026-12-17
+
+- **修复 DSH 0.3.0-rc.3 上的菜单半透明与弹窗灰底**：rc.3 把 `--dsw-specific-menu` 改为 `--dsw-menu-surface-fill`（深色 `rgba(48,49,54,.64)` / 浅色 `rgba(252,253,254,.7)`），原生菜单靠配对的 `backdrop-filter: var(--dsw-menu-backdrop-filter)`（blur 40px + saturate 150%）才可读；3.23.1 把插件的背景模糊一并删掉，因此仓库下拉、工作区选择器、试管浮窗等变成可直接透视文字的半透明层。现在 `.ct-menu` / `.ct-vial-popover` 使用 `var(--dsw-menu-surface-fill, var(--dsw-specific-menu))` + `backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%))`，`.ct-control-pill` / `.ct-heat` / `.ct-vial` 同样补回原生背景模糊；不改宿主 token、不恢复自定义玻璃/渐变/阴影。
+- **修复回收站与删除会话弹窗后面一片灰**：rc.3 的 `--dsw-alias-bg-overlay` 是不透明表面色（深色 neutral-bluish-700 / 浅色 neutral-bluish-150），不再是旧版的半透明遮罩。`.ct-trash-backdrop` 改用原生 Modal 的 recipe：`background: var(--dsw-alias-bg-mask-1, rgba(0,0,0,.24))`（rc.3 深色 .5 / 浅色 .24）+ `backdrop-filter: var(--dsw-mask-blur, none)`，窗口后面重新可见/模糊而不是被涂成不透明灰。`.ct-trash-modal` 本身仍用 `--dsw-alias-bg-layer-2`。
+- `test/client.test.js` 新增断言：菜单/浮窗背景为原生 surface fill 且同时带 `--dsw-menu-backdrop-filter`；`.ct-vial` / `.ct-control-pill` / `.ct-heat` 带原生模糊；`.ct-trash-backdrop` 用 `--dsw-alias-bg-mask-1` + `--dsw-mask-blur` 且不再引用 `--dsw-alias-bg-overlay`；全表不再有手写的 18px 模糊。文档（UI / FACTS / CONSTRAINTS 第 22 条 / UPGRADE / CHANGELOG）同步；版本 3.24.1。测试 586 全绿（582 pass / 4 skip），check:instructions 29939 字节 / 130 行。**渲染未验证**：未在真实 rc.3 窗口点击复验，按 rc.3 官方 token 与原生 MenuSurface/Modal CSS 修复。
+
 ## 3.24.0 — 2026-12-15
 
 - **新增 Key 管理分页（第七个面板分页，GitHub 之后、备份之前）**：独立组件 KeysPage + `/compression-tiers/api/keys`（GET 列表，POST `save` / `default` / `remove`）。新增 [src/keys.js](../src/keys.js)：在 Windows 上用 Windows DPAPI `CurrentUser` 加密 API Key（`ProtectedData.Protect`，固定应用 entropy，PowerShell 只经 stdin 收 base64），密文以原子写（临时文件 + rename、0600）保存到 `<DSH home>/compression-tiers/keys/keys.json`；文件不进 settings / 备份 / 仓库 / 日志。列表只返回 alias、baseUrl、model、遮罩末 4 位、默认标记与时间，绝不返回 cipher/apiKey；没有 Key 读写工具。别名 1–32 位字母数字点横线，最多 50 条；Base URL 默认 `https://api.openai.com/v1`，只接受 https 或 localhost http；模型默认 `gpt-image-1`。面板支持新增、编辑元数据（留空 apiKey 保留旧密文）、替换 Key、设为默认与删除；非 Windows 显示明确不可用并禁用保存。旧 `appearance` 与 settings 结构不变。

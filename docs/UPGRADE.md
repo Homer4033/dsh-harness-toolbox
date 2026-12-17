@@ -44,6 +44,7 @@
 | 3.23.0 | 记忆增加有界自动召回（`memory.recall` 默认开）、可选后台捕获（`memory.capture` 默认关）、派生页与 BM25 本地检索；AI 不再自动应用原始条目 | 无破坏性迁移。旧 `memory.dream` 报告仍可读；新字段由 store 自动补默认值。已有 `memory/` 保持原样 |
 | 3.23.1 | 面板按钮与背景改用 DSH 原生外观（宿主 bg/settings-card/button/menu/elevation token；皮肤只留 accent/label/state/chart） | 无。原生背景与按钮 token 不再由插件覆盖；旧 `appearance` 仍读时丢弃 |
 | 3.24.0 | 面板新增 Key 管理分页（Windows DPAPI 加密）；新增 `image_generate` 工具与 `npm run tools:tokens` 估算；精简 web_test / media / app_test 的描述 | 无破坏性迁移。Key 单独存 `<DSH home>/compression-tiers/keys/keys.json`，不进 settings / 备份；需在面板保存 OpenAI 兼容 Key 后才能生图 |
+| 3.24.1 | 适配 DSH 0.3.0-rc.3 原生表面：菜单/弹层/胶囊/热区补回 `--dsw-menu-backdrop-filter` 背景模糊，模态遮罩改用 `--dsw-alias-bg-mask-1` + `--dsw-mask-blur`（不再用不透明的 `--dsw-alias-bg-overlay`） | 无。修复 rc.3 上升/下拉菜单可透视与回收站/删除会话弹窗背景一片灰 |
 | 3.13.0 | 记忆页去掉「重建索引」「取消剩余」两个按钮 | 无。索引由宿主自动补齐 |
 | 3.14.0 | 新增 `media` 工具 | 需要在线视频再装 yt-dlp；语音转写要先启用官方 voice-input bundle |
 | 3.16.4 | 本地推理默认窗口改 65536 | **重启本地服务**（`-c` 是进程级参数） |

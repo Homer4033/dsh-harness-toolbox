@@ -33,7 +33,7 @@ const CONTROL_API = '/compression-tiers/api/control'
     const APP_TEST_PANEL_ID = 'compression-tiers'
     const APP_TEST_ROOT = '.ct-page'
     const VENDOR_BASE = '/compression-tiers/vendor/'
-const PLUGIN_VERSION = '3.24.0'
+const PLUGIN_VERSION = '3.24.1'
     // Desktop control is frozen (3.21.0): the official Computer Use bundle owns
     // it now, so the panel keeps no computer page and the host registers no
     // `computer_use` tool. The page component stays in this file so thawing is
@@ -1542,6 +1542,8 @@ const PLUGIN_VERSION = '3.24.0'
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   border-radius: 999px;
   background: var(--dsw-specific-menu);
+  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
 }
 .ct-control-hint {
   flex: 0 0 auto;
@@ -1992,6 +1994,8 @@ body[data-ct-modal='on'] .ct-heat-layer {
   border-radius: 14px;
   border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-specific-menu);
+  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
   box-sizing: border-box;
   min-width: 0;
   overflow: hidden;
@@ -2423,7 +2427,9 @@ body[data-ct-modal='on'] .ct-heat-layer {
   padding: 6px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: 16px;
-  background: var(--dsw-specific-menu);
+  background: var(--dsw-menu-surface-fill, var(--dsw-specific-menu));
+  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
   box-shadow: var(--dsw-elevation-panel);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ct-fs-sm);
@@ -2892,6 +2898,8 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
      --dsw-specific-menu): at layer-2 the chip read darker than the task bar
      and the input card right below it. */
   background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-2));
+  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
   color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: var(--ct-fs-sm);
@@ -2967,7 +2975,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: 16px;
-  background: var(--dsw-specific-menu);
+  background: var(--dsw-menu-surface-fill, var(--dsw-specific-menu));
+  -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, blur(40px) saturate(150%));
   box-shadow: var(--dsw-elevation-panel);
   color: var(--dsw-alias-label-primary);
   font-size: var(--ct-fs-sm);
@@ -3229,7 +3239,9 @@ body[data-ds-dark-theme] .ct-effort-star-dot {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--dsw-alias-bg-overlay, rgba(8, 8, 11, 0.72));
+  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.24));
+  -webkit-backdrop-filter: var(--dsw-mask-blur, none);
+  backdrop-filter: var(--dsw-mask-blur, none);
 }
 .ct-trash-modal {
   position: relative;
